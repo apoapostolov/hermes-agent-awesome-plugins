@@ -63,3 +63,9 @@ config_schema:
   free_policy:
     type: str
     description: "prefer or fallback-only. When set, overrides free.policy."
+  endpoint:
+    type: str
+    description: "When set, overrides endpoint in the JSON file."
+  jev_model:
+    type: str
+    description: "When set, overrides jevModel in the JSON file."

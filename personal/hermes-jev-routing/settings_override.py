@@ -24,6 +24,8 @@ def present_settings(ctx) -> dict:
         "cache_aware",
         "free_enabled",
         "free_policy",
+        "endpoint",
+        "jev_model",
     )
     found = {}
     for key in keys:
@@ -78,4 +80,8 @@ def apply_setting_overrides(config, jev_settings, values: Mapping):
         jev_settings.timeout_ms = int(values["timeout_ms"])
     if "history_turns" in values:
         jev_settings.history_turns = int(values["history_turns"])
+    if "endpoint" in values:
+        jev_settings.endpoint = str(values["endpoint"])
+    if "jev_model" in values:
+        jev_settings.jev_model = str(values["jev_model"])
     return config, jev_settings
