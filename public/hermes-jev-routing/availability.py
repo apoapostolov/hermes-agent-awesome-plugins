@@ -70,6 +70,16 @@ def live_models(configured):
     return tuple(kept)
 
 
+def priced_current(current, models):
+    """The configured row for the active model, so its price reaches decide()."""
+    if current is None:
+        return None
+    for model in models:
+        if model.provider == current.provider and model.id == current.id:
+            return model
+    return current
+
+
 def forget() -> None:
     with _lock:
         _cache.clear()

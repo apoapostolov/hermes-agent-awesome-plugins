@@ -18,7 +18,7 @@ try:
     from .decide import Analysis, AvailableModel, Decision, decide
     from .jev import JevError, classify
     from .choice import decision_for_target, parse_confirm_choice, target_for_choice
-    from .availability import live_models
+    from .availability import live_models, priced_current
     from .commands import explain, revert_target, spend_lines
     from .ledger import load_ledger, record_cost, record_jev, save_ledger, spend_snapshot, state_path, usage_usd
     from .notice import publish_route, route_payload
@@ -41,7 +41,7 @@ except ImportError:
     from decide import Analysis, AvailableModel, Decision, decide
     from jev import JevError, classify
     from choice import decision_for_target, parse_confirm_choice, target_for_choice
-    from availability import live_models
+    from availability import live_models, priced_current
     from commands import explain, revert_target, spend_lines
     from ledger import load_ledger, record_cost, record_jev, save_ledger, spend_snapshot, state_path, usage_usd
     from notice import publish_route, route_payload
@@ -211,7 +211,7 @@ def _spend(config):
 
 
 def _model_view(current):
-    """A hook-payload model as the decide() model row. Unpriced, so no cache penalty."""
+    """A hook-payload model as the decide() model row. Pricing comes from the chain."""
     if current is None:
         return None
     return AvailableModel(provider=current.provider, id=current.id)
@@ -331,13 +331,14 @@ def _pre_llm_call(**kwargs):
         record_jev(ledger)
         save_ledger(file, ledger)
         gate = codex_eligibility(config, read_codex_remaining(), now_ms=time.time() * 1000)
+        models = live_models(models_from_config(config))
         decision = decide(
             analysis,
             config,
-            live_models(models_from_config(config)),
+            models,
             context_tokens=context_tokens or 0,
             current_index=tier_index_for(config, current.provider, current.id) if current else None,
-            current_model=_model_view(current),
+            current_model=priced_current(_model_view(current), models),
             eligibility=gate,
             spend=spent[0] if spent else None,
         )
