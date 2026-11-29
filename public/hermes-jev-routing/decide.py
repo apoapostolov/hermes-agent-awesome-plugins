@@ -110,6 +110,7 @@ class RouterConfig:
     ranking_cutoffs: Mapping[str, float] = field(default_factory=dict)
     ranking_spread: bool = True
     ranking_scores_file: str = ""
+    pricing_rates: Mapping[str, Mapping[str, float]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

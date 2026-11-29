@@ -129,7 +129,7 @@ def load_router_config(path: str | Path) -> tuple[RouterConfig, JevSettings]:
     if not isinstance(hand, dict):
         raise ValueError("router config must be a JSON object")
     data = fill_from_generated(hand, path)
-    pricing.set_rates(data.get("pricing") or data.get("rateCard") or data.get("rate_card"))
+    rates = pricing.normalize_rates(data.get("pricing") or data.get("rateCard") or data.get("rate_card"))
     routes = data.get("routes") or {}
     kinds = data.get("kindModels") or data.get("kind_models") or {}
     floors = data.get("kindMinimumTier") or data.get("kind_minimum_tier") or {}
@@ -191,6 +191,7 @@ def load_router_config(path: str | Path) -> tuple[RouterConfig, JevSettings]:
         },
         ranking_spread=bool(ranking.get("spreadProviders", ranking.get("spread_providers", True))),
         ranking_scores_file=str(ranking.get("scoresFile") or ranking.get("scores_file") or ""),
+        pricing_rates=rates,
     )
     kinds_raw = data.get("taskKinds") or data.get("task_kinds") or {}
     task_kinds = dict(TASK_KINDS)
@@ -226,7 +227,7 @@ def models_from_config(config: RouterConfig) -> tuple[AvailableModel, ...]:
                 AvailableModel(
                     provider=target.provider,
                     id=target.model,
-                    cost=pricing.cost_for(target.provider, target.model),
+                    cost=pricing.cost_for(target.provider, target.model, rates=config.pricing_rates),
                     reasoning=pricing.supports_reasoning(target.provider, target.model),
                 )
             )

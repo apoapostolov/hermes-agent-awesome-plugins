@@ -232,7 +232,9 @@ def on_post_api_request(**kwargs):
     model = str(kwargs.get("response_model") or kwargs.get("model") or "")
     if not model:
         return None
-    usd = usage_usd(kwargs.get("usage"), provider, model)
+    config, _settings = _load(path)
+    rates = getattr(config, "pricing_rates", None) if config is not None else None
+    usd = usage_usd(kwargs.get("usage"), provider, model, rates=rates)
     if usd <= 0:
         return None
     file = state_path(path)
