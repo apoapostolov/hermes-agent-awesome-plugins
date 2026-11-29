@@ -26,29 +26,29 @@ class OverrideTests(unittest.TestCase):
     def test_unset_keys_do_not_clobber_the_file(self):
         config = RouterConfig(routes={}, confidence_threshold=0.4, confirm_tiers=("premium",))
         settings = Settings()
-        apply_setting_overrides(config, settings, {})
-        self.assertEqual(config.confidence_threshold, 0.4)
-        self.assertEqual(config.confirm_tiers, ("premium",))
-        self.assertEqual(settings.timeout_ms, 3500)
+        routed_config, routed = apply_setting_overrides(config, settings, {})
+        self.assertEqual(routed_config.confidence_threshold, 0.4)
+        self.assertEqual(routed_config.confirm_tiers, ("premium",))
+        self.assertEqual(routed.timeout_ms, 3500)
 
     def test_a_set_threshold_replaces_the_file(self):
         config = RouterConfig(routes={}, confidence_threshold=0.4, free=FreePool(enabled=True, policy="fallback-only"))
         settings = Settings()
-        apply_setting_overrides(
+        routed_config, routed = apply_setting_overrides(
             config,
             settings,
             {"confidence_threshold": 0.2, "free_policy": "prefer", "timeout_ms": 8000},
         )
-        self.assertEqual(config.confidence_threshold, 0.2)
-        self.assertEqual(config.free.policy, "prefer")
-        self.assertTrue(config.free.enabled)
-        self.assertEqual(settings.timeout_ms, 8000)
-        self.assertIsInstance(config.cache, Cache)
+        self.assertEqual(routed_config.confidence_threshold, 0.2)
+        self.assertEqual(routed_config.free.policy, "prefer")
+        self.assertTrue(routed_config.free.enabled)
+        self.assertEqual(routed.timeout_ms, 8000)
+        self.assertIsInstance(routed_config.cache, Cache)
 
     def test_endpoint_and_model_settings_replace_the_file(self):
         config = RouterConfig(routes={})
         settings = Settings()
-        apply_setting_overrides(
+        _config, routed = apply_setting_overrides(
             config,
             settings,
             {
@@ -56,15 +56,50 @@ class OverrideTests(unittest.TestCase):
                 "jev_model": "jev-1.14",
             },
         )
-        self.assertEqual(settings.endpoint, "https://opencode.ai/inference/go/systemone/v1/systemone")
-        self.assertEqual(settings.jev_model, "jev-1.14")
+        self.assertEqual(routed.endpoint, "https://opencode.ai/inference/go/systemone/v1/systemone")
+        self.assertEqual(routed.jev_model, "jev-1.14")
 
     def test_unset_endpoint_and_model_leave_the_file_alone(self):
         config = RouterConfig(routes={})
-        settings = Settings()
-        apply_setting_overrides(config, settings, {"timeout_ms": 8000})
-        self.assertEqual(settings.endpoint, "https://api.typesafe.ai/v1/systemone")
-        self.assertEqual(settings.jev_model, "jev-latest")
+        settings = Settings(
+            endpoint="https://file.example/v1/systemone",
+            jev_model="file-model",
+        )
+        _config, routed = apply_setting_overrides(config, settings, {"timeout_ms": 8000})
+        self.assertEqual(routed.endpoint, "https://file.example/v1/systemone")
+        self.assertEqual(routed.jev_model, "file-model")
+
+    def test_overrides_leave_the_cached_objects_untouched(self):
+        config = RouterConfig(routes={}, confidence_threshold=0.4)
+        settings = Settings(endpoint="https://file.example/v1", jev_model="file-model")
+        routed_config, routed = apply_setting_overrides(
+            config,
+            settings,
+            {
+                "confidence_threshold": 0.2,
+                "endpoint": "https://plugin.example/v1",
+                "jev_model": "plugin-model",
+            },
+        )
+        self.assertEqual(config.confidence_threshold, 0.4)
+        self.assertEqual(settings.endpoint, "https://file.example/v1")
+        self.assertEqual(settings.jev_model, "file-model")
+        self.assertEqual(routed_config.confidence_threshold, 0.2)
+        self.assertEqual(routed.endpoint, "https://plugin.example/v1")
+        self.assertEqual(routed.jev_model, "plugin-model")
+
+    def test_cleared_keys_revert_to_the_file_values_on_the_next_call(self):
+        settings = Settings(endpoint="https://file.example/v1", jev_model="file-model")
+        apply_setting_overrides(
+            RouterConfig(routes={}),
+            settings,
+            {"endpoint": "https://plugin.example/v1", "jev_model": "plugin-model"},
+        )
+        _config, routed = apply_setting_overrides(
+            RouterConfig(routes={}), settings, {"timeout_ms": 8000}
+        )
+        self.assertEqual(routed.endpoint, "https://file.example/v1")
+        self.assertEqual(routed.jev_model, "file-model")
 
     def test_present_settings_reads_endpoint_and_model(self):
         class Ctx:

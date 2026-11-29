@@ -292,8 +292,8 @@ def _pre_llm_call(**kwargs):
         config, settings = _load(path)
         if config is None or settings is None:
             return None
-        if _CTX is not None:
-            config, settings = apply_setting_overrides(config, settings, present_settings(_CTX))
+        values = present_settings(_CTX) if _CTX is not None else {}
+        config, settings = apply_setting_overrides(config, settings, values)
         if not getattr(config, "enabled", True):
             return None
         choice = parse_confirm_choice(prompt)
@@ -316,7 +316,7 @@ def _pre_llm_call(**kwargs):
         if skip:
             _LAST["blocked"] = f"skip:{skip}"
             return None
-        endpoint = str(_env(settings.endpoint_env) or settings.endpoint)
+        endpoint = str(values.get("endpoint") or _env(settings.endpoint_env) or settings.endpoint)
         active = str(kwargs.get("model") or "")
         current = current_from(kwargs)
         spent = _spend(config)
@@ -495,8 +495,10 @@ def _dry_route(text: str) -> str:
     config, settings = loaded
     if config is None or settings is None:
         return "hermes-jev-routing route: no config"
+    values = present_settings(_CTX) if _CTX is not None else {}
+    config, settings = apply_setting_overrides(config, settings, values)
     try:
-        endpoint = str(_env(settings.endpoint_env) or settings.endpoint)
+        endpoint = str(values.get("endpoint") or _env(settings.endpoint_env) or settings.endpoint)
         analysis = classify(
             prompt,
             api_key=_api_key(),
