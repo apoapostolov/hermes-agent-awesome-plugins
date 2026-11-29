@@ -57,7 +57,14 @@ def live_models(configured):
             known = _known(model.provider)
             known_by_provider[model.provider] = known
         if known is None or model.id in known:
-            kept.append(AvailableModel(provider=model.provider, id=model.id))
+            kept.append(
+                AvailableModel(
+                    provider=model.provider,
+                    id=model.id,
+                    cost=model.cost,
+                    reasoning=model.reasoning,
+                )
+            )
         else:
             logger.info("hermes-jev-routing skipped %s/%s: not in the provider catalogue", model.provider, model.id)
     return tuple(kept)

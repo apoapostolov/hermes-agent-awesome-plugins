@@ -64,6 +64,14 @@ class AvailabilityTests(unittest.TestCase):
         kept = availability.live_models([AvailableModel("openai-codex", "gpt-6-sol")])
         self.assertEqual(len(kept), 1)
 
+    def test_a_configured_row_keeps_its_price_and_reasoning(self):
+        priced = AvailableModel("p", "m", cost={"input": 3.0}, reasoning=True)
+        for catalogue in ({}, {"p": ["m"]}):
+            with self.subTest(catalogue=catalogue):
+                availability.forget()
+                self._stub(catalogue)
+                self.assertEqual(availability.live_models([priced]), (priced,))
+
     def test_a_failed_probe_keeps_the_row(self):
         self._stub_raise("openai-codex")
         kept = availability.live_models([AvailableModel("openai-codex", "gpt-6-sol")])
