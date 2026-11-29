@@ -5,6 +5,7 @@ import gzip
 import io
 import ipaddress
 import json
+import logging
 import os
 import re
 import socket
@@ -34,6 +35,9 @@ _ARTICLE_UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"
 )
+_FAKEIP_ENV = "RSS_READER_FAKEIP_COMPAT"
+_FAKEIP_NETWORK = ipaddress.ip_network("198.18.0.0/15")
+logger = logging.getLogger(__name__)
 
 
 class FeedRequest(BaseModel):
@@ -82,13 +86,37 @@ def _validate_url(raw: str) -> str:
     return parsed.geturl()
 
 
-def _public_addresses(hostname: str) -> None:
+def _fakeip_compat_enabled() -> bool:
+    """Opt-in compatibility with DNS that maps every host into 198.18.0.0/15."""
+    return os.environ.get(_FAKEIP_ENV, "").lower() in {"1", "true", "yes", "on"}
+
+
+def _public_addresses(hostname: str, warned: list[bool] | None = None) -> None:
     try:
         infos = socket.getaddrinfo(hostname, None, socket.AF_INET, socket.SOCK_STREAM)
     except socket.gaierror as exc:
         raise ValueError("Feed host could not be resolved.") from exc
     addresses = {info[4][0] for info in infos}
     if not addresses or any(not ipaddress.ip_address(addr).is_global for addr in addresses):
+        try:
+            ipaddress.ip_address(hostname)
+        except ValueError:
+            is_literal = False
+        else:
+            is_literal = True
+        if (
+            not is_literal
+            and _fakeip_compat_enabled()
+            and addresses
+            and all(ipaddress.ip_address(addr) in _FAKEIP_NETWORK for addr in addresses)
+        ):
+            if warned is not None and not warned:
+                warned.append(True)
+                logger.warning(
+                    "RSS feed host resolved only to 198.18.0.0/15 fake-ip addresses. "
+                    "The public IPv4 check is relaxed for this refresh."
+                )
+            return
         raise ValueError("Feed host must resolve to a public IPv4 address.")
 
 
@@ -287,9 +315,10 @@ def _fetch_reddit(payload: FeedRequest) -> dict[str, str | int]:
         "User-Agent": _request_user_agent(payload, _USER_AGENT),
     }
     last_error: Exception | None = None
+    warned: list[bool] = []
     for attempt in range(4):
         try:
-            return _download(api_url, headers)
+            return _download(api_url, headers, warned)
         except HTTPException as exc:
             last_error = exc
             detail = str(exc.detail or "")
@@ -416,13 +445,15 @@ def fetch_feed(payload: FeedRequest) -> dict[str, str | int]:
     )
 
 
-def _download(source_url: str, headers: dict[str, str]) -> dict[str, str | int]:
+def _download(source_url: str, headers: dict[str, str], warned: list[bool] | None = None) -> dict[str, str | int]:
     try:
         url = _validate_url(source_url)
         opener = build_opener(_NoRedirect())
+        if warned is None:
+            warned = []
         for _ in range(4):
             parsed = urlparse(url)
-            _public_addresses(parsed.hostname or "")
+            _public_addresses(parsed.hostname or "", warned)
             host = (parsed.hostname or "").lower()
             if "Cookie" in headers and "youtube.com" not in host and "youtu.be" not in host and "google.com" not in host:
                 headers = {key: value for key, value in headers.items() if key.lower() != "cookie"}
