@@ -93,7 +93,7 @@ plugins:
 
 Every scalar policy knob is also a plugin setting, and a setting you actually set replaces the file value. An unset setting leaves your tuned file alone, so a form default never overwrites your table.
 
-`mode`, `enabled`, `confidence_threshold`, `min_prompt_chars`, `timeout_ms`, `history_turns`, `stickiness`, `confirm_on_timeout`, `confirm_tiers`, `quota_on_unknown`, `quota_enabled`, `cache_aware`, `free_enabled`, `free_policy`.
+`mode`, `enabled`, `confidence_threshold`, `min_prompt_chars`, `timeout_ms`, `history_turns`, `stickiness`, `confirm_on_timeout`, `confirm_tiers`, `quota_on_unknown`, `quota_enabled`, `cache_aware`, `free_enabled`, `free_policy`, `endpoint`, `jev_model`.
 
 The chains, the model rows, and the scores stay in the JSON file. A route table is not a form field.
 
