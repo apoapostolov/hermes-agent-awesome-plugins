@@ -220,6 +220,19 @@ def test_fakeip_compat_lets_a_public_address_pass(plugin_api, monkeypatch):
     plugin_api._public_addresses("feeds.example.com")
 
 
+@pytest.mark.parametrize("address", ["198.18.5.5", "198.19.200.10"])
+def test_fakeip_compat_rejects_a_literal_fake_ip_url(plugin_api, monkeypatch, address):
+    """A literal 198.18 address must not get the hostname-only compat skip."""
+    _set_compat(monkeypatch, "1")
+    _patch_addresses(monkeypatch, plugin_api, address)
+    with pytest.raises(HTTPException) as exc:
+        plugin_api._download(
+            f"http://{address}/feed.xml", {"Accept-Encoding": "identity"}
+        )
+    assert exc.value.status_code == 400
+    assert "public IPv4" in str(exc.value.detail)
+
+
 def test_literal_private_ip_url_is_blocked_with_compat_enabled(plugin_api, monkeypatch):
     """_validate_url allows the literal, so the address check must reject it."""
     _set_compat(monkeypatch, "on")
@@ -246,11 +259,11 @@ def test_fakeip_warning_is_logged_once_per_download(plugin_api, monkeypatch, cap
 
     class Opener:
         def __init__(self):
-            self.calls = 0
+            self.requested: list[str] = []
 
         def open(self, request, timeout=None):
-            self.calls += 1
-            if self.calls == 1:
+            self.requested.append(request.full_url)
+            if len(self.requested) == 1:
                 raise redirect
             return FakeResponse(FEED)
 
@@ -260,6 +273,46 @@ def test_fakeip_warning_is_logged_once_per_download(plugin_api, monkeypatch, cap
             "https://feeds.example.com/feed.xml", {"Accept-Encoding": "identity"}
         )
     assert result["status"] == 200
-    assert opener.calls == 2
+    assert opener.requested == [
+        "https://feeds.example.com/feed.xml",
+        "https://cdn.example.com/feed.xml",
+    ]
     warnings = [row for row in caplog.records if "198.18" in row.getMessage()]
     assert len(warnings) == 1
+    assert all(row.levelno == logging.WARNING for row in warnings)
+
+
+def test_fakeip_warning_is_logged_once_across_reddit_429_retries(plugin_api, monkeypatch, caplog):
+    """One warning per refresh, even when Reddit rate-limits a retry."""
+    _set_compat(monkeypatch, "1")
+    _patch_addresses(monkeypatch, plugin_api, "198.18.5.5")
+
+    class Opener:
+        def __init__(self):
+            self.calls = 0
+
+        def open(self, request, timeout=None):
+            self.calls += 1
+            if self.calls < 3:
+                raise HTTPError(
+                    "https://www.reddit.com/r/python/.rss",
+                    429,
+                    "Too Many Requests",
+                    {},
+                    None,
+                )
+            return FakeResponse(FEED)
+
+    opener = Opener()
+    with patch.object(plugin_api, "build_opener", return_value=opener), patch.object(
+        plugin_api.time, "sleep"
+    ) as sleep, caplog.at_level(logging.WARNING):
+        result = plugin_api._fetch_reddit(
+            plugin_api.FeedRequest(url="https://www.reddit.com/r/python/")
+        )
+    assert result["status"] == 200
+    assert opener.calls == 3
+    assert sleep.call_count == 2
+    warnings = [row for row in caplog.records if "198.18" in row.getMessage()]
+    assert len(warnings) == 1
+    assert all(row.levelno == logging.WARNING for row in warnings)

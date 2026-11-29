@@ -98,8 +98,15 @@ def _public_addresses(hostname: str, warned: list[bool] | None = None) -> None:
         raise ValueError("Feed host could not be resolved.") from exc
     addresses = {info[4][0] for info in infos}
     if not addresses or any(not ipaddress.ip_address(addr).is_global for addr in addresses):
+        try:
+            ipaddress.ip_address(hostname)
+        except ValueError:
+            is_literal = False
+        else:
+            is_literal = True
         if (
-            _fakeip_compat_enabled()
+            not is_literal
+            and _fakeip_compat_enabled()
             and addresses
             and all(ipaddress.ip_address(addr) in _FAKEIP_NETWORK for addr in addresses)
         ):
@@ -308,9 +315,10 @@ def _fetch_reddit(payload: FeedRequest) -> dict[str, str | int]:
         "User-Agent": _request_user_agent(payload, _USER_AGENT),
     }
     last_error: Exception | None = None
+    warned: list[bool] = []
     for attempt in range(4):
         try:
-            return _download(api_url, headers)
+            return _download(api_url, headers, warned)
         except HTTPException as exc:
             last_error = exc
             detail = str(exc.detail or "")
@@ -437,11 +445,12 @@ def fetch_feed(payload: FeedRequest) -> dict[str, str | int]:
     )
 
 
-def _download(source_url: str, headers: dict[str, str]) -> dict[str, str | int]:
+def _download(source_url: str, headers: dict[str, str], warned: list[bool] | None = None) -> dict[str, str | int]:
     try:
         url = _validate_url(source_url)
         opener = build_opener(_NoRedirect())
-        warned: list[bool] = []
+        if warned is None:
+            warned = []
         for _ in range(4):
             parsed = urlparse(url)
             _public_addresses(parsed.hostname or "", warned)
