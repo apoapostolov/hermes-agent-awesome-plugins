@@ -142,7 +142,7 @@ def usage_tokens(usage) -> tuple[int, int]:
     )
 
 
-def usage_usd(usage, provider: str = "", model: str = "") -> float:
+def usage_usd(usage, provider: str = "", model: str = "", rates=None) -> float:
     """A reported total wins. Otherwise price the tokens with the operator's card.
 
     Never raises and never guesses: an unpriced model returns 0, which leaves the
@@ -164,7 +164,7 @@ def usage_usd(usage, provider: str = "", model: str = "") -> float:
     except ImportError:
         import pricing  # type: ignore[no-redef]
     try:
-        rates = pricing.cost_for(provider, model)
+        rates = pricing.cost_for(provider, model, rates=rates)
     except Exception:
         return 0.0
     if not rates:

@@ -18,7 +18,7 @@ try:
     from .decide import Analysis, Decision, decide, same_provider_rewrite
     from .jev import JevError, classify
     from .choice import decision_for_target, parse_confirm_choice, target_for_choice
-    from .availability import live_models
+    from .availability import live_models, priced_current
     from .commands import explain, revert_target, spend_lines
     from .hold import action_glyph, hold_for_approval, request_hold, should_hold_send, sticky_keep
     from .ledger import load_ledger, record_cost, record_jev, save_ledger, spend_snapshot, state_path, usage_cost
@@ -33,7 +33,7 @@ except ImportError:
     from decide import Analysis, Decision, decide, same_provider_rewrite
     from jev import JevError, classify
     from choice import decision_for_target, parse_confirm_choice, target_for_choice
-    from availability import live_models
+    from availability import live_models, priced_current
     from commands import explain, revert_target, spend_lines
     from hold import action_glyph, hold_for_approval, request_hold, should_hold_send, sticky_keep
     from ledger import load_ledger, record_cost, record_jev, save_ledger, spend_snapshot, state_path, usage_cost
@@ -290,6 +290,7 @@ def _pre_llm_call(**kwargs):
         agent = find_live_agent(str(kwargs.get("session_id") or ""))
         current = current_model(agent) if agent is not None else None
         spent = _spend(config)
+        context_tokens = _context_tokens(agent, kwargs.get("conversation_history"))
         analysis = classify(
             prompt,
             api_key=key,
@@ -300,7 +301,7 @@ def _pre_llm_call(**kwargs):
             history=history,
             active_model=active,
             cwd=_cwd(agent),
-            context_tokens=_context_tokens(agent, kwargs.get("conversation_history")),
+            context_tokens=context_tokens,
             spend=spent[1].as_state() if spent is not None else None,
         )
         file = state_path(path)
@@ -308,12 +309,14 @@ def _pre_llm_call(**kwargs):
         record_jev(ledger)
         save_ledger(file, ledger)
         gate = codex_eligibility(config, read_codex_remaining(), now_ms=time.time() * 1000)
+        models = live_models(models_from_config(config))
         decision = decide(
             analysis,
             config,
-            live_models(models_from_config(config)),
+            models,
+            context_tokens=context_tokens or 0,
             current_index=tier_index_for(config, current.provider, current.id) if current else None,
-            current_model=current,
+            current_model=priced_current(current, models),
             eligibility=gate,
             spend=spent[0] if spent else None,
         )

@@ -18,7 +18,7 @@ try:
     from .decide import Analysis, AvailableModel, Decision, decide
     from .jev import JevError, classify
     from .choice import decision_for_target, parse_confirm_choice, target_for_choice
-    from .availability import live_models
+    from .availability import live_models, priced_current
     from .commands import explain, revert_target, spend_lines
     from .ledger import load_ledger, record_cost, record_jev, save_ledger, spend_snapshot, state_path, usage_usd
     from .notice import publish_route, route_payload
@@ -41,7 +41,7 @@ except ImportError:
     from decide import Analysis, AvailableModel, Decision, decide
     from jev import JevError, classify
     from choice import decision_for_target, parse_confirm_choice, target_for_choice
-    from availability import live_models
+    from availability import live_models, priced_current
     from commands import explain, revert_target, spend_lines
     from ledger import load_ledger, record_cost, record_jev, save_ledger, spend_snapshot, state_path, usage_usd
     from notice import publish_route, route_payload
@@ -211,7 +211,7 @@ def _spend(config):
 
 
 def _model_view(current):
-    """A hook-payload model as the decide() model row. Unpriced, so no cache penalty."""
+    """A hook-payload model as the decide() model row. Pricing comes from the chain."""
     if current is None:
         return None
     return AvailableModel(provider=current.provider, id=current.id)
@@ -232,7 +232,14 @@ def on_post_api_request(**kwargs):
     model = str(kwargs.get("response_model") or kwargs.get("model") or "")
     if not model:
         return None
-    usd = usage_usd(kwargs.get("usage"), provider, model)
+    try:
+        config, _settings = _load(path)
+    except Exception:
+        # A bad config must not drop the cost of a call that already happened.
+        logger.warning("hermes-jev-routing: config unreadable for cost accounting")
+        config = None
+    rates = getattr(config, "pricing_rates", None) if config is not None else None
+    usd = usage_usd(kwargs.get("usage"), provider, model, rates=rates)
     if usd <= 0:
         return None
     file = state_path(path)
@@ -313,6 +320,7 @@ def _pre_llm_call(**kwargs):
         active = str(kwargs.get("model") or "")
         current = current_from(kwargs)
         spent = _spend(config)
+        context_tokens = _context_estimate(kwargs.get("conversation_history"))
         analysis = classify(
             prompt,
             api_key=_api_key(),
@@ -322,7 +330,7 @@ def _pre_llm_call(**kwargs):
             timeout_ms=settings.timeout_ms,
             history=history,
             active_model=active,
-            context_tokens=_context_estimate(kwargs.get("conversation_history")),
+            context_tokens=context_tokens,
             spend=spent[1].as_state() if spent is not None else None,
         )
         file = state_path(path)
@@ -330,12 +338,14 @@ def _pre_llm_call(**kwargs):
         record_jev(ledger)
         save_ledger(file, ledger)
         gate = codex_eligibility(config, read_codex_remaining(), now_ms=time.time() * 1000)
+        models = live_models(models_from_config(config))
         decision = decide(
             analysis,
             config,
-            live_models(models_from_config(config)),
+            models,
+            context_tokens=context_tokens or 0,
             current_index=tier_index_for(config, current.provider, current.id) if current else None,
-            current_model=_model_view(current),
+            current_model=priced_current(_model_view(current), models),
             eligibility=gate,
             spend=spent[0] if spent else None,
         )

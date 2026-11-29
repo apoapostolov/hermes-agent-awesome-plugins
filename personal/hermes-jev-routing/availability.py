@@ -59,10 +59,33 @@ def live_models(configured):
             known = _known(model.provider)
             known_by_provider[model.provider] = known
         if known is None or model.id in known:
-            kept.append(AvailableModel(provider=model.provider, id=model.id))
+            kept.append(
+                AvailableModel(
+                    provider=model.provider,
+                    id=model.id,
+                    cost=model.cost,
+                    reasoning=model.reasoning,
+                )
+            )
         else:
             logger.info("hermes-jev-routing skipped %s/%s: not in the provider catalogue", model.provider, model.id)
     return tuple(kept)
+
+
+def priced_current(current, models):
+    """The configured row for the active model, so its price reaches decide().
+
+    A hook payload leaves the provider empty, so an id match is enough then.
+    The first configured row wins when several providers list the same id.
+    """
+    if current is None:
+        return None
+    for model in models:
+        if model.id == current.id and (
+            not current.provider or model.provider == current.provider
+        ):
+            return model
+    return current
 
 
 def forget() -> None:

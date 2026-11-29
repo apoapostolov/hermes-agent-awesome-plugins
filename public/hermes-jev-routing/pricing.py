@@ -32,11 +32,11 @@ def _key(provider: str, model: str) -> str:
     return f"{str(provider or '').strip()}/{str(model or '').strip()}"
 
 
-def set_rates(raw: Any) -> int:
-    """Replace the rate card. Accepts ``{"provider/model": {...}}`` only."""
-    _RATES.clear()
+def normalize_rates(raw: Any) -> dict[str, dict[str, float]]:
+    """Validate a rate card into keyed rows, without touching shared state."""
+    rates: dict[str, dict[str, float]] = {}
     if not isinstance(raw, Mapping):
-        return 0
+        return rates
     for key, row in raw.items():
         if not isinstance(row, Mapping):
             continue
@@ -49,15 +49,23 @@ def set_rates(raw: Any) -> int:
             if value is not None:
                 priced["cache_read" if field == "cached" else field] = value
         if priced:
-            _RATES[name] = priced
+            rates[name] = priced
+    return rates
+
+
+def set_rates(raw: Any) -> int:
+    """Replace the fallback rate card. Accepts ``{"provider/model": {...}}`` only."""
+    _RATES.clear()
+    _RATES.update(normalize_rates(raw))
     return len(_RATES)
 
 
-def cost_for(provider: str, model: str) -> Optional[dict]:
+def cost_for(provider: str, model: str, rates: Optional[Mapping[str, Mapping[str, float]]] = None) -> Optional[dict]:
     """Per-million rates for one model, or None when the operator did not price it."""
     if not model:
         return None
-    row = _RATES.get(_key(provider, model))
+    card = _RATES if rates is None else rates
+    row = card.get(_key(provider, model))
     return dict(row) if row else None
 
 
