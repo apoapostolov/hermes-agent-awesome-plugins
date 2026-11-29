@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+## [hermes-jev-routing 1.1.3] - 2026-11-29
+
+### Fixed
+
+- **hermes-jev-routing:** warm-cache routing now prices the active model from the operator's configured rate card. The model id reached the price check without a provider, so the configured row was missed and the warm-cache cost was never compared with the cache penalty cap. Both editions now match by id when the provider is unknown; when several providers list the same id, the first configured row wins.
+- **hermes-jev-routing:** a reload no longer keeps an old rate card. The public edition used to hold the operator's pricing between configs, so a later config with no pricing still used the earlier rates. Both editions now carry the card with the config and use it for model costs and reported usage cost.
+- **hermes-jev-routing:** a malformed or unreadable router config no longer loses the cost of a call already made. Both editions fall back to built-in pricing and still write the cost record.
+
 ## [rss-reader 1.2.3] - 2026-11-29
 
 ### Fixed
