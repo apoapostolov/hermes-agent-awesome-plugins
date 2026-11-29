@@ -11,12 +11,18 @@ from __future__ import annotations
 
 import gzip
 import importlib.util
+import logging
 import random
+import socket
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+from urllib.error import HTTPError
 
 import pytest
 
 pytest.importorskip("fastapi")
+from fastapi import HTTPException  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[3]
 EDITIONS = {
@@ -142,3 +148,118 @@ def test_broken_gzip_body_fails_as_a_value_error(plugin_api):
 def test_truncated_gzip_body_fails_as_a_value_error(plugin_api):
     with pytest.raises(ValueError, match="gzip"):
         plugin_api._read_response(FakeResponse(gzip.compress(FEED)[:12], encoding="gzip"))
+
+
+def _set_compat(monkeypatch, value=None):
+    if value is None:
+        monkeypatch.delenv("RSS_READER_FAKEIP_COMPAT", raising=False)
+    else:
+        monkeypatch.setenv("RSS_READER_FAKEIP_COMPAT", value)
+
+
+def _patch_addresses(monkeypatch, plugin_api, *addresses):
+    """Replace only this module's socket, so no test can open a real one."""
+    fake_socket = SimpleNamespace(
+        AF_INET=socket.AF_INET,
+        SOCK_STREAM=socket.SOCK_STREAM,
+        gaierror=socket.gaierror,
+        getaddrinfo=lambda *args, **kwargs: [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", (address, 0)) for address in addresses
+        ],
+    )
+    monkeypatch.setattr(plugin_api, "socket", fake_socket)
+
+
+def test_fakeip_compat_allows_the_reserved_range_when_enabled(plugin_api, monkeypatch):
+    """The reported failure: fake-ip DNS made every feed refresh fail."""
+    _set_compat(monkeypatch, "1")
+    _patch_addresses(monkeypatch, plugin_api, "198.18.7.9")
+    plugin_api._public_addresses("feeds.example.com")
+
+
+def test_fakeip_compat_off_still_rejects_the_reserved_range(plugin_api, monkeypatch):
+    _set_compat(monkeypatch)
+    _patch_addresses(monkeypatch, plugin_api, "198.18.7.9")
+    with pytest.raises(ValueError, match=r"Feed host must resolve to a public IPv4 address\."):
+        plugin_api._public_addresses("feeds.example.com")
+
+
+@pytest.mark.parametrize("value", ["0", "false", "no", "off", "maybe", ""])
+def test_fakeip_compat_falsy_values_keep_the_check(plugin_api, monkeypatch, value):
+    _set_compat(monkeypatch, value)
+    _patch_addresses(monkeypatch, plugin_api, "198.18.7.9")
+    with pytest.raises(ValueError, match="public IPv4"):
+        plugin_api._public_addresses("feeds.example.com")
+
+
+@pytest.mark.parametrize("value", ["1", "TRUE", "YeS", "On"])
+def test_fakeip_compat_truthy_values_are_case_insensitive(plugin_api, monkeypatch, value):
+    _set_compat(monkeypatch, value)
+    _patch_addresses(monkeypatch, plugin_api, "198.18.7.9")
+    plugin_api._public_addresses("feeds.example.com")
+
+
+@pytest.mark.parametrize("address", ["169.254.169.254", "10.0.0.5", "127.0.0.1"])
+def test_fakeip_compat_still_rejects_private_addresses(plugin_api, monkeypatch, address):
+    _set_compat(monkeypatch, "1")
+    _patch_addresses(monkeypatch, plugin_api, address)
+    with pytest.raises(ValueError, match="public IPv4"):
+        plugin_api._public_addresses("feeds.example.com")
+
+
+def test_fakeip_compat_rejects_a_mixed_address_set(plugin_api, monkeypatch):
+    _set_compat(monkeypatch, "1")
+    _patch_addresses(monkeypatch, plugin_api, "198.18.7.9", "10.0.0.5")
+    with pytest.raises(ValueError, match="public IPv4"):
+        plugin_api._public_addresses("feeds.example.com")
+
+
+def test_fakeip_compat_lets_a_public_address_pass(plugin_api, monkeypatch):
+    _set_compat(monkeypatch, "1")
+    _patch_addresses(monkeypatch, plugin_api, "93.184.216.34")
+    plugin_api._public_addresses("feeds.example.com")
+
+
+def test_literal_private_ip_url_is_blocked_with_compat_enabled(plugin_api, monkeypatch):
+    """_validate_url allows the literal, so the address check must reject it."""
+    _set_compat(monkeypatch, "on")
+    _patch_addresses(monkeypatch, plugin_api, "169.254.169.254")
+    with pytest.raises(HTTPException) as exc:
+        plugin_api._download(
+            "http://169.254.169.254/latest/meta-data/", {"Accept-Encoding": "identity"}
+        )
+    assert exc.value.status_code == 400
+    assert "public IPv4" in str(exc.value.detail)
+
+
+def test_fakeip_warning_is_logged_once_per_download(plugin_api, monkeypatch, caplog):
+    """One warning per _download call, even across redirect hops."""
+    _set_compat(monkeypatch, "1")
+    _patch_addresses(monkeypatch, plugin_api, "198.18.9.9", "198.18.9.10")
+    redirect = HTTPError(
+        "https://feeds.example.com/feed.xml",
+        302,
+        "Found",
+        {"Location": "https://cdn.example.com/feed.xml"},
+        None,
+    )
+
+    class Opener:
+        def __init__(self):
+            self.calls = 0
+
+        def open(self, request, timeout=None):
+            self.calls += 1
+            if self.calls == 1:
+                raise redirect
+            return FakeResponse(FEED)
+
+    opener = Opener()
+    with patch.object(plugin_api, "build_opener", return_value=opener), caplog.at_level(logging.WARNING):
+        result = plugin_api._download(
+            "https://feeds.example.com/feed.xml", {"Accept-Encoding": "identity"}
+        )
+    assert result["status"] == 200
+    assert opener.calls == 2
+    warnings = [row for row in caplog.records if "198.18" in row.getMessage()]
+    assert len(warnings) == 1
