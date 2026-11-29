@@ -290,6 +290,7 @@ def _pre_llm_call(**kwargs):
         agent = find_live_agent(str(kwargs.get("session_id") or ""))
         current = current_model(agent) if agent is not None else None
         spent = _spend(config)
+        context_tokens = _context_tokens(agent, kwargs.get("conversation_history"))
         analysis = classify(
             prompt,
             api_key=key,
@@ -300,7 +301,7 @@ def _pre_llm_call(**kwargs):
             history=history,
             active_model=active,
             cwd=_cwd(agent),
-            context_tokens=_context_tokens(agent, kwargs.get("conversation_history")),
+            context_tokens=context_tokens,
             spend=spent[1].as_state() if spent is not None else None,
         )
         file = state_path(path)
@@ -312,6 +313,7 @@ def _pre_llm_call(**kwargs):
             analysis,
             config,
             live_models(models_from_config(config)),
+            context_tokens=context_tokens or 0,
             current_index=tier_index_for(config, current.provider, current.id) if current else None,
             current_model=current,
             eligibility=gate,

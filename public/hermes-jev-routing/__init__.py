@@ -313,6 +313,7 @@ def _pre_llm_call(**kwargs):
         active = str(kwargs.get("model") or "")
         current = current_from(kwargs)
         spent = _spend(config)
+        context_tokens = _context_estimate(kwargs.get("conversation_history"))
         analysis = classify(
             prompt,
             api_key=_api_key(),
@@ -322,7 +323,7 @@ def _pre_llm_call(**kwargs):
             timeout_ms=settings.timeout_ms,
             history=history,
             active_model=active,
-            context_tokens=_context_estimate(kwargs.get("conversation_history")),
+            context_tokens=context_tokens,
             spend=spent[1].as_state() if spent is not None else None,
         )
         file = state_path(path)
@@ -334,6 +335,7 @@ def _pre_llm_call(**kwargs):
             analysis,
             config,
             live_models(models_from_config(config)),
+            context_tokens=context_tokens or 0,
             current_index=tier_index_for(config, current.provider, current.id) if current else None,
             current_model=_model_view(current),
             eligibility=gate,
