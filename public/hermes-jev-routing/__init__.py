@@ -232,7 +232,12 @@ def on_post_api_request(**kwargs):
     model = str(kwargs.get("response_model") or kwargs.get("model") or "")
     if not model:
         return None
-    config, _settings = _load(path)
+    try:
+        config, _settings = _load(path)
+    except Exception:
+        # A bad config must not drop the cost of a call that already happened.
+        logger.warning("hermes-jev-routing: config unreadable for cost accounting")
+        config = None
     rates = getattr(config, "pricing_rates", None) if config is not None else None
     usd = usage_usd(kwargs.get("usage"), provider, model, rates=rates)
     if usd <= 0:

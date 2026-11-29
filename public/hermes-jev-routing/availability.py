@@ -71,11 +71,17 @@ def live_models(configured):
 
 
 def priced_current(current, models):
-    """The configured row for the active model, so its price reaches decide()."""
+    """The configured row for the active model, so its price reaches decide().
+
+    A hook payload leaves the provider empty, so an id match is enough then.
+    The first configured row wins when several providers list the same id.
+    """
     if current is None:
         return None
     for model in models:
-        if model.provider == current.provider and model.id == current.id:
+        if model.id == current.id and (
+            not current.provider or model.provider == current.provider
+        ):
             return model
     return current
 

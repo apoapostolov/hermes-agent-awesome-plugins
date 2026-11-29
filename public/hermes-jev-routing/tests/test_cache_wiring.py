@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -28,16 +29,22 @@ plugin = _load_plugin()
 
 
 class FakeCtx:
+    def __init__(self, config_path):
+        self.config_path = config_path
+
     def get_config(self, key, default=None):
-        return {"mode": "shadow", "config_path": "/tmp/router.json"}.get(key, default)
+        return {"mode": "shadow", "config_path": self.config_path}.get(key, default)
 
 
 class ContextWiringTests(unittest.TestCase):
     def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        config_path = str(Path(self.tmp.name) / "router.json")
         plugin._LAST.clear()
         plugin._LAST["mode"] = "shadow"
         plugin._SESSIONS.clear()
-        plugin._CTX = FakeCtx()
+        plugin._CTX = FakeCtx(config_path)
 
     def tearDown(self):
         plugin._CTX = None

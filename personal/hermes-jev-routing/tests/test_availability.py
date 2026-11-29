@@ -77,6 +77,14 @@ class AvailabilityTests(unittest.TestCase):
         kept = availability.live_models([AvailableModel("openai-codex", "gpt-6-sol")])
         self.assertEqual(len(kept), 1)
 
+    def test_an_unknown_provider_gets_the_configured_price(self):
+        from types import SimpleNamespace
+
+        current = SimpleNamespace(provider="", id="glm-5.3")
+        row = AvailableModel("openai-codex", "glm-5.3", {"input": 7.0})
+        priced = availability.priced_current(current, (row,))
+        self.assertEqual(priced.cost, {"input": 7.0})
+
 
 if __name__ == "__main__":
     unittest.main()

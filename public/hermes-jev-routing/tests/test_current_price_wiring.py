@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -25,20 +26,27 @@ def _load_plugin():
 
 
 plugin = _load_plugin()
+REAL_LOAD = plugin._load
 PRICE = {"input": 3.0, "output": 15.0, "cache_read": 0.3}
 
 
 class FakeCtx:
+    def __init__(self, config_path):
+        self.config_path = config_path
+
     def get_config(self, key, default=None):
-        return {"mode": "shadow", "config_path": "/tmp/router.json"}.get(key, default)
+        return {"mode": "shadow", "config_path": self.config_path}.get(key, default)
 
 
 class CurrentPriceWiringTests(unittest.TestCase):
     def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        config_path = str(Path(self.tmp.name) / "router.json")
         plugin._LAST.clear()
         plugin._LAST["mode"] = "shadow"
         plugin._SESSIONS.clear()
-        plugin._CTX = FakeCtx()
+        plugin._CTX = FakeCtx(config_path)
 
     def tearDown(self):
         plugin._CTX = None
@@ -74,6 +82,22 @@ class CurrentPriceWiringTests(unittest.TestCase):
 
         plugin._pre_llm_call(session_id="s", user_message="a prompt long enough to route")
         self.assertEqual(captured["current_model"].cost, PRICE)
+
+    def test_a_bad_config_still_records_reported_cost(self):
+        from ledger import load_ledger, state_path
+
+        plugin._load = REAL_LOAD
+        plugin._LOADED.clear()
+        with tempfile.TemporaryDirectory() as folder:
+            config_path = str(Path(folder) / "router.json")
+            Path(config_path).write_text("[1, 2, 3]", encoding="utf-8")
+            plugin._LAST["config_path"] = config_path
+            plugin.on_post_api_request(
+                provider="p", model="mid", usage={"cost": {"total": 0.42}}
+            )
+            ledger = load_ledger(state_path(config_path))
+            total = sum(day["total"] for day in ledger["days"].values())
+            self.assertEqual(total, 0.42)
 
 
 if __name__ == "__main__":
