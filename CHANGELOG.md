@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+## [rss-reader 1.2.3] - 2026-11-29
+
+### Fixed
+
+- **rss-reader:** feeds refresh again on systems whose DNS maps every site to a placeholder address in the 198.18.0.0/15 range, as Clash, V2Ray and mihomo do in fake-ip mode. The address check used to reject that placeholder as a private host, so every feed failed before a request was sent. Set `RSS_READER_FAKEIP_COMPAT=1` to skip that rejection only when a host resolves to a non-empty IPv4 set and every address sits inside that range. With the setting off, or when any address falls outside it, the original check applies. Real private addresses, mixed address sets and typed-in private URLs stay refused, and the hostname, scheme, credential, port and redirect rules stay unchanged. One warning is logged per feed refresh when the skip applies, including across redirect hops. The setting adds no external DNS lookup and no new dependency. Both editions carry the change.
+
 ## [rss-reader 1.2.2] - 2026-11-25
 
 ### Fixed
