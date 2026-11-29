@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+## [hermes-jev-routing 1.1.4] - 2026-11-29
+
+### Added
+
+- **hermes-jev-routing:** endpoint and JEV model are now settings in both editions, so either one can be changed without editing the routing JSON. Both values were already read from the routing JSON for every routing decision, but the settings form had no field for either, so the only way to change one was to edit the file by hand. Set a value in the plugin settings and it overrides the routing JSON value for live routing decisions and for the route and why diagnostics. A set endpoint also wins over the endpoint environment variable when both are present, while the API key source stays the same. Leave a setting unset and the routing JSON value keeps working as before. Clearing a setting restores the routing JSON value, where it used to keep the last override in effect, and each routing decision reads its own copy of the overrides so overlapping calls cannot change one another. Chains, model rows and scores stay in the routing JSON; only these two scalar knobs gain settings, with no new dependency and no change to the renderer.
+
 ## [hermes-jev-routing 1.1.3] - 2026-11-29
 
 ### Fixed
