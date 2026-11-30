@@ -41,6 +41,41 @@ def configure(ctx: Any = None) -> None:
     )
 
 
+class _SolverRedirectRefused(Exception):
+    """A solver call that carries proxy credentials was redirected, and stopped."""
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Follow no redirect at all, so a 3xx cannot carry headers to another host.
+
+    ``urllib`` re-sends the original request headers on every hop. A solver
+    response that points somewhere else would therefore deliver the stored
+    ``X-Proxy-Username`` and ``X-Proxy-Password`` to the host it names, so the
+    hop is reported as a failure instead of being followed.
+    """
+
+    def redirect_request(self, req: Any, fp: Any, code: int, msg: str,
+                         headers: Any, newurl: str) -> Any:
+        raise _SolverRedirectRefused(
+            f"solver answered {code} with a redirect to {str(newurl)[:200]}; "
+            "a request carrying proxy credentials is not redirected"
+        )
+
+
+def _solver_opener(headers: Dict[str, str] | None = None) -> urllib.request.OpenerDirector:
+    """Opener for one solver request.
+
+    A request that carries proxy headers must reach the configured solver
+    address and nothing else. ``ProxyHandler({})`` ignores ``HTTP_PROXY`` and
+    ``HTTPS_PROXY``, which would otherwise route the request, and its credentials,
+    through an unconfigured intermediary. ``_NoRedirect`` stops a 3xx from
+    re-sending the same headers to a host chosen by the solver.
+    """
+    if headers:
+        return urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
+    return urllib.request.build_opener()
+
+
 def _post(path: str, payload: Dict[str, Any], timeout: int,
           headers: Dict[str, str] | None = None) -> Any:
     request = urllib.request.Request(
@@ -48,7 +83,7 @@ def _post(path: str, payload: Dict[str, Any], timeout: int,
         data=json.dumps(payload).encode("utf-8"),
         headers={"Content-Type": "application/json", **(headers or {})},
     )
-    with urllib.request.urlopen(request, timeout=timeout) as response:
+    with _solver_opener(headers).open(request, timeout=timeout) as response:
         return json.loads(response.read().decode("utf-8", "replace"))
 
 

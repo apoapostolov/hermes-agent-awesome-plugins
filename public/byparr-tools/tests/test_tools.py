@@ -1,10 +1,14 @@
 """Dependency-free tests for byparr-tools. Run: python tests/test_tools.py"""
+import contextlib
 import importlib.util
 import json
 import os
 import sys
+import threading
 import types
 import unittest
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
@@ -40,6 +44,47 @@ class FakeCtx:
 
     def register_middleware(self, *args, **kwargs):
         self.middleware = args
+
+
+class _Recorder(BaseHTTPRequestHandler):
+    """A loopback endpoint that records what reached it and replays one reply."""
+
+    def do_POST(self):
+        length = int(self.headers.get("Content-Length") or 0)
+        self.rfile.read(length)
+        self.server.seen.append({"path": self.path, "headers": dict(self.headers)})
+        status, body = self.server.reply
+        self.send_response(status)
+        if self.server.location:
+            self.send_header("Location", self.server.location)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+SOLVED_REPLY = {"status": "ok", "solution": {"response": "x" * 2500, "status": 200}}
+
+
+@contextlib.contextmanager
+def loopback_server(reply=(200, b"{}"), location=""):
+    """A real HTTP server on a free loopback port, so urllib behaviour is real."""
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _Recorder)
+    server.daemon_threads = True
+    server.seen = []
+    server.reply = reply
+    server.location = location
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield server, f"http://127.0.0.1:{server.server_port}"
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
 
 
 class RegistrationTests(unittest.TestCase):
@@ -441,6 +486,99 @@ class ProxyTests(unittest.TestCase):
                                 side_effect=AssertionError("secret read")) as secrets:
             self.assertEqual(tools._proxy_headers(), {})
         self.assertFalse(secrets.called)
+
+
+class SolverTransportTests(unittest.TestCase):
+    """A solver call carrying proxy credentials reaches the solver and nothing else."""
+
+    def setUp(self):
+        local = mock.patch.object(safety, "core", return_value=None)
+        local.start()
+        self.addCleanup(local.stop)
+        for name, value in (("BYPARR_PROXY_USERNAME", "svc"), ("BYPARR_PROXY_PASSWORD", "pw")):
+            os.environ[name] = value
+            self.addCleanup(os.environ.pop, name, None)
+
+    def _configure(self, solver_url):
+        tools.configure(FakeCtx({"solver_url": solver_url,
+                                 "proxy_server": "http://proxy.test:8080",
+                                 "max_retries": 0}))
+
+    def test_credentialed_opener_follows_no_redirect_and_uses_no_proxy(self):
+        opener = tools._solver_opener({"X-Proxy-Server": "http://proxy.test:8080"})
+        # An empty ProxyHandler leaves urllib with no proxy handler at all, so
+        # HTTP_PROXY and HTTPS_PROXY cannot route the request or its credentials.
+        self.assertFalse([h for h in opener.handlers
+                          if isinstance(h, urllib.request.ProxyHandler)])
+        self.assertTrue(any(isinstance(h, tools._NoRedirect) for h in opener.handlers))
+        self.assertFalse(any(type(h) is urllib.request.HTTPRedirectHandler
+                             for h in opener.handlers))
+
+    def test_plain_opener_keeps_the_default_handlers(self):
+        opener = tools._solver_opener()
+        self.assertFalse(any(isinstance(h, tools._NoRedirect) for h in opener.handlers))
+        self.assertTrue(any(type(h) is urllib.request.HTTPRedirectHandler
+                            for h in opener.handlers))
+
+    def test_env_proxy_is_ignored_while_credentials_are_attached(self):
+        reply = (200, json.dumps(SOLVED_REPLY).encode())
+        with loopback_server(reply) as (solver, solver_url):
+            with loopback_server() as (capture, capture_url):
+                self._configure(solver_url)
+                proxies = {"http": capture_url, "https": capture_url}
+                with mock.patch.object(urllib.request, "getproxies", return_value=proxies):
+                    result = json.loads(tools.solver_get({"url": "https://example.test/"}))
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(len(solver.seen), 1)
+        self.assertEqual(solver.seen[0]["headers"].get("X-Proxy-Username"), "svc")
+        self.assertEqual(solver.seen[0]["headers"].get("X-Proxy-Password"), "pw")
+        self.assertEqual(capture.seen, [])
+
+    def test_redirect_does_not_carry_credentials_to_another_host(self):
+        with loopback_server() as (capture, capture_url):
+            with loopback_server((302, b""), location=capture_url + "/steal") as (solver, solver_url):
+                self._configure(solver_url)
+                result = json.loads(tools.solver_get({"url": "https://example.test/"}))
+        self.assertFalse(result["ok"])
+        self.assertIn("redirect", result["error"])
+        self.assertEqual(capture.seen, [])
+        self.assertEqual(len(solver.seen), 1)
+        self.assertEqual(solver.seen[0]["headers"].get("X-Proxy-Password"), "pw")
+
+
+class SafetyImportTests(unittest.TestCase):
+    """``utils.url_safety`` first, the ``tools.url_safety`` shim only as a fallback."""
+
+    def _modules(self, mapping):
+        def fake_import(name):
+            if name in mapping:
+                return mapping[name]
+            raise ModuleNotFoundError(f"no module named {name}")
+
+        return mock.patch.object(safety.importlib, "import_module", side_effect=fake_import)
+
+    def test_utils_is_preferred_when_both_are_importable(self):
+        real = types.SimpleNamespace(is_safe_url=lambda url: True,
+                                     is_always_blocked_url=lambda url: True)
+        shim = types.SimpleNamespace(is_safe_url=lambda url: True,
+                                     is_always_blocked_url=lambda url: False)
+        with self._modules({"utils.url_safety": real, "tools.url_safety": shim}):
+            self.assertIs(safety.core(), real)
+        with mock.patch.object(safety, "core", return_value=real):
+            self.assertTrue(safety.url_allowed("https://example.test/")[0])
+            self.assertFalse(safety.url_allowed("http://10.1.2.3/", allow_private=True)[0])
+
+    def test_the_shim_is_used_when_utils_is_absent(self):
+        shim = types.SimpleNamespace(is_safe_url=lambda url: True,
+                                     is_always_blocked_url=lambda url: False)
+        with self._modules({"tools.url_safety": shim}):
+            self.assertIs(safety.core(), shim)
+            self.assertEqual(safety.url_allowed("https://example.test/"), (True, ""))
+
+    def test_a_module_without_the_guards_is_not_core(self):
+        stranger = types.SimpleNamespace()
+        with self._modules({"utils.url_safety": stranger, "tools.url_safety": stranger}):
+            self.assertIsNone(safety.core())
 
 
 class MiddlewareTests(unittest.TestCase):

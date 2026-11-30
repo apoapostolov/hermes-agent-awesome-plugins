@@ -1,6 +1,7 @@
 """URL admission for every solver call.
 
-Hermes core owns the SSRF policy in ``tools.url_safety``: it blocks loopback,
+Hermes core owns the SSRF policy in ``utils.url_safety`` (importable as
+``tools.url_safety`` on builds that still ship the shim): it blocks loopback,
 private, link-local, reserved and cloud-metadata targets, honours
 ``security.allow_private_urls`` and the fake-ip ranges a local proxy declares,
 and fails closed when a name does not resolve. Reusing it keeps a solver call
@@ -14,6 +15,7 @@ guarantee in its README instead of implying full SSRF coverage.
 """
 from __future__ import annotations
 
+import importlib
 import ipaddress
 from typing import Any, Optional, Tuple
 from urllib.parse import urlsplit
@@ -26,13 +28,33 @@ METADATA_IPS = frozenset({
 })
 
 
-def core() -> Optional[Any]:
-    """Core's ``url_safety`` module, or None when this is not a Hermes process."""
+GUARD_NAMES = ("is_safe_url", "is_always_blocked_url")
+CORE_MODULES = ("utils.url_safety", "tools.url_safety")
+
+
+def _import_quietly(name: str) -> Optional[Any]:
     try:
-        from tools import url_safety  # type: ignore
-    except Exception:  # noqa: BLE001 - absent, or a different package named tools
+        return importlib.import_module(name)
+    except Exception:  # noqa: BLE001 - absent, or a different package of the same name
         return None
-    return url_safety
+
+
+def core() -> Optional[Any]:
+    """Core's ``url_safety`` module, or None when this is not a Hermes process.
+
+    ``utils.url_safety`` is the current location. ``tools.url_safety`` is a shim
+    that forwards to it, so it is tried second: losing the shim must not drop the
+    plugin to the literal-only check while the real module is still importable.
+    A module that carries neither guard is some other package of the same name
+    and is not core.
+    """
+    for name in CORE_MODULES:
+        module = _import_quietly(name)
+        if module is not None and any(
+            callable(getattr(module, guard, None)) for guard in GUARD_NAMES
+        ):
+            return module
+    return None
 
 
 def split_host(url: str) -> Tuple[str, str]:

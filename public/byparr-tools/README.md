@@ -12,8 +12,9 @@
 
 ## What's New in 0.2.1
 
-- Every URL a tool fetches passes the host's URL policy first, through the same `tools.url_safety` check the built-in fetch tools use. Loopback, private, link-local and cloud-metadata targets are refused, `solver_fetch` re-checks each redirect hop, and `solver_load` refuses a batch that contains one instead of fetching the rest.
+- Every URL a tool fetches passes the host's URL policy first, through the same `utils.url_safety` check the built-in fetch tools use (`tools.url_safety` remains the fallback on builds that still expose the shim). Loopback, private, link-local and cloud-metadata targets are refused, `solver_fetch` re-checks each redirect hop, and `solver_load` refuses a batch that contains one instead of fetching the rest.
 - The proxy is a setting only. Tool calls no longer carry proxy fields, so a URL chosen inside a prompt cannot route your stored proxy credentials to a host it named.
+- A solver request that carries proxy credentials ignores `HTTP_PROXY` and `HTTPS_PROXY` and follows no redirect. The credentials reach the configured solver address, and the call fails rather than hand them to a host the solver redirects to.
 - Proxy secrets come from the host secret scope. A scope error now stops the call instead of falling back to the process environment, which under a multi-profile gateway read the launch profile's value.
 - `solver_cookies` omits cookie values from the CDP payload it returns unless `showValues` is true. The jar keeps the full cookies for `solver_bridge`, which injects them without printing them.
 - The auto-fallback middleware reads `web_extract`'s `urls` argument and wraps `web_extract` by default. `browser_exec` takes code rather than a URL, so it is no longer a default target.
@@ -81,9 +82,9 @@ For cookie bridging, set **Browser CDP URL** to a Chrome/Chromium DevTools endpo
 | Persist cookie jar to disk | off | Off keeps cookies in memory only; on writes them to the plugin data dir. |
 | Cookie jar directory | empty | Optional directory for the persisted jar. |
 | Proxy server | empty | Optional `protocol://host:port` used for every solve. Tool calls cannot override it. |
-| Proxy username / password | unset | Optional credentials, sent only to the configured proxy server. |
+| Proxy username / password | unset | Optional credentials. They travel to the solver as `X-Proxy-Username` and `X-Proxy-Password` request headers, and the solver passes them to the proxy. |
 
-`FLARESOLVERR_URL`, `BYPARR_CDP_URL`, `BYPARR_PROXY_USERNAME` and `BYPARR_PROXY_PASSWORD` override their settings for one host. Proxy credentials use the host's secret scope, never `config.yaml`, and are attached only to the proxy configured above.
+`FLARESOLVERR_URL`, `BYPARR_CDP_URL`, `BYPARR_PROXY_USERNAME` and `BYPARR_PROXY_PASSWORD` override their settings for one host. Proxy credentials use the host's secret scope, never `config.yaml`, and are attached only to the request that goes to the configured solver. While those headers are on the request, the call ignores `HTTP_PROXY` and `HTTPS_PROXY` and refuses any redirect, so another host cannot receive them.
 
 ## What the agent writes
 
