@@ -3,12 +3,19 @@
   <h1>byparr-tools</h1>
   <p><strong>Solver tools for Hermes, on any machine.</strong></p>
   <p>Hand a Cloudflare-walled page to a FlareSolverr-compatible solver, bridge the cleared cookies into your browser, and pull clean text for RAG, all from tools the agent can call directly.</p>
-  <p><a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT" /></a> <img src="https://img.shields.io/badge/version-0.2.1-green" alt="0.2.1" /></p>
+  <p><a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT" /></a> <img src="https://img.shields.io/badge/version-0.2.2-green" alt="0.2.2" /></p>
 </div>
 
 <div align="center">
   <img src="docs/hero.png" width="100%" alt="byparr-tools" />
 </div>
+
+## What's New in 0.2.2
+
+- Solver requests that carry proxy settings no longer follow redirects or use `HTTP_PROXY`/`HTTPS_PROXY` from the environment. The plugin opens them with no redirects and no environment proxy, so stored proxy headers reach only the solver URL you configured.
+- The proxy setting and credential rows now say that headers go to your solver, which uses them with your proxy. Tool calls still cannot choose either destination.
+- URL policy checks try `utils.url_safety` first and fall back to `tools.url_safety` on hosts that still expose the alias.
+- The manifest names Apostol Apostolov as the author.
 
 ## What's New in 0.2.1
 
@@ -80,10 +87,10 @@ For cookie bridging, set **Browser CDP URL** to a Chrome/Chromium DevTools endpo
 | Cookie jar lifetime | `1800` | Seconds a stored cookie session stays usable. |
 | Persist cookie jar to disk | off | Off keeps cookies in memory only; on writes them to the plugin data dir. |
 | Cookie jar directory | empty | Optional directory for the persisted jar. |
-| Proxy server | empty | Optional `protocol://host:port` used for every solve. Tool calls cannot override it. |
-| Proxy username / password | unset | Optional credentials, sent only to the configured proxy server. |
+| Proxy server | empty | Optional `protocol://host:port` for the configured solver to use on every solve. Tool calls cannot choose the solver or the proxy. |
+| Proxy username / password | unset | Sent as request headers to the configured solver, which uses them with the proxy above. Stored in the host secret scope, never `config.yaml`. |
 
-`FLARESOLVERR_URL`, `BYPARR_CDP_URL`, `BYPARR_PROXY_USERNAME` and `BYPARR_PROXY_PASSWORD` override their settings for one host. Proxy credentials use the host's secret scope, never `config.yaml`, and are attached only to the proxy configured above.
+`FLARESOLVERR_URL`, `BYPARR_CDP_URL`, `BYPARR_PROXY_USERNAME` and `BYPARR_PROXY_PASSWORD` override their settings for one host. Proxy credentials come from the host's secret scope, never `config.yaml`. The plugin sends them as request headers to the solver URL you configure, with no redirects and no environment proxy; the solver uses them with your proxy.
 
 ## What the agent writes
 

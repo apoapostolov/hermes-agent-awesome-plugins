@@ -1,8 +1,8 @@
 name: byparr-tools
-version: 0.2.1
+version: 0.2.2
 manifest_version: 2
 description: "Solver tools for any FlareSolverr-compatible challenge solver (Byparr, FlareSolverr): solved HTML, challenge cookies bridged into a browser, batch clean text, structured extraction, health and status. Loopback, private and cloud-metadata targets are refused unless LAN targets are opted in. Configure the solver address and browser endpoint in Settings."
-author: Hermes Agent
+author: Apostol Apostolov
 kind: general
 license: MIT
 tags: [byparr, flaresolverr, solver, cloudflare, web-access, scraping, mcp]
@@ -102,12 +102,12 @@ config_schema:
     type: str
     default: ""
     label: Proxy server
-    description: "Optional protocol://host:port used for every solve. Tool calls cannot override it, so stored credentials only ever reach this host."
+    description: "Optional protocol://host:port for the configured solver to use on every solve. Tool calls cannot choose the solver or this proxy. The plugin sends these details to your solver, which connects to the proxy."
   proxy_username:
     type: secret
     env: BYPARR_PROXY_USERNAME
-    description: "Optional proxy username, sent only to the proxy server above. Stored in the host credential store, never in config.yaml."
+    description: "Optional proxy username, sent as a request header to the configured solver, which uses it with the proxy above. Stored in the host credential store, never in config.yaml."
   proxy_password:
     type: secret
     env: BYPARR_PROXY_PASSWORD
-    description: "Optional proxy password, sent only to the proxy server above. Stored in the host credential store, never in config.yaml."
+    description: "Optional proxy password, sent as a request header to the configured solver, which uses it with the proxy above. Stored in the host credential store, never in config.yaml."

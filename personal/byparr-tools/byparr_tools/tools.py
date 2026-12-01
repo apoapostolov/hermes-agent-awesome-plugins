@@ -41,6 +41,14 @@ def configure(ctx: Any = None) -> None:
     )
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Keep header-bearing solver requests on the configured solver URL."""
+
+    def redirect_request(self, req: Any, fp: Any, code: int, msg: str,
+                         headers: Any, newurl: str) -> Any:
+        return None
+
+
 def _post(path: str, payload: Dict[str, Any], timeout: int,
           headers: Dict[str, str] | None = None) -> Any:
     request = urllib.request.Request(
@@ -48,7 +56,16 @@ def _post(path: str, payload: Dict[str, Any], timeout: int,
         data=json.dumps(payload).encode("utf-8"),
         headers={"Content-Type": "application/json", **(headers or {})},
     )
-    with urllib.request.urlopen(request, timeout=timeout) as response:
+    # Proxy headers carry stored credentials. A redirect or an environment
+    # proxy would hand them to a host the operator did not configure.
+    if any(str(name).lower().startswith("x-proxy-") for name in (headers or {})):
+        opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler({}), _NoRedirect()
+        )
+        response = opener.open(request, timeout=timeout)
+    else:
+        response = urllib.request.urlopen(request, timeout=timeout)
+    with response:
         return json.loads(response.read().decode("utf-8", "replace"))
 
 

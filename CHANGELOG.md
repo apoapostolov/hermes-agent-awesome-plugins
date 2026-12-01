@@ -1,5 +1,17 @@
 ## [Unreleased]
 
+## [byparr-tools 0.2.2] - 2026-12-01
+
+### Fixed
+
+- **byparr-tools:** solver requests that carry proxy settings no longer follow redirects or pick up `HTTP_PROXY` and `HTTPS_PROXY` from the environment. `_post` opens those requests with `ProxyHandler({})` and a handler that refuses redirect hops, so stored proxy headers stay with the solver URL the operator configured. Both editions carry the fix.
+- **byparr-tools:** URL policy discovery tries `utils.url_safety` first and falls back to `tools.url_safety`, so hosts that moved the helper still get the full policy instead of the literal-only check.
+- **byparr-tools:** the manifest names Apostol Apostolov as the author instead of Hermes Agent, so the listing does not read as an official Nous plugin.
+
+### Changed
+
+- **byparr-tools:** proxy settings and README text now describe the real path. The plugin sends credentials as request headers to the configured solver, which uses them with the configured proxy server. Tool calls still cannot choose either destination.
+
 ## [hermes-jev-routing 1.1.4] - 2026-11-29
 
 ### Added

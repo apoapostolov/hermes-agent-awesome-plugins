@@ -3,8 +3,13 @@ import importlib.util
 import json
 import os
 import sys
+import threading
 import types
 import unittest
+import urllib.error
+import urllib.request
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
@@ -248,6 +253,21 @@ class SafetyTests(unittest.TestCase):
         self.assertFalse(allowed)
         self.assertIn("host URL check failed", reason)
 
+    def test_utils_url_safety_wins_over_the_tools_alias(self):
+        utils = types.ModuleType("utils")
+        utils_safety = types.SimpleNamespace(is_safe_url=lambda url: True)
+        utils.url_safety = utils_safety
+        alias = types.ModuleType("tools")
+        alias_safety = types.SimpleNamespace(is_safe_url=lambda url: False)
+        alias.url_safety = alias_safety
+        with mock.patch.dict(sys.modules, {"utils": utils, "tools": alias}):
+            self.assertIs(safety.core(), utils_safety)
+            del utils.url_safety
+            self.assertIs(safety.core(), alias_safety)
+        with mock.patch.dict(sys.modules, {"utils": types.ModuleType("utils"),
+                                           "tools": types.ModuleType("tools")}):
+            self.assertIsNone(safety.core())
+
 
 class ToolTests(unittest.TestCase):
     def setUp(self):
@@ -441,6 +461,104 @@ class ProxyTests(unittest.TestCase):
                                 side_effect=AssertionError("secret read")) as secrets:
             self.assertEqual(tools._proxy_headers(), {})
         self.assertFalse(secrets.called)
+
+
+class RecordingHandler(BaseHTTPRequestHandler):
+    """Local solver, redirect target and fake environment proxy."""
+
+    def do_POST(self):
+        self._record()
+        if self.server.redirect_to:
+            self.send_response(302)
+            self.send_header("Location", self.server.redirect_to)
+            self.end_headers()
+            return
+        body = json.dumps({"status": "ok", "solution": {"response": "solved"}}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        self._record()
+        self.send_response(200)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def _record(self):
+        self.server.requests.append((self.command, self.path, dict(self.headers)))
+
+    def log_message(self, fmt, *args):
+        pass
+
+
+@contextmanager
+def recording_server(redirect_to=""):
+    server = ThreadingHTTPServer(("127.0.0.1", 0), RecordingHandler)
+    server.requests = []
+    server.redirect_to = redirect_to
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield server, f"http://127.0.0.1:{server.server_port}"
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
+
+
+class ProxyTransportTests(unittest.TestCase):
+    def setUp(self):
+        tools.configure(FakeCtx())
+        self.addCleanup(tools.configure, FakeCtx())
+
+    @staticmethod
+    def _header(headers, name):
+        return next(value for key, value in headers.items()
+                    if key.lower() == name.lower())
+
+    def test_credentialed_post_ignores_redirects_and_environment_proxies(self):
+        with recording_server() as thief:
+            with recording_server() as proxy:
+                with recording_server(redirect_to=thief[1] + "/steal") as solver:
+                    env = {
+                        "HTTP_PROXY": proxy[1],
+                        "NO_PROXY": "",
+                        "BYPARR_PROXY_USERNAME": "svc",
+                        "BYPARR_PROXY_PASSWORD": "pw",
+                    }
+                    with mock.patch.dict(os.environ, env):
+                        with mock.patch.object(urllib.request, "proxy_bypass", return_value=False):
+                            tools.configure(FakeCtx({
+                                "solver_url": solver[1],
+                                "proxy_server": "http://proxy.example.test:8080",
+                            }))
+                            headers = tools._proxy_headers()
+                            with self.assertRaises(urllib.error.HTTPError) as caught:
+                                tools._post("/v1", {"cmd": "request.get"}, 5, headers)
+        self.assertEqual(caught.exception.code, 302)
+        self.assertEqual(len(solver[0].requests), 1)
+        method, path, seen = solver[0].requests[0]
+        self.assertEqual((method, path), ("POST", "/v1"))
+        self.assertEqual(self._header(seen, "X-Proxy-Server"), "http://proxy.example.test:8080")
+        self.assertEqual(self._header(seen, "X-Proxy-Username"), "svc")
+        self.assertEqual(self._header(seen, "X-Proxy-Password"), "pw")
+        self.assertEqual(thief[0].requests, [])
+        self.assertEqual(proxy[0].requests, [])
+
+    def test_credentialed_post_returns_solver_json(self):
+        with recording_server() as solver:
+            with mock.patch.dict(os.environ, {"BYPARR_PROXY_USERNAME": "svc",
+                                              "BYPARR_PROXY_PASSWORD": "pw"}):
+                tools.configure(FakeCtx({
+                    "solver_url": solver[1],
+                    "proxy_server": "http://proxy.example.test:8080",
+                }))
+                data = tools._post("/v1", {"cmd": "request.get"}, 5, tools._proxy_headers())
+        self.assertEqual(data["status"], "ok")
+        self.assertEqual(solver[0].requests[0][1], "/v1")
+        self.assertEqual(self._header(solver[0].requests[0][2], "X-Proxy-Password"), "pw")
 
 
 class MiddlewareTests(unittest.TestCase):

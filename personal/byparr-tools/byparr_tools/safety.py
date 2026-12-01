@@ -1,6 +1,7 @@
 """URL admission for every solver call.
 
-Hermes core owns the SSRF policy in ``tools.url_safety``: it blocks loopback,
+Hermes core owns the SSRF policy in ``utils.url_safety``; older hosts expose
+the same helper as ``tools.url_safety``. It blocks loopback,
 private, link-local, reserved and cloud-metadata targets, honours
 ``security.allow_private_urls`` and the fake-ip ranges a local proxy declares,
 and fails closed when a name does not resolve. Reusing it keeps a solver call
@@ -29,9 +30,12 @@ METADATA_IPS = frozenset({
 def core() -> Optional[Any]:
     """Core's ``url_safety`` module, or None when this is not a Hermes process."""
     try:
-        from tools import url_safety  # type: ignore
-    except Exception:  # noqa: BLE001 - absent, or a different package named tools
-        return None
+        from utils import url_safety  # type: ignore
+    except Exception:  # noqa: BLE001 - absent, or a different package named utils
+        try:
+            from tools import url_safety  # type: ignore
+        except Exception:  # noqa: BLE001 - the old alias is absent too
+            return None
     return url_safety
 
 
