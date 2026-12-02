@@ -39,9 +39,9 @@
 
 - **better-session-appearance:** Preset icons and status-dot icons line up vertically with the session title, plain status dots share their centre line, and every session name starts in one column. The Status Dots panel still opens from the Appearance menu.
 
-### Removed
+### Added
 
-- **better-session-appearance:** The Bold Session option is hidden. The redesigned client already renders session titles in bold, so the toggle could not show a change.
+- **better-session-appearance:** Use Normal Font for Sessions Title keeps the redesigned bold weight by default. Turn it on for normal session titles; the Bold Session option then returns in the Appearance menu.
 
 ## [hermes-jev-routing 1.1.4] - 2026-11-29
 
