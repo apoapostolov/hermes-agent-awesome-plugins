@@ -1506,7 +1506,18 @@ function ensureStyle() {
       background-color: transparent !important;
       box-shadow: none !important;
     }
-    .portal-session-row:has(span[data-bc-status-glyph="1"]) [data-slot="session-title"] {
+    .portal-session-row:not(:has([data-bc-glyph-hidden])):not(:has([data-bc-status-glyph])) .portal-row-mark {
+      transform: translateX(-3px) !important;
+    }
+    .portal-session-row:has([data-bc-glyph-hidden]),
+    .portal-session-row:has([data-bc-status-glyph]) {
+      gap: 0.5px !important;
+      padding-left: 0.5px !important;
+    }
+    .portal-session-row:has([data-bc-glyph-hidden]) [data-slot="session-title"] {
+      padding-left: 0 !important;
+    }
+    .portal-session-row:has([data-bc-status-glyph]) [data-slot="session-title"] {
       padding-left: 11px !important;
     }
     span[data-bc-status-glyph="1"] [${EXTRA_ATTR}="sglyph"] {
@@ -1757,7 +1768,10 @@ function paintGlyph(row, color) {
     row._bcCached = fill
   }
   // Guard every write: style writes on observed attributes re-fire the observer.
-  if (idle.style.getPropertyValue('background') !== 'none') {
+  // The browser normalises the shorthand to "none transparent" after the
+  // background-color write below, so an exact "none" check never settles and
+  // the style mutation observer keeps repainting this dot.
+  if (!idle.style.getPropertyValue('background').includes('none')) {
     idle.style.setProperty('background', 'none', 'important')
   }
   if (idle.style.getPropertyValue('background-color') !== 'transparent') {
@@ -1805,6 +1819,47 @@ function paintSessionTitles() {
     if (row._bcCached) paintTitle(row, row._bcCached)
     paintGlyph(row, row._bcCached)
   })
+  alignSessionRows()
+}
+
+// The shell indents some rows by a few pixels. Shift those rows back to the
+// common origin so the title column is straight and both icon shapes keep the
+// same 1-2px gaps on either side. The style write is guarded because the
+// observer watches style attributes.
+function alignSessionRows() {
+  const rows = [...document.querySelectorAll(ROW)].filter(row => row.getClientRects().length)
+  if (!rows.length) return
+  // Measure the shell position, not the position after our own margin. Without
+  // this subtraction each pass would undo its last correction and the observer
+  // would keep firing forever.
+  const natural = row => row.getBoundingClientRect().left - (parseFloat(row.style.marginLeft) || 0)
+  const target = Math.max(...rows.map(natural))
+  // Icon rows put the title 16px after the row's own origin. Every other row
+  // reaches that same x through its title margin, whatever dot the shell drew.
+  const textX = row => {
+    const title = row.querySelector('[data-slot="session-title"]')
+    if (!title) return null
+    const style = getComputedStyle(title)
+    return title.getBoundingClientRect().left + parseFloat(style.paddingLeft)
+      - (parseFloat(row.style.marginLeft) || 0)
+      - (parseFloat(title.style.marginLeft) || 0)
+  }
+  const targetText = target + 16
+  // One pass is not always enough: a row can change its own gap when a
+  // marker is removed, so the title margin measured before that write is stale.
+  for (let pass = 0; pass < 3; pass += 1) {
+    rows.forEach(row => {
+      const delta = target - natural(row)
+      const next = delta > 0.01 ? `${Math.round(delta * 100) / 100}px` : ''
+      if ((row.style.marginLeft || '') !== next) row.style.marginLeft = next
+      const current = textX(row)
+      if (current === null) return
+      const shift = targetText - current - (parseFloat(row.style.marginLeft) || 0)
+      const nextTitle = Math.abs(shift) > 0.01 ? `${Math.round(shift * 100) / 100}px` : ''
+      const title = row.querySelector('[data-slot="session-title"]')
+      if ((title.style.marginLeft || '') !== nextTitle) title.style.marginLeft = nextTitle
+    })
+  }
 }
 
 function tintStock(buttons) {
@@ -2032,12 +2087,14 @@ function start() {
   const observer = new MutationObserver(() => {
     if (scheduled) return
     scheduled = true
-    requestAnimationFrame(() => {
+    // setTimeout, not requestAnimationFrame: a backgrounded Desktop window
+    // stops running frames, and the row label column must still settle.
+    setTimeout(() => {
       scheduled = false
       applyAutoRules()
       paintSessionTitles()
       enhancePickers()
-    })
+    }, 50)
   })
   observer.observe(document.body, {
     childList: true,
@@ -2053,6 +2110,7 @@ function start() {
   // A flyout keeps its side until something moves it; the window moving is that
   // something, and a wider panel reaches the screen edge sooner than before.
   const onResize = () => {
+    alignSessionRows()
     if (rulesUi) placeSidePanel(rulesUi.host, rulesUi.panel)
     if (statusUi) placeSidePanel(statusUi.host, statusUi.panel)
   }
@@ -2069,6 +2127,10 @@ function start() {
     document.querySelectorAll('[data-bc-status-glyph]').forEach(resetStatusDot)
     document.querySelectorAll(`${ROW}[data-bc-color]`).forEach(clearTitle)
     document.querySelectorAll(`${ROW}[data-bc-bold]`).forEach(row => delete row.dataset.bcBold)
+    document.querySelectorAll(ROW).forEach(row => {
+      row.style.marginLeft = ''
+      row.querySelector('[data-slot="session-title"]')?.style.removeProperty('margin-left')
+    })
   }
 }
 
