@@ -4,7 +4,7 @@
   <strong>Make session names easier to scan.</strong>
   <p>Give each session its own color and idle icon in the session list.</p>
   <p>
-    <a href="plugin.yaml"><img src="https://img.shields.io/badge/version-1.3.0-2ea44f" alt="Version 1.3.0" /></a>
+    <a href="plugin.yaml"><img src="https://img.shields.io/badge/version-1.3.1-2ea44f" alt="Version 1.3.1" /></a>
     <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license" /></a>
   </p>
 </div>
@@ -17,9 +17,9 @@
 </div>
 
 
-## What's New in 1.3.0
+## What's New in 1.3.1
 
-Better Session Appearance (**UPDATED TO HERMES AGENT DESKTOP DEC-2026 RELEASE**) now follows the redesigned desktop shell. The Appearance entry in the right-click menu uses the same text size and spacing as the other options, and Auto Rules opens beside the menu instead of inside it. Session icons and plain status dots share one centre line, and every session name starts in the same column. The Bold Session option is hidden because the new client already renders titles in bold. Status dots, colors and Auto Rules keep working as before.
+Better Session Appearance (**UPDATED TO HERMES AGENT DESKTOP DEC-2026 RELEASE**) now follows the redesigned desktop shell. The Appearance entry in the right-click menu uses the same text size and spacing as the other options, and Auto Rules opens beside the menu instead of inside it. Session icons and plain status dots share one centre line, and every session name starts in the same column. The Bold Session option is hidden because the new client already renders titles in bold. Status dots, colors and Auto Rules keep working as before. This patch carries the version bump from the personal edition's Auto Rules click fix; the listed surface is unchanged.
 
 ## What You Can Do
 

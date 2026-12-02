@@ -1299,6 +1299,14 @@ function ensureStyle() {
     [${EXTRA_ATTR}="status-btn"] {
       margin-left: 0.6rem;
     }
+    /* Radix disables pointer events on body while its menu is open. These
+       panels mount on body, outside that portal, so restore their hits. */
+    [${EXTRA_ATTR}="rules"],
+    [${EXTRA_ATTR}="status-panel"],
+    [${EXTRA_ATTR}="confirm"] {
+      pointer-events: auto;
+    }
+
     [${EXTRA_ATTR}="rules"],
     [${EXTRA_ATTR}="status-panel"] {
       display: flex;

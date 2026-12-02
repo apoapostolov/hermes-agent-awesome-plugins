@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+## [better-session-appearance 1.3.1] - 2026-12-02
+
+### Fixed
+
+- **better-session-appearance:** Auto Rules can be edited and removed again. The side-mounted panel inherits `pointer-events: none` from the page while the context menu is open, so its buttons never received clicks; the panel, the status-dot panel and the confirmation dialog now restore pointer events themselves.
+- **better-session-appearance:** The listed edition receives the version bump. Its SDK-only surface is unchanged.
+
 ## [public/better-prompter 1.0.0] - 2026-12-02
 
 ### Added
