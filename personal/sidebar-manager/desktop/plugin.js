@@ -1,7 +1,8 @@
 /**
  * Sidebar Manager — Hermes desktop plugin.
  *
- * A dim list-ordered glyph after the New session Ctrl/N hint enters edit mode.
+ * A dim list-ordered glyph after Search chats, or Customize Tabs on the Chats
+ * rail button's right-click menu, enters edit mode.
  * In edit mode, nav rows (Skills, Messaging, plugin pages, …) and session
  * sections (Pinned, Recents, platforms, Cron jobs) can be clicked on/off
  * and reordered from a grip with live HTML5 gap-opening, same idea as
@@ -10,12 +11,16 @@
  */
 
 import { SIDEBAR_NAV_PREFS_AREA } from '@hermes/plugin-sdk'
+import * as pluginSdk from '@hermes/plugin-sdk'
+import { useState } from 'react'
+import { jsx, jsxs } from 'react/jsx-runtime'
 
 const ID = 'sidebar-manager'
 const KEY = 'hermes.sidebar-manager.v1'
 const STYLE_ID = 'sidebar-manager-style'
 const MIME = 'application/x-sbm-id'
 const NEW_TOUR = 'sidebar-nav-new-session'
+const TOP_KEY = 'local.thisDeviceAlwaysOnTop'
 const PORTAL_NAV = '[data-slot="global-nav"] button[data-nav-spot], [data-slot="global-nav"] button[aria-label]'
 const PORTAL_SECTION = '[data-slot="sidebar"] .portal-section'
 const PORTAL_NAV_BY_LABEL = {
@@ -25,6 +30,8 @@ const PORTAL_NAV_BY_LABEL = {
   Capabilities: 'capabilities',
   Library: 'artifacts',
   Routines: 'cron',
+  Notifications: 'notifications',
+  System: 'system',
 }
 // The rail's ids changed with the redesign: Connections took Messaging's job,
 // and core nav rows are declared in simplified-global-nav.tsx. Keep the user's
@@ -38,6 +45,19 @@ const PORTAL_NAV_ALIAS = { messaging: 'connections', connections: 'messaging' }
 // a row renders without the context-menu wrapper.
 const NAV_BUTTON = '[data-sidebar="menu-button"], [data-slot="sidebar-menu-button"]'
 const PINNED_LABELS = new Set(['Pinned', 'المثبتة', 'ピン留め', '已置顶', '已釘選'])
+// Extension rail rows carry only a generic data-nav-spot. Their contribution
+// ids are `<plugin id>:<registered id>`, so translate the visible label here.
+const EXT_NAV_BY_LABEL = {
+  'RSS Reader': 'rss-reader:navigation',
+  Catalog: 'hermes-catalog-redesign:nav-catalog',
+  GitHub: 'githermes:route-github',
+  Kanban: 'kanban:nav',
+  Data: 'data:nav',
+  Gmail: 'gmail:nav',
+  Mocks: 'mock-review:nav',
+  'Memory Wiki': 'memory-wiki:nav',
+  Today: 'hermes-genui-today-nav',
+}
 
 const CSS = `
 html:not([data-sbm-edit="1"]) [data-sbm-off="1"] { display: none !important; }
@@ -49,21 +69,23 @@ html[data-sbm-edit="1"] [data-sbm-off="1"] {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 1.125rem;
-  height: 1.125rem;
-  margin-left: 2px;
+  width: 30px;
+  height: 30px;
   flex-shrink: 0;
-  opacity: 0.45;
-  color: var(--ui-text-tertiary, currentColor);
+  color: rgba(242, 242, 242, 0.7);
+  background: rgba(242, 242, 242, 0.05);
   cursor: pointer;
-  border-radius: 0.2rem;
+  border-radius: 3px;
   user-select: none;
   -webkit-app-region: no-drag;
 }
-[data-sbm-edit-btn]:hover { opacity: 0.9; color: var(--ui-text-secondary, currentColor); }
+[data-sbm-edit-btn]:hover {
+  color: rgb(242, 242, 242);
+  background: rgba(242, 242, 242, 0.1);
+}
 html[data-sbm-edit="1"] [data-sbm-edit-btn] {
-  opacity: 1;
   color: var(--ui-accent, var(--theme-primary, currentColor));
+  background: color-mix(in srgb, var(--ui-accent, currentColor) 20%, rgba(242, 242, 242, 0.05));
 }
 [data-sbm-edit-btn] .codicon { font-size: 11px; line-height: 1; display: block; }
 [data-sbm-grip] {
@@ -89,21 +111,41 @@ html[data-sbm-edit="1"] [data-sbm-grip] { display: inline-flex; }
 [data-sbm-tab][data-sbm-tab-off="1"] {
   display: none !important;
 }
-html[data-sbm-edit="1"] [data-sbm-tab] {
-  outline: 1px dashed color-mix(in srgb, var(--ui-accent, currentColor) 65%, transparent);
-  outline-offset: -2px;
-  cursor: pointer;
-}
-[data-sbm-manage-tabs] .codicon {
+html[data-sbm-edit="1"] [data-sbm-tab] { cursor: pointer; }
+[data-sbm-source-off="1"] { display: none !important; }
+[data-sbm-manage-tabs] .codicon,
+[data-sbm-customize] .codicon,
+[data-sbm-device-option] .codicon {
   font-size: 0.9rem;
 }
-html[data-sbm-edit="1"] [data-sbm-nav] {
-  outline: 1px dashed color-mix(in srgb, var(--ui-accent, currentColor) 65%, transparent);
-  outline-offset: -2px;
+html[data-sbm-edit="1"] [data-sbm-nav],
+html[data-sbm-edit="1"] [data-sbm-tab],
+html[data-sbm-edit="1"] [data-sbm-sec-portal],
+html[data-sbm-edit="1"] [data-sbm-device] {
+  position: relative;
 }
-html[data-sbm-edit="1"] [data-sbm-sec-portal] > [data-slot="sidebar-section-label"] {
-  outline: 1px dashed color-mix(in srgb, var(--ui-accent, currentColor) 50%, transparent);
-  outline-offset: -1px;
+html[data-sbm-edit="1"] [data-sbm-nav]::after,
+html[data-sbm-edit="1"] [data-sbm-tab]::after,
+html[data-sbm-edit="1"] [data-sbm-sec-portal]::after,
+html[data-sbm-edit="1"] [data-sbm-device]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  border: 1px dashed color-mix(in srgb, var(--ui-accent, currentColor) 58%, transparent);
+  border-radius: 3px;
+  pointer-events: none;
+  z-index: 2147483647;
+}
+html[data-sbm-edit="1"] [data-sbm-sec-portal]::after,
+html[data-sbm-edit="1"] [data-sbm-device]::after {
+  border-color: color-mix(in srgb, var(--ui-accent, currentColor) 50%, transparent);
+}
+html[data-sbm-edit="1"] [data-sbm-nav]:hover::after,
+html[data-sbm-edit="1"] [data-sbm-tab]:hover::after,
+html[data-sbm-edit="1"] [data-sbm-sec-portal]:hover::after,
+html[data-sbm-edit="1"] [data-sbm-device]:hover::after {
+  border-width: 2px;
 }
 `
 
@@ -113,13 +155,20 @@ let drag = null
 let didDrag = false
 let clickGuard = false
 let scheduled = false
+let rest = null
+let sessionSources = {}
+let thisDeviceTop = false
+let lastContextDevice = ''
 let observer = null
 let pluginStorage = null
 let prefsDispose = null
 const dragArmed = new WeakSet()
 
 function emptyState() {
-  return { navOrder: [], navHidden: [], secOrder: [], secHidden: [], tabHidden: [] }
+  return {
+    navOrder: [], navHidden: [], secOrder: [], secHidden: [],
+    deviceHidden: [], deviceOptions: {}, tabHidden: [],
+  }
 }
 
 function loadState() {
@@ -132,6 +181,8 @@ function loadState() {
       navHidden: listOf(data.navHidden),
       secOrder: listOf(data.secOrder),
       secHidden: listOf(data.secHidden),
+      deviceHidden: listOf(data.deviceHidden),
+      deviceOptions: data.deviceOptions && typeof data.deviceOptions === 'object' ? data.deviceOptions : {},
       tabHidden: listOf(data.tabHidden),
     }
   } catch {
@@ -217,9 +268,19 @@ function newSessionButton() {
   return tour.closest(NAV_BUTTON) || tour.closest('button')
 }
 
-function ensureEditBtn(button) {
+function editHost() {
+  const search = document.querySelector('[data-zone-pane="sessions"] button[aria-label="Search chats"]')
+  if (search && search.parentElement) return { host: search.parentElement, after: search }
+  const button = newSessionButton()
+  return button ? { host: button, after: null } : null
+}
+
+function ensureEditBtn() {
   const icon = '<i class="codicon codicon-list-ordered" aria-hidden="true"></i>'
-  let btn = button.querySelector(':scope > [data-sbm-edit-btn]')
+  const found = editHost()
+  if (!found) return null
+  const { host, after } = found
+  let btn = host.querySelector(':scope > [data-sbm-edit-btn]')
   if (btn) {
     if (!btn.querySelector('.codicon-list-ordered')) btn.innerHTML = icon
     return btn
@@ -230,9 +291,8 @@ function ensureEditBtn(button) {
   btn.setAttribute('tabindex', '0')
   btn.title = 'Edit sidebar'
   btn.innerHTML = icon
-  const kbd = button.querySelector('[data-slot="kbd-group"]')
-  if (kbd && kbd.parentNode === button) button.insertBefore(btn, kbd.nextSibling)
-  else button.appendChild(btn)
+  if (after && after.parentNode === host) host.insertBefore(btn, after.nextSibling)
+  else host.appendChild(btn)
   const toggle = event => {
     event.preventDefault()
     event.stopPropagation()
@@ -247,6 +307,12 @@ function ensureEditBtn(button) {
     if (event.key === 'Enter' || event.key === ' ') toggle(event)
   })
   return btn
+}
+
+function onContextTarget(event) {
+  if (event.button !== 2) return
+  const device = event.target.closest?.('[data-sbm-device]')
+  lastContextDevice = device ? (device.getAttribute('data-sbm-device') || '') : ''
 }
 
 function navIdFrom(li) {
@@ -362,7 +428,9 @@ function liveIds(rows) {
 }
 
 function hiddenSet(kind) {
-  return new Set(kind === 'nav' ? state.navHidden : state.secHidden)
+  if (kind === 'nav') return new Set(state.navHidden)
+  if (kind === 'device') return new Set(state.deviceHidden)
+  return new Set(state.secHidden)
 }
 
 function orderFor(kind, live) {
@@ -382,7 +450,7 @@ function writeOrder(kind, next) {
 }
 
 function toggleHidden(kind, id) {
-  const key = kind === 'nav' ? 'navHidden' : kind === 'tab' ? 'tabHidden' : 'secHidden'
+  const key = kind === 'nav' ? 'navHidden' : kind === 'tab' ? 'tabHidden' : kind === 'device' ? 'deviceHidden' : 'secHidden'
   const cur = new Set(state[key])
   if (cur.has(id)) cur.delete(id)
   else cur.add(id)
@@ -465,15 +533,14 @@ function paintSections() {
 }
 
 function paint() {
-  const button = newSessionButton()
-  if (button) {
-    const btn = ensureEditBtn(button)
-    btn.title = edit ? 'Done managing tabs and sidebar' : 'Manage tabs and sidebar'
-  }
+  const btn = ensureEditBtn()
+  if (btn) btn.title = edit ? 'Done managing tabs and sidebar' : 'Manage tabs and sidebar'
   paintNav()
   paintSections()
   paintPortal()
   paintTabs()
+  paintSessions()
+  applyDeviceOrder()
 }
 
 function requestPaint() {
@@ -602,11 +669,20 @@ function onClickCapture(event) {
       return
     }
   }
+  const device = event.target.closest('[data-sbm-device]')
+  if (device) {
+    const id = device.getAttribute('data-sbm-device')
+    if (id && !event.target.closest('[data-sbm-grip]')) {
+      event.preventDefault()
+      event.stopPropagation()
+      toggleHidden('device', id)
+      return
+    }
+  }
   const portalSec = event.target.closest('[data-sbm-sec-portal]')
   if (portalSec) {
     const id = portalSec.getAttribute('data-sbm-id')
-    const header = portalSec.querySelector('[data-slot="sidebar-section-label"]')
-    if (id && header && header.contains(event.target) && !event.target.closest('[data-sbm-grip]')) {
+    if (id && !event.target.closest('[data-sbm-grip]')) {
       event.preventDefault()
       event.stopPropagation()
       toggleHidden('sec', id)
@@ -641,8 +717,39 @@ function onKeydown(event) {
   }
 }
 
+function SettingsPage({ ctx }) {
+  const [on, setOn] = useState(Boolean(ctx.storage && typeof ctx.storage.get === 'function' && ctx.storage.get(TOP_KEY, false) === true))
+  const change = next => {
+    setOn(next)
+    ctx.storage?.set?.(TOP_KEY, next)
+    thisDeviceTop = next
+    applyDeviceOrder()
+  }
+  const ToggleRow = pluginSdk.ToggleRow
+  const control = ToggleRow
+    ? jsx(ToggleRow, {
+      checked: on,
+      id: 'sbm-this-device-top',
+      label: 'This Device always on top',
+      description: 'Keep This device first in the Agents section of the redesigned sidebar, even when alphabetical order would place it elsewhere.',
+      onChange: change,
+    })
+    : jsx('input', {
+      type: 'checkbox',
+      checked: on,
+      'aria-label': 'This Device always on top',
+      onChange: event => change(event.target.checked),
+    })
+  return jsxs('div', { children: [
+    jsx('h3', { style: { margin: '0 0 8px', fontSize: '1rem' }, children: 'Agents' }),
+    control,
+  ] })
+}
+
 function start(ctx) {
   pluginStorage = ctx && ctx.storage ? ctx.storage : null
+  rest = typeof ctx.rest === 'function' ? ctx.rest : null
+  thisDeviceTop = Boolean(pluginStorage && typeof pluginStorage.get === 'function' && pluginStorage.get(TOP_KEY, false) === true)
   state = loadState()
   if (pluginStorage && typeof pluginStorage.get === 'function') {
     try {
@@ -651,6 +758,8 @@ function start(ctx) {
         state = {
           navOrder: listOf(saved.navOrder), navHidden: listOf(saved.navHidden),
           secOrder: listOf(saved.secOrder), secHidden: listOf(saved.secHidden),
+          deviceHidden: listOf(saved.deviceHidden),
+          deviceOptions: saved.deviceOptions && typeof saved.deviceOptions === 'object' ? saved.deviceOptions : {},
           tabHidden: listOf(saved.tabHidden),
         }
       }
@@ -665,9 +774,10 @@ function start(ctx) {
   document.head.appendChild(style)
 
   paint()
-  injectManageTabs()
+  injectMenuRows()
+  void loadSessionSources()
   observer = new MutationObserver(() => {
-    injectManageTabs()
+    injectMenuRows()
     if (drag) return
     requestPaint()
   })
@@ -676,6 +786,7 @@ function start(ctx) {
   document.addEventListener('dragover', onDragOver, true)
   document.addEventListener('drop', onDrop, true)
   document.addEventListener('click', onClickCapture, true)
+  document.addEventListener('mousedown', onContextTarget, true)
   window.addEventListener('keydown', onKeydown, true)
 
   return () => {
@@ -684,15 +795,18 @@ function start(ctx) {
     document.removeEventListener('dragover', onDragOver, true)
     document.removeEventListener('drop', onDrop, true)
     document.removeEventListener('click', onClickCapture, true)
+    document.removeEventListener('mousedown', onContextTarget, true)
     window.removeEventListener('keydown', onKeydown, true)
     document.getElementById(STYLE_ID)?.remove()
     document.documentElement.removeAttribute('data-sbm-edit')
     document.querySelectorAll('[data-sbm-edit-btn], [data-sbm-grip]').forEach(el => el.remove())
+    document.querySelectorAll('[data-sbm-device]').forEach(el => el.removeAttribute('data-sbm-device'))
     document.querySelectorAll('[data-sbm-tab]').forEach(el => {
       el.removeAttribute('data-sbm-tab')
       el.removeAttribute('data-sbm-tab-off')
     })
-    document.querySelectorAll('[data-sbm-manage-tabs]').forEach(el => el.remove())
+    document.querySelectorAll('[data-sbm-manage-tabs], [data-sbm-customize], [data-sbm-device-option]').forEach(el => el.remove())
+    lastContextDevice = ''
     document.querySelectorAll('[data-sbm-id]').forEach(el => {
       el.removeAttribute('data-sbm-id')
       el.removeAttribute('data-sbm-kind')
@@ -714,7 +828,12 @@ function start(ctx) {
 // no SDK seam, so the personal edition marks and re-orders those rows itself.
 function portalNavId(btn) {
   const label = (btn.getAttribute('aria-label') || '').trim()
-  return PORTAL_NAV_BY_LABEL[label] || ''
+  if (PORTAL_NAV_BY_LABEL[label]) return PORTAL_NAV_BY_LABEL[label]
+  if (EXT_NAV_BY_LABEL[label]) return EXT_NAV_BY_LABEL[label]
+  if (btn.getAttribute('data-nav-spot') === 'plugin') {
+    return `${label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}:nav`
+  }
+  return ''
 }
 
 function portalSectionId(group) {
@@ -736,7 +855,9 @@ function prefsPayload() {
     return current.has(next) ? next : (current.has(id) ? id : next)
   }
   return {
-    hide: [...new Set(state.navHidden.map(mapId))],
+    // Hidden rows must stay in the DOM so edit mode can bring them back.
+    // Core's `hide` removes the button entirely, which strands the off state.
+    hide: [],
     order: [...new Set(state.navOrder.map(mapId))],
   }
 }
@@ -767,30 +888,114 @@ function registerPrefs(ctx) {
 // Tab context menus have no SDK seam. Clone a real menu row's classes so the
 // injected entry inherits the shell's own option styling, and keep the click
 // here: it only flips personal edit mode, it never navigates or closes tabs.
-function injectManageTabs() {
+function makeMenuRow(menu, attrs, label, checked, onClick, anchor) {
+  const native = menu.querySelector('[role="menuitem"]')
+  const row = document.createElement('div')
+  row.setAttribute('role', attrs.role)
+  row.setAttribute(attrs.marker, '1')
+  if (attrs.role === 'menuitemcheckbox') row.setAttribute('aria-checked', checked ? 'true' : 'false')
+  if (native) row.className = native.className
+  row.style.cssText = [
+    'display:flex', 'align-items:center', 'gap:8px', 'min-height:32px',
+    'padding:4px 10px', 'border-radius:3px', 'font-size:14px', 'cursor:pointer'
+  ].join(';')
+  const paint = () => {
+    const glyph = attrs.role === 'menuitemcheckbox'
+      ? (row.getAttribute('aria-checked') === 'true' ? 'codicon-check' : 'codicon-blank')
+      : attrs.glyph
+    row.innerHTML = `<span class="codicon ${glyph}" aria-hidden="true"></span><span>${label}</span>`
+  }
+  paint()
+  row.addEventListener('click', event => {
+    event.preventDefault()
+    event.stopPropagation()
+    onClick(row, paint)
+  })
+  menu.insertBefore(row, anchor || null)
+  return row
+}
+
+function injectMenuRows() {
   for (const menu of document.querySelectorAll('[data-slot="context-menu-content"][data-state="open"]')) {
-    if (menu.querySelector('[data-sbm-manage-tabs]')) continue
     const items = [...menu.querySelectorAll('[role="menuitem"]')]
     if (!items.length) continue
-    if (!items.some(item => /hide tab bar|close to the right|close others/i.test(item.textContent || ''))) continue
-    const row = document.createElement('div')
-    row.setAttribute('role', 'menuitem')
-    row.setAttribute('data-sbm-manage-tabs', '1')
-    row.className = items[0].className
-    row.style.cssText = [
-      'display:flex', 'align-items:center', 'gap:8px', 'min-height:32px',
-      'padding:4px 10px', 'border-radius:3px', 'font-size:14px'
-    ].join(';')
-    row.innerHTML = '<span class="codicon codicon-list-unordered" aria-hidden="true"></span><span>Manage Tabs</span>'
-    row.addEventListener('click', event => {
-      event.preventDefault()
-      event.stopPropagation()
-      setEdit(true)
-      setTimeout(() => document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })), 0)
-    })
-    const anchor = items.find(item => /hide tab bar/i.test(item.textContent || '')) || items[items.length - 1]
-    menu.insertBefore(row, anchor)
+    const hideChats = items.find(item => /^hide chats$/i.test((item.textContent || '').trim()))
+    if (!hideChats) continue
+    if (!menu.querySelector('[data-sbm-customize]')) {
+      makeMenuRow(menu, {
+        role: 'menuitem', marker: 'data-sbm-customize', glyph: 'codicon-list-unordered'
+      }, 'Customize Tabs', false, () => {
+        setEdit(true)
+        setTimeout(() => document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })), 0)
+      }, hideChats)
+    }
+    const deviceId = lastContextDevice
+    if (!deviceId || menu.querySelector('[data-sbm-device-option]')) continue
+    const options = state.deviceOptions[deviceId] || { channels: true, crons: true }
+    const rows = [
+      ['channels', 'Channel Name (Discord, Telegram)'],
+      ['crons', 'Crons'],
+    ]
+    let anchor = hideChats
+    for (const [key, label] of rows) {
+      makeMenuRow(menu, {
+        role: 'menuitemcheckbox', marker: 'data-sbm-device-option'
+      }, label, options[key] !== false, (row, redraw) => {
+        const current = state.deviceOptions[deviceId] || { channels: true, crons: true }
+        current[key] = row.getAttribute('aria-checked') !== 'true'
+        row.setAttribute('aria-checked', current[key] ? 'true' : 'false')
+        redraw()
+        state.deviceOptions[deviceId] = current
+        saveState()
+        paint()
+      }, anchor)
+    }
   }
+}
+
+function sourceCategory(sessionId) {
+  const source = sessionSources[sessionId] || ''
+  if (source === 'telegram' || source === 'discord') return 'channels'
+  if (source === 'cron' || source === 'schedule') return 'crons'
+  return ''
+}
+
+function paintSessions() {
+  for (const row of document.querySelectorAll('[data-session-key]')) {
+    let key = null
+    try {
+      key = JSON.parse(row.getAttribute('data-session-key') || 'null')
+    } catch { continue }
+    const id = Array.isArray(key) ? key[2] : null
+    if (!id) continue
+    const category = sourceCategory(id)
+    row.setAttribute('data-sbm-source', category || 'local')
+    const device = row.closest('[data-sbm-device]')
+    const deviceId = device ? device.getAttribute('data-sbm-device') : ''
+    const options = deviceId ? (state.deviceOptions[deviceId] || { channels: true, crons: true }) : null
+    const off = Boolean(options && (
+      (category === 'channels' && options.channels === false)
+      || (category === 'crons' && options.crons === false)
+    ))
+    setFlag(row, 'data-sbm-source-off', off)
+  }
+}
+
+function applyDeviceOrder() {
+  if (!thisDeviceTop) return
+  const device = [...document.querySelectorAll('[data-sbm-device]')]
+    .find(el => el.getAttribute('data-sbm-device') === 'This device')
+  if (!device || !device.parentElement || device.parentElement.firstElementChild === device) return
+  device.parentElement.insertBefore(device, device.parentElement.firstElementChild)
+}
+
+async function loadSessionSources() {
+  if (typeof rest !== 'function') return
+  try {
+    const data = await rest('/session-sources', { timeoutMs: 8000 })
+    sessionSources = data && data.sources && typeof data.sources === 'object' ? data.sources : {}
+    paintSessions()
+  } catch { /* the id fallback still separates local rows */ }
 }
 
 function tabId(tab) {
@@ -833,6 +1038,16 @@ function paintPortal() {
   if (!parent) return
   const groups = [...parent.querySelectorAll(PORTAL_SECTION)].filter(group => portalSectionId(group))
   const secHidden = new Set(state.secHidden)
+  const deviceHidden = new Set(state.deviceHidden)
+  for (const device of parent.querySelectorAll('[data-slot="gateway-group"]')) {
+    const heading = device.querySelector('[data-slot="gateway-heading"]')
+    const id = (heading?.getAttribute('aria-label') || heading?.textContent || '').replace(/\s+/g, ' ').trim()
+    if (!id) continue
+    device.setAttribute('data-sbm-device', id)
+    device.setAttribute('data-sbm-id', id)
+    device.setAttribute('data-sbm-kind', 'device')
+    setFlag(device, 'data-sbm-off', deviceHidden.has(id))
+  }
   for (const group of groups) {
     const id = portalSectionId(group)
     group.setAttribute('data-sbm-id', id)
@@ -844,14 +1059,24 @@ function paintPortal() {
   }
   const ids = drag && drag.kind === 'sec' ? currentDragIds() : orderFor('sec', groups.map(portalSectionId))
   applyOrder(parent, orderedEls(groups.map(group => ({ el: group, id: portalSectionId(group) })), ids), null)
+  applyDeviceOrder()
 }
 
 export default {
   id: ID,
   name: 'Sidebar Manager',
-  description: 'Reorder and hide sidebar nav rows and session sections from a dim glyph next to New session.',
+  description: 'Reorder and hide sidebar nav rows, sections and agent devices from a dim glyph after Search chats.',
   defaultEnabled: false,
   register(ctx) {
+    if (typeof ctx.registerSettingsPage === 'function') {
+      ctx.registerSettingsPage({
+        id: ID,
+        title: 'Sidebar Manager',
+        icon: 'sidebar',
+        order: 70,
+        render: () => jsx(SettingsPage, { ctx }),
+      })
+    }
     ctx.onDispose(start(ctx))
   },
 }

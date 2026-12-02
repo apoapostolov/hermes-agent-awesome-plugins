@@ -15,13 +15,12 @@
 
 ## What You Can Do
 
-- Enter edit mode from the dim list-ordered glyph next to New chat, or right-click a pane tab and choose Manage Tabs. Escape or click again to leave.
-- In the redesigned client, rail rows are hidden and reordered through the SDK's `sidebarNav.prefs` contribution. Core keeps ownership of the rail; session sections remain personal-only DOM decorations.
-- Turn nav rows after New session (Capabilities, Messaging, Artifacts, Cron jobs) and session sections (Pinned, Recents, messaging platforms, Cron jobs) on or off. Off items dim in edit mode and hide when you leave.
-- Drag the grip to reorder with a live gap. A grab that never moved is not saved.
-- New session stays first and cannot be hidden. Plugin-contributed nav pages appear in the same list. Search results are left alone so a query cannot scramble your layout.
-- Order and hidden choices persist across reloads.
-
+- Open the app's right-click menu and select **Customize Tabs** near Hide Chats, or click the dim list icon after Search chats. Pressing Escape or clicking the icon again exits edit mode.
+- You can turn on or off rail icons, whole sidebar sections, and each device folder under Agents. Notifications and System can be hidden as well; Settings is the only rail icon that stays. Clicking anywhere in a section toggles the whole section, including its session rows.
+- On a device's right-click menu, **Channel Name (Discord, Telegram)** and **Crons** are checked by default. Uncheck either one to hide those sessions for that device, leaving only desktop chats.
+- In Sidebar Manager settings, **This Device always on top** keeps This device first in the Agents section, even if its name would sort later.
+- Dotted edit borders appear above the controls and thicken by one pixel when you hover the item.
+- Drag the grip to reorder with a live gap. A grab that never moves isn't saved. Order and hidden choices persist across reloads.
 ## Install
 
 Requires [Hermes Agent](https://github.com/NousResearch/hermes-agent) **0.21.0 or newer**.

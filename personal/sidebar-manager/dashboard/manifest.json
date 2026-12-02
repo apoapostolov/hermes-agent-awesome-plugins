@@ -1,0 +1,9 @@
+{
+  "name": "sidebar-manager",
+  "label": "Sidebar Manager",
+  "description": "Backend routes for sidebar session provenance.",
+  "icon": "Package",
+  "version": "1.0.1",
+  "tab": { "hidden": true },
+  "api": "plugin_api.py"
+}
