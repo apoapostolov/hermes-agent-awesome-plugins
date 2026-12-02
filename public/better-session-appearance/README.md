@@ -17,6 +17,10 @@
 </div>
 
 
+## What's New in 1.3.0
+
+Better Session Appearance now follows the redesigned desktop shell. The Appearance entry in the right-click menu uses the same text size and spacing as the other options, and Auto Rules opens beside the menu instead of inside it. Session icons and plain status dots share one centre line, and every session name starts in the same column. The Bold Session option is hidden because the new client already renders titles in bold. Status dots, colors and Auto Rules keep working as before.
+
 ## What You Can Do
 
 - Give a session a color from the Appearance picker. It shows on that row’s dot.

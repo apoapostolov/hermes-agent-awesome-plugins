@@ -23,6 +23,10 @@
   <img src="docs/screenshot.png" alt="Better Session Appearance color picker, icon grid, and Auto Rules" />
 </div>
 
+## What's New in 1.3.0
+
+Better Session Appearance now follows the redesigned desktop shell. The Appearance entry in the right-click menu uses the same text size and spacing as the other options, and Auto Rules opens beside the menu instead of inside it. Session icons and plain status dots share one centre line, and every session name starts in the same column. The Bold Session option is hidden because the new client already renders titles in bold. Status dots, colors and Auto Rules keep working as before.
+
 ## What You Can Do
 
 - Color the session title for idle rows. Lightness adjusts for light and dark themes so one hue stays readable. In the redesigned sidebar the same color, bold and icon follow the portal session rows. The icon picker opens inside the row's right-click Appearance submenu with the same row styling as the app's own menu options.

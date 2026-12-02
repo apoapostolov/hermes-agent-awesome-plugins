@@ -15,7 +15,7 @@
 
 ### Fixed
 
-- **better-session-appearance:** Preset icons and status-dot icons line up vertically with the session title and keep the same gap from the name. The Status Dots panel still opens from the Appearance menu.
+- **better-session-appearance:** Preset icons and status-dot icons line up vertically with the session title, plain status dots share their centre line, and every session name starts in one column. The Status Dots panel still opens from the Appearance menu.
 
 ### Removed
 

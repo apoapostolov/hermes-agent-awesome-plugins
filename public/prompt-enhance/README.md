@@ -13,6 +13,10 @@
   <img src="docs/hero.png" width="100%" alt="Prompt Enhance" />
 </div>
 
+## What's New in 1.3.0
+
+Prompt Enhance keeps its Enhance and Library buttons on the Send row, immediately left of Voice and Send. The row no longer wraps, and Send stays where it is. The composer error that appeared after the desktop update is gone, and rewriting in a split layout now targets the composer that has focus. The undo, library and model picker are unchanged.
+
 ## What You Can Do
 
 - Rewrite the current draft with a saved enhancer. The call runs outside the chat, the composer icon spins while it works, and the result replaces the draft.
