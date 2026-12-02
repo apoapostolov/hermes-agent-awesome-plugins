@@ -1125,16 +1125,22 @@ function injectMenuRows() {
     }
     const deviceId = lastContextDevice
     if (!deviceId || menu.querySelector('[data-sbm-device-option]')) continue
+    const anchor = hideChats
+    if (!menu.querySelector('[data-sbm-device-heading]')) {
+      makeMenuRow(menu, {
+        role: 'menuitem', marker: 'data-sbm-device-heading', glyph: 'codicon-broadcast', nativeStyle: true
+      }, 'Channels', false, () => {}, anchor)
+    }
     const options = state.deviceOptions[deviceId] || { channels: true, crons: true }
     const rows = [
       ['discord', 'Discord'],
       ['telegram', 'Telegram'],
       ['crons', 'Crons'],
     ]
-    let anchor = hideChats
     for (const [key, label] of rows) {
       makeMenuRow(menu, {
-        role: 'menuitemcheckbox', marker: 'data-sbm-device-option'
+        role: 'menuitemcheckbox', marker: 'data-sbm-device-option', nativeStyle: true,
+        extraClass: 'portal-agent-menu-setting'
       }, label, optionOn(options, key), (row, redraw) => {
         const current = state.deviceOptions[deviceId] || { channels: true, crons: true }
         const next = row.getAttribute('aria-checked') !== 'true'
@@ -1145,6 +1151,15 @@ function injectMenuRows() {
         saveState()
         paint()
       }, anchor)
+    }
+    if (!menu.querySelector('[data-sbm-device-separator]')) {
+      const separator = document.createElement('div')
+      separator.setAttribute('role', 'separator')
+      separator.setAttribute('aria-orientation', 'horizontal')
+      separator.setAttribute('data-slot', 'dropdown-menu-separator')
+      separator.setAttribute('data-sbm-device-separator', '1')
+      separator.style.cssText = 'margin:4px -4px;height:1px;background:var(--ui-stroke-tertiary, rgba(242, 242, 242, 0.12))'
+      menu.insertBefore(separator, anchor)
     }
   }
   for (const menu of document.querySelectorAll('[data-slot="dropdown-menu-content"][data-state="open"]')) {
@@ -1398,8 +1413,11 @@ function paintSessions() {
     const deviceId = device ? device.getAttribute('data-sbm-device') : ''
     const agentGroup = row.closest('[data-slot="agent-group"]')
     const agentKey = agentGroup ? (agentGroup.getAttribute('aria-label') || '') : ''
-    const agentOptions = agentKey ? state.agentOptions[agentKey] : null
-    const options = agentOptions || (deviceId ? state.deviceOptions[deviceId] : null)
+    // Agent and device settings are separate scopes. An agent with no setting
+    // shows every source even when its device has one turned off.
+    const options = agentGroup
+      ? state.agentOptions[agentKey]
+      : (deviceId ? state.deviceOptions[deviceId] : null)
     const off = Boolean(options && (
       !optionOn(options, category) && category !== ''
     ))

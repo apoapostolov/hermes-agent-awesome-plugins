@@ -22,7 +22,7 @@
 - In Sidebar Manager settings, **This Device always on top** keeps This device first in the Agents section, even if its name would sort later.
 - In Sidebar Manager settings, **Bracket Sessions by Age** restores the classic desktop date captions in the old small full-caps style with a hairline: Earlier today, Yesterday, 2 days ago, 3 days ago, This week, Last week, This month, Last month and Older. Click a caption to collapse its sessions.
 - In Sidebar Manager settings, **Minimize Brackets on Launch** starts every date bracket closed when the desktop client opens. It takes effect on the next launch and needs Bracket Sessions by Age to be on.
-- In the right-click menu on a device, and under **Channels** in an agent's kebab menu, **Discord**, **Telegram** and **Crons** are checked by default. Uncheck one to hide those sessions for that device or agent, leaving only desktop chats.
+- In the right-click menu on a device and under **Channels** in an agent's kebab menu, **Discord**, **Telegram** and **Crons** are checked by default. Both menus use the same rows. Unchecking one hides those sessions only at that level; a device setting does not change agents, and an agent setting does not change its device.
 - Date brackets recalculate when a project folder opens. New sessions join the correct caption, and a closed caption stays closed.
 - Dotted edit borders appear above controls and thicken by one pixel on hover.
 - Drag the grip to reorder with a live gap. A grab that never moves isn't saved. Order and hidden choices persist across reloads.
