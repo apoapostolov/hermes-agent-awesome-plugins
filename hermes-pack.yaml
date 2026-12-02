@@ -44,7 +44,7 @@ plugins:
     ref: 3551f745a6e797d10292e5fbd74ad3b436344e86
   - repo: apoapostolov/hermes-agent-awesome-plugins
     subdir: personal/sidebar-manager
-    ref: 6e65021e0fa4e5de678f2dba67dda6fe097703d9
+    ref: b69bbc37f2e1b87a8109f08e33b6485b4fa7f13d
   - repo: apoapostolov/hermes-agent-awesome-plugins
     subdir: personal/cdp-manager
     ref: 185f8465f8c97e0252e85ca07f3655d1bd96cea4
