@@ -34,7 +34,7 @@ Enable **Session Retitler** under **Capabilities → Plugins**.
 
 ## Requirements / Limits
 
-Backend-only (Python hooks). The plugin registers its own `sessionretitler_title` auxiliary slot, so renaming no longer needs `allow_task_override`. Pin a cheap fast model for it under Settings, Models, Auxiliary if you want it off the default title-generation route.
+Backend-only (Python hooks). The plugin registers its own `sessionretitler_title` auxiliary slot, so renaming no longer needs `allow_task_override`. Pin a cheap fast model for it under Settings, Models, Auxiliary if you want it off the default title-generation route. The redesigned sidebar reads the same stored title. It refreshes when the store changes, so no renderer half is needed.
 
 ## License
 

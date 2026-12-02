@@ -175,13 +175,17 @@ function useLib() {
 }
 
 function focusedEditor() {
-  const nodes = document.querySelectorAll('[data-slot="composer-rich-input"]')
-  for (const node of nodes) {
-    if (node.closest('[data-pane-hidden="true"]')) continue
-    if (node.getClientRects().length === 0) continue
-    return node
-  }
-  return nodes[0] || null
+  const nodes = [...document.querySelectorAll('[data-slot="composer-rich-input"]')]
+  // The redesigned shell can mount several composers (main chat plus split
+  // tiles) and hides panes with `hidden` as well as data-pane-hidden. Prefer
+  // the one the user is actually typing in, then the sole visible one.
+  const active = document.activeElement
+  if (active && active.matches?.('[data-slot="composer-rich-input"]') && active.getClientRects().length) return active
+  const visible = nodes.filter(node =>
+    !node.closest('[data-pane-hidden="true"], [hidden], [aria-hidden="true"]') &&
+    node.getClientRects().length > 0
+  )
+  return visible[0] || nodes[0] || null
 }
 
 function readEditor(editor) {

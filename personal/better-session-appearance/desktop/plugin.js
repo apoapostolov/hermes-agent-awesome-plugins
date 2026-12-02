@@ -13,8 +13,8 @@ import { jsx } from 'react/jsx-runtime'
 import * as pluginSdk from '@hermes/plugin-sdk'
 
 const ID = 'better-session-appearance'
-const ROW = '[data-sessions-mode] .row-hover'
-const TITLE = '.hover-marquee'
+const ROW = '[data-sessions-mode] .row-hover, .portal-session-row'
+const TITLE = '.hover-marquee, [data-slot="session-title"]'
 const IDLE_DOT = 'span.size-1.rounded-full'
 const EXTRA_ATTR = 'data-better-session-appearance'
 const STYLE_ID = 'better-session-appearance-style'
@@ -399,18 +399,60 @@ function holdMenu(el) {
 }
 
 function appearanceShell(host) {
-  return host?.closest('[data-slot="dropdown-menu-sub-content"]') || host
+  return host?.closest('[data-slot="dropdown-menu-sub-content"], [data-slot="context-menu-sub-content"]') || host
+}
+
+function durableSessionKey(row) {
+  const key = row?.closest('[data-session-key]')?.dataset.sessionKey
+  if (!key) return null
+  try {
+    const parts = JSON.parse(key)
+    if (Array.isArray(parts) && typeof parts[2] === 'string') return parts[2]
+  } catch { /* not a portal key */ }
+  return null
+}
+
+function rowByDurableId(id) {
+  if (!id) return null
+  return [...document.querySelectorAll(ROW)].find(row =>
+    rowSessionId(row) === id || durableSessionKey(row) === id
+  ) || null
+}
+
+// The Dec 2 shell opens session actions from a CONTEXT menu, not a dropdown.
+// Find the row behind whichever menu is open, keyed by its durable id so a
+// compaction that rotates the live id cannot detach the panel.
+function openSessionRow() {
+  const menu = document.querySelector(
+    '[data-slot="context-menu-content"][data-state="open"], [data-slot="dropdown-menu-content"][data-state="open"]'
+  )
+  const trigger = [...document.querySelectorAll('[data-slot="context-menu-trigger"][data-state="open"]')]
+    .find(el => menu && (el.contains(menu) || menu.contains(el)))
+  const key = trigger?.querySelector('[data-session-key]')?.dataset.sessionKey
+  const row = rowByDurableId(durableSessionKey({ closest: sel => trigger?.querySelector(sel) }))
+  if (row) return row
+  const open = menu?.querySelector('[data-state="open"]') || document.querySelector(`${ROW} [data-state="open"]`)
+  return open?.closest('.row-hover, .portal-session-row') || null
 }
 
 function liftAppearanceMenu(host) {
   const shell = appearanceShell(host)
   if (!shell || shell.dataset.bcLifted === '1') return
   shell.dataset.bcLifted = '1'
+  if (shell.getAttribute('data-slot') === 'context-menu-sub-content') {
+    // A full icon grid makes this popup taller than the viewport. Keep the
+    // popup's own scroll rather than forcing overflow:visible on it.
+    shell.style.setProperty('max-height', 'min(32rem, calc(100vh - 24px))', 'important')
+    shell.style.setProperty('overflow-y', 'auto', 'important')
+    return
+  }
   shell.style.setProperty('max-height', 'none', 'important')
   shell.style.setProperty('overflow', 'visible', 'important')
 }
 
 function durableIdFrom(row) {
+  const keyed = durableSessionKey(row)
+  if (keyed) return keyed
   const start = row?.querySelector('button') || row
   const props = findProps(
     start,
@@ -477,7 +519,7 @@ function sessionColorFor(row, sid) {
 function currentAppearance(sid, host) {
   const stock = host?.querySelector('button.size-5.rounded-full')
   const props = stock ? colorSwatchProps(stock) : null
-  const openRow = document.querySelector(`${ROW} [data-state="open"]`)?.closest('.row-hover')
+  const openRow = openSessionRow()
   const color = props?.value || openRow?._bcCached || loadAutoColors()[sid] || null
   return {
     color: color || null,
@@ -1025,6 +1067,11 @@ function sessionIdFrom(el) {
 
 function rowSessionId(row) {
   if (row.dataset.bcSid) return row.dataset.bcSid
+  const keyed = durableSessionKey(row)
+  if (keyed) {
+    row.dataset.bcSid = keyed
+    return keyed
+  }
   const start = row.querySelector('button') || row
   const id = sessionIdFrom(start)
   if (id) row.dataset.bcSid = id
@@ -1058,6 +1105,19 @@ function ensureStyle() {
     }
     ${ROW}[data-bc-bold="1"] ${TITLE}[data-marquee='true'] {
       text-overflow: ellipsis !important;
+    }
+    /* The Dec 2 context-menu popup is narrower than the old dropdown. Let the
+       icon gallery scroll inside the panel instead of pushing the popup past
+       the bottom of the screen. */
+    [data-slot="context-menu-sub-content"]:has([${EXTRA_ATTR}="host"]) [${EXTRA_ATTR}="glyphs"] {
+      max-height: 9.5rem;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+    [data-slot="context-menu-sub-content"]:has([${EXTRA_ATTR}="host"]) [${EXTRA_ATTR}="panel"] {
+      max-height: 18rem;
+      overflow-y: auto;
+      overscroll-behavior: contain;
     }
     [${EXTRA_ATTR}="host"] {
       display: grid;
@@ -1480,7 +1540,7 @@ function ensureStyle() {
 // without waiting for the config save to re-render the row.
 function liveApplyColor(hex, stockBtn) {
   if (!hex) return
-  const openRow = document.querySelector(`${ROW} [data-state="open"]`)?.closest('.row-hover')
+  const openRow = openSessionRow()
   const sid = openRow?.dataset.bcSid || (stockBtn ? sessionIdFrom(stockBtn) : null)
   const row = openRow || (sid ? [...document.querySelectorAll(ROW)].find(r => r.dataset.bcSid === sid) : null)
   if (!row) return
@@ -1494,7 +1554,7 @@ function liveApplyColor(hex, stockBtn) {
 }
 
 function liveClearColor(stockBtn) {
-  const openRow = document.querySelector(`${ROW} [data-state="open"]`)?.closest('.row-hover')
+  const openRow = openSessionRow()
   const sid = openRow?.dataset.bcSid || (stockBtn ? sessionIdFrom(stockBtn) : null)
   const row = openRow || (sid ? [...document.querySelectorAll(ROW)].find(r => r.dataset.bcSid === sid) : null)
   if (!row) return
@@ -1761,7 +1821,7 @@ function injectPanel(host, stockBtn) {
   if (!props) return
   const sid = sessionIdFrom(stockBtn)
   if (!sid) return
-  const openRow = document.querySelector(`${ROW} [data-state="open"]`)?.closest('.row-hover')
+  const openRow = openSessionRow()
   if (openRow) openRow.dataset.bcSid = sid
 
   const panel = document.createElement('div')

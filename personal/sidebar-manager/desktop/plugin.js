@@ -9,11 +9,27 @@
  * mode, then they hide. Order and hidden ids persist in localStorage.
  */
 
+import { SIDEBAR_NAV_PREFS_AREA } from '@hermes/plugin-sdk'
+
 const ID = 'sidebar-manager'
 const KEY = 'hermes.sidebar-manager.v1'
 const STYLE_ID = 'sidebar-manager-style'
 const MIME = 'application/x-sbm-id'
 const NEW_TOUR = 'sidebar-nav-new-session'
+const PORTAL_NAV = '[data-slot="global-nav"] button[data-nav-spot], [data-slot="global-nav"] button[aria-label]'
+const PORTAL_SECTION = '[data-slot="sidebar"] .portal-section'
+const PORTAL_NAV_BY_LABEL = {
+  Chats: 'new-session',
+  Agents: 'profiles',
+  Connections: 'messaging',
+  Capabilities: 'capabilities',
+  Library: 'artifacts',
+  Routines: 'cron',
+}
+// The rail's ids changed with the redesign: Connections took Messaging's job,
+// and core nav rows are declared in simplified-global-nav.tsx. Keep the user's
+// old ids in storage; translate only at the contribution boundary.
+const PORTAL_NAV_ALIAS = { messaging: 'connections', connections: 'messaging' }
 // Every nav row wraps its button in <ContextMenuTrigger asChild>, and Slot
 // merges the trigger's props last — that overwrites `data-slot` with
 // `context-menu-trigger`, so `data-slot="sidebar-menu-button"` no longer matches
@@ -70,6 +86,14 @@ html[data-sbm-edit="1"] [data-sbm-grip] { display: inline-flex; }
   outline: 1px dashed color-mix(in srgb, var(--ui-accent, currentColor) 70%, transparent);
   outline-offset: -1px;
 }
+html[data-sbm-edit="1"] [data-sbm-nav] {
+  outline: 1px dashed color-mix(in srgb, var(--ui-accent, currentColor) 65%, transparent);
+  outline-offset: -2px;
+}
+html[data-sbm-edit="1"] [data-sbm-sec-portal] > [data-slot="sidebar-section-label"] {
+  outline: 1px dashed color-mix(in srgb, var(--ui-accent, currentColor) 50%, transparent);
+  outline-offset: -1px;
+}
 `
 
 let edit = false
@@ -79,6 +103,9 @@ let didDrag = false
 let clickGuard = false
 let scheduled = false
 let observer = null
+let pluginStorage = null
+let prefsDispose = null
+const dragArmed = new WeakSet()
 
 function emptyState() {
   return { navOrder: [], navHidden: [], secOrder: [], secHidden: [] }
@@ -105,7 +132,14 @@ function listOf(value) {
 }
 
 function saveState() {
-  localStorage.setItem(KEY, JSON.stringify(state))
+  const raw = JSON.stringify(state)
+  try {
+    if (pluginStorage && typeof pluginStorage.set === 'function') pluginStorage.set(KEY, state)
+    else localStorage.setItem(KEY, raw)
+  } catch {
+    localStorage.setItem(KEY, raw)
+  }
+  syncPrefs()
 }
 
 function previewOrder(ids, draggingId, dropIndex) {
@@ -164,7 +198,10 @@ function setEdit(on) {
 
 function newSessionButton() {
   const tour = document.querySelector(`[data-tour="${NEW_TOUR}"]`)
-  if (!tour) return null
+  if (!tour) {
+    const portal = document.querySelector('[data-slot="new-session-split"] .portal-new-session-main')
+    return portal || null
+  }
   return tour.closest(NAV_BUTTON) || tour.closest('button')
 }
 
@@ -423,6 +460,7 @@ function paint() {
   }
   paintNav()
   paintSections()
+  paintPortal()
 }
 
 function requestPaint() {
@@ -442,7 +480,8 @@ function onGripStart(event, rowEl) {
     return
   }
   const rows = kind === 'nav' ? collectNav().rows : collectSections().rows
-  const ids = orderFor(kind, liveIds(rows))
+  const live = rows.length ? liveIds(rows) : (kind === 'nav' ? portalNavIds() : [])
+  const ids = orderFor(kind, live)
   const from = ids.indexOf(id)
   drag = { id, kind, ids, dropIndex: from < 0 ? 0 : from }
   didDrag = false
@@ -523,6 +562,27 @@ function onClickCapture(event) {
     return
   }
   if (!edit) return
+  const portalNav = event.target.closest('[data-sbm-nav]')
+  if (portalNav) {
+    const id = portalNav.getAttribute('data-sbm-nav')
+    if (id && !event.target.closest('[data-sbm-grip]')) {
+      event.preventDefault()
+      event.stopPropagation()
+      toggleHidden('nav', id)
+      return
+    }
+  }
+  const portalSec = event.target.closest('[data-sbm-sec-portal]')
+  if (portalSec) {
+    const id = portalSec.getAttribute('data-sbm-id')
+    const header = portalSec.querySelector('[data-slot="sidebar-section-label"]')
+    if (id && header && header.contains(event.target) && !event.target.closest('[data-sbm-grip]')) {
+      event.preventDefault()
+      event.stopPropagation()
+      toggleHidden('sec', id)
+      return
+    }
+  }
   if (event.target.closest('[data-sbm-edit-btn]')) return
   if (event.target.closest('[data-sbm-grip]')) {
     event.preventDefault()
@@ -551,8 +611,22 @@ function onKeydown(event) {
   }
 }
 
-function start() {
+function start(ctx) {
+  pluginStorage = ctx && ctx.storage ? ctx.storage : null
   state = loadState()
+  if (pluginStorage && typeof pluginStorage.get === 'function') {
+    try {
+      const saved = pluginStorage.get(KEY, null)
+      if (saved && typeof saved === 'object') {
+        state = {
+          navOrder: listOf(saved.navOrder), navHidden: listOf(saved.navHidden),
+          secOrder: listOf(saved.secOrder), secHidden: listOf(saved.secHidden),
+        }
+      }
+    } catch { /* fall back to the legacy key */ }
+  }
+  syncPrefs()
+  registerPrefs(ctx)
   document.getElementById(STYLE_ID)?.remove()
   const style = document.createElement('style')
   style.id = STYLE_ID
@@ -587,9 +661,108 @@ function start() {
       el.removeAttribute('data-sbm-off')
       el.removeAttribute('data-sbm-dragging')
     })
+    prefsDispose?.()
+    prefsDispose = null
     drag = null
     edit = false
+    pluginStorage = null
   }
+}
+
+// --- Redesigned shell (portal sidebar + global rail) -----------------------
+// The old DOM (sidebar-menu, data-sessions-mode, hover-marquee) is gone in the
+// Dec 2 client. Nav hide/order now goes through the SDK's sidebarNav.prefs
+// contribution; core keeps ownership of the rail. Session sections still have
+// no SDK seam, so the personal edition marks and re-orders those rows itself.
+function portalNavId(btn) {
+  const label = (btn.getAttribute('aria-label') || '').trim()
+  return PORTAL_NAV_BY_LABEL[label] || ''
+}
+
+function portalSectionId(group) {
+  const slot = group.getAttribute('data-slot') || ''
+  if (slot === 'pinned-shelf') return 'Pinned'
+  if (slot === 'agent-section') return 'Agents'
+  if (slot === 'group-chats-section') return 'Group chats'
+  return (group.querySelector('[data-slot="sidebar-section-label"]')?.textContent || '').replace(/\s+/g, ' ').trim()
+}
+
+function portalNavIds() {
+  return [...new Set([...document.querySelectorAll(PORTAL_NAV)].map(portalNavId).filter(Boolean))]
+}
+
+function prefsPayload() {
+  const current = new Set(portalNavIds())
+  const mapId = id => {
+    const next = PORTAL_NAV_ALIAS[id] || id
+    return current.has(next) ? next : (current.has(id) ? id : next)
+  }
+  return {
+    hide: [...new Set(state.navHidden.map(mapId))],
+    order: [...new Set(state.navOrder.map(mapId))],
+  }
+}
+
+function syncPrefs() {
+  if (!pluginStorage && !document.querySelector('[data-slot="global-nav"]')) return
+  const data = prefsPayload()
+  if (prefsDispose) {
+    // Re-registering the same contribution id replaces the entry in core's
+    // registry, so no teardown is needed between paints.
+    pluginStorage = pluginStorage || null
+  }
+  try {
+    const ctxRegister = globalThis.__sbmRegister
+    if (typeof ctxRegister === 'function') {
+      prefsDispose = ctxRegister([{ id: 'nav-prefs', area: SIDEBAR_NAV_PREFS_AREA, data }])
+    }
+  } catch { /* the contribution is best-effort for non-SDK harnesses */ }
+}
+
+function registerPrefs(ctx) {
+  if (!ctx || typeof ctx.registerMany !== 'function') return
+  globalThis.__sbmRegister = cs => ctx.registerMany(cs)
+  syncPrefs()
+  ctx.onDispose(() => { delete globalThis.__sbmRegister })
+}
+
+function paintPortal() {
+  const buttons = [...document.querySelectorAll(PORTAL_NAV)]
+  const hidden = new Set(state.navHidden)
+  for (const btn of buttons) {
+    const id = portalNavId(btn)
+    if (!id) continue
+    btn.setAttribute('data-sbm-nav', id)
+    setFlag(btn, 'data-sbm-id', true)
+    btn.setAttribute('data-sbm-id', id)
+    btn.setAttribute('data-sbm-kind', 'nav')
+    setFlag(btn, 'data-sbm-off', hidden.has(id))
+    if (edit) {
+      btn.draggable = true
+      if (!dragArmed.has(btn)) {
+        dragArmed.add(btn)
+        btn.addEventListener('dragstart', event => onGripStart(event, btn))
+        btn.addEventListener('dragend', onGripEnd)
+      }
+    } else if (btn.draggable) {
+      btn.draggable = false
+    }
+  }
+  const parent = document.querySelector('.portal-sidebar-sections')
+  if (!parent) return
+  const groups = [...parent.querySelectorAll(PORTAL_SECTION)].filter(group => portalSectionId(group))
+  const secHidden = new Set(state.secHidden)
+  for (const group of groups) {
+    const id = portalSectionId(group)
+    group.setAttribute('data-sbm-id', id)
+    group.setAttribute('data-sbm-kind', 'sec')
+    group.setAttribute('data-sbm-sec-portal', id)
+    setFlag(group, 'data-sbm-off', secHidden.has(id))
+    const header = group.querySelector('[data-slot="sidebar-section-label"]')
+    placeGrip({ el: group }, header)
+  }
+  const ids = drag && drag.kind === 'sec' ? currentDragIds() : orderFor('sec', groups.map(portalSectionId))
+  applyOrder(parent, orderedEls(groups.map(group => ({ el: group, id: portalSectionId(group) })), ids), null)
 }
 
 export default {
@@ -598,6 +771,6 @@ export default {
   description: 'Reorder and hide sidebar nav rows and session sections from a dim glyph next to New session.',
   defaultEnabled: false,
   register(ctx) {
-    ctx.onDispose(start())
+    ctx.onDispose(start(ctx))
   },
 }

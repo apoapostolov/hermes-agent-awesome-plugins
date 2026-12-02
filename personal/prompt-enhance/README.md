@@ -33,7 +33,7 @@ Enable **Prompt Enhance** under **Capabilities → Plugins**. Reload desktop plu
 
 ## Requirements / Limits
 
-Desktop composer only. Enhancement uses a one-shot model call and does not post into the open chat. Needs a focused composer with text in it.
+Desktop composer only. Enhancement uses a one-shot model call and does not post into the open chat. Needs a focused composer with text in it. In split layouts the rewrite targets the composer that has focus.
 
 ## License
 
