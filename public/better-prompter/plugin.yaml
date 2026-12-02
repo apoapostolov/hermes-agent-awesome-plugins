@@ -1,5 +1,5 @@
 name: "better-prompter"
-version: 1.0.0
+version: 1.0.1
 label: Better Prompter
 description: "Adds a Steer button to the composer that sends the draft into the running turn through the plugin SDK."
 author: Apostol Apostolov

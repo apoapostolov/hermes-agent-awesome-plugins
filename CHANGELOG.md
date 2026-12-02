@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+## [better-prompter 1.0.1] - 2026-12-02
+
+### Fixed
+
+- **better-prompter:** Ctrl+Enter now sends the draft with the composer's own Send button when no session has started. Previously the shortcut only redirected to Steer, so it inserted a newline on a fresh session. Steering, Ctrl+click, queued-edit mode and Stop keep their existing behavior.
+- **better-prompter:** The listed edition receives the version bump. Its SDK-only Steer button is unchanged.
+
 ## [better-session-appearance 1.3.1] - 2026-12-02
 
 ### Fixed

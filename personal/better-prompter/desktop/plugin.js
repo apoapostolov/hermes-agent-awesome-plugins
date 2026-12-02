@@ -12,11 +12,12 @@
  *     the queue entry and reports a failed steer; a plugin-side
  *     `session.steer` call would skip all three.
  *
- *  2. Ctrl+Enter and Ctrl+click send as Steer. Both dispatch a click on the
- *     composer's existing ghost Steer button (`controls.tsx`
+ *  2. Ctrl+Enter and Ctrl+click send as Steer while a turn runs. Both dispatch
+ *     a click on the composer's existing ghost Steer button (`controls.tsx`
  *     renderSteerButton → `steerDraft('steer')` in `hooks/use-composer-submit.ts`),
  *     which clears the draft, freezes `@terminal` chips and re-queues the text
- *     when the turn already ended.
+ *     when the turn already ended. With no steer available, Ctrl+Enter presses
+ *     the composer's own primary button so a fresh session can still send.
  *
  * DOM hooks, verified against apps/desktop/src (December 2026 build):
  *  - `[data-slot="composer-status-stack"] [data-slot="status-row"]` — queue rows
@@ -220,6 +221,26 @@ function steerReady(root) {
   const steer = findSteerButton(root)
 
   return steer && !steer.disabled ? steer : null
+}
+
+/** The composer's own Send button, used by Ctrl+Enter when no steer exists. */
+function sendButton(root) {
+  if (!root || editingQueuedPrompt(root) || !draftText(root)) {
+    return null
+  }
+
+  const primary = root.querySelector(COMPOSER_ACTIONS + ' button[type="submit"]')
+
+  if (!primary || primary.disabled) {
+    return null
+  }
+
+  // A busy turn with no draft shows Stop here; never end the turn on Ctrl+Enter.
+  if (/^(stop|cancel|interrupt)/i.test(primary.getAttribute('aria-label') || '')) {
+    return null
+  }
+
+  return primary
 }
 
 function stopEvent(event) {
@@ -485,17 +506,21 @@ function onKeyDown(event) {
     return
   }
 
-  const steer = steerReady(composerFor(event.target))
+  const root = composerFor(event.target)
+  const steer = steerReady(root)
 
-  if (!steer) {
+  // Steer while a turn can take it; otherwise send with the composer's own
+  // button, which is Send when no session has started. Editing a queued
+  // prompt and Stop keep their own Enter behaviour.
+  const action = steer || sendButton(root)
+
+  if (!action) {
     return
   }
 
-  // Steer only when a steer is actually available; otherwise the newline the
-  // core would insert stays untouched.
   event.preventDefault()
   event.stopPropagation()
-  steer.click()
+  action.click()
   syncCtrl()
 }
 

@@ -81,7 +81,7 @@ Breaks if the send button stops being `type="submit"` or moves out of the traili
 
 ### 6. The queued-edit banner has no data-slot
 
-`QueuedEditBanner` in `chat-bar-parts.tsx` ships no stable attribute, so edit mode is detected by the class substring `bg-accent/18` inside `[data-slot="composer-fade"]`. While it matches, Ctrl+Enter is left to the app. If the banner's classes change, the guard stops matching and Ctrl+Enter would steer an edit-in-progress into the live turn.
+`QueuedEditBanner` in `chat-bar-parts.tsx` ships no stable attribute, so edit mode is detected by the class substring `bg-accent/18` inside `[data-slot="composer-fade"]`. While it matches, the fallback leaves Ctrl+Enter to the app. If the banner's classes change, the guard stops matching and Ctrl+Enter would steer an edit-in-progress into the live turn.
 
 ### 7. The glyph is a codicon element, not the SDK `Codicon` component
 
@@ -96,6 +96,7 @@ Consequence: under the portal shell the rest of the composer draws Pixelarticons
 ## Behaviour that is deliberately not implemented
 
 - **No `session.steer` RPC.** The glyph and both Ctrl paths click the app's own buttons, so queue retirement, transport freezing, draft clearing and failure toasts stay app-owned. A plugin-side RPC would skip all of them.
+- **No text injection on Ctrl+Enter.** With no steer available the shortcut presses the composer's primary button; it never types, clears or sends text itself. The button is skipped when it reads Stop or the draft is empty.
 - **The icon-only queue button beside the primary button is untouched.** Ctrl+click on it still queues. The request named the button that reads "Queue message" and asked for its label to change, which is the primary button in queue mode.
 - **The tooltip does not change.** Its content is a React node owned by the app; only the label inside the button is swapped.
 - **No settings.** There is nothing to configure, so nothing is written to `ctx.storage` or to app storage.
