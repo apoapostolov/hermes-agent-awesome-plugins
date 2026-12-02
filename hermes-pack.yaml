@@ -23,7 +23,7 @@ plugins:
     ref: 69cccd272548a22fb4b3a7eb22b8ca47df482855
   - repo: apoapostolov/hermes-agent-awesome-plugins
     subdir: personal/better-session-appearance
-    ref: 7998542ff0425808de5bac0e4d6edc6db356be58
+    ref: 1a1df95e441433e34cfc8e2e363035f1146a63f6
   - repo: apoapostolov/hermes-agent-awesome-plugins
     subdir: personal/drag-to-pin-session
     ref: 4116276225a4df1da1c899998b5f69f6ca937130
@@ -65,4 +65,4 @@ plugins:
     ref: c3189d71e1198eeaf6d94f91c0774701fc949059
   - repo: apoapostolov/hermes-agent-awesome-plugins
     subdir: personal/better-prompter
-    ref: 9690750fb648a8c031cb4348f1a90909ce41b7f1
+    ref: 55cbc82fb61efce278e2083ebca6aa1e48d75f30
