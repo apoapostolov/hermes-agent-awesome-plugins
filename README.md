@@ -27,11 +27,9 @@
 </div>
 
 ## Latest plugin update
-**UPDATED TO HERMES AGENT DESKTOP DEC-2026 RELEASE**
+(**UPDATED TO HERMES AGENT DESKTOP DEC-2026 RELEASE**) **Prompt Enhance 1.3.0** keeps its Enhance and Library buttons on the Send row, immediately left of Voice and Send, so the row no longer wraps and Send stays where it is. The red composer error seen after the desktop update is gone, and in split layouts rewriting now targets the composer that has focus.
 
-**Prompt Enhance 1.3.0** keeps its Enhance and Library buttons on the Send row, immediately left of Voice and Send, so the row no longer wraps and Send stays where it is. The red composer error seen after the desktop update is gone, and in split layouts rewriting now targets the composer that has focus. Update and reload the desktop plugins once.
-
-**Better Session Appearance 1.3.0** fits the redesigned desktop shell. The Appearance entry in the right-click menu now matches the other options, and Auto Rules opens beside the menu instead of inside it. Session icons sit centred on the title, plain status dots share the same centre line, and every session name starts in one column. The Bold Session option is gone because the new client already shows titles in bold. Update and reload the desktop plugins once.
+(**UPDATED TO HERMES AGENT DESKTOP DEC-2026 RELEASE**) **Better Session Appearance 1.3.0** fits the redesigned desktop shell. The Appearance entry in the right-click menu now matches the other options, and Auto Rules opens beside the menu instead of inside it. Session icons sit centred on the title, plain status dots share the same centre line, and every session name starts in one column. The Bold Session option is gone because the new client already shows titles in bold.
 
 ---
 
