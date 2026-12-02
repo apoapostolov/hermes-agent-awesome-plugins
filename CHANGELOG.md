@@ -1,5 +1,19 @@
 ## [Unreleased]
 
+## [better-session-appearance 1.3.0] - 2026-12-02
+
+### Changed
+
+- **better-session-appearance:** The Appearance entry in a session's right-click menu now uses the same text size and spacing as the other options. The Auto Rules panel opens beside the menu instead of inside it, so the menu no longer gains a horizontal scrollbar.
+
+### Fixed
+
+- **better-session-appearance:** Preset icons and status-dot icons line up vertically with the session title and keep the same gap from the name. The Status Dots panel still opens from the Appearance menu.
+
+### Removed
+
+- **better-session-appearance:** The Bold Session option is hidden. The redesigned client already renders session titles in bold, so the toggle could not show a change.
+
 ## [hermes-jev-routing 1.1.4] - 2026-11-29
 
 ### Added

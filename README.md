@@ -27,6 +27,8 @@
 </div>
 
 ## Latest plugin update
+**Better Session Appearance 1.3.0** fits the redesigned desktop shell. The Appearance entry in the right-click menu now matches the other menu options, and Auto Rules opens beside the menu instead of inside it. Session icons sit centred on the title, and status icons keep the same gap from the session name as the preset icons. The Bold Session option is gone because the new client already shows titles in bold. Update and reload the desktop plugins once.
+
 **Hermes Jev Routing 1.1.4** lets you set the endpoint and the JEV model in the plugin settings. Both values were already read from the routing JSON for every routing decision, but the settings form had no field for either, so changing one meant editing the file. Set either one and it takes precedence over the routing JSON value for live routing decisions and for the route and why diagnostics; a set endpoint also wins over the endpoint environment variable, while the API key source stays the same. Leave a setting unset and the routing JSON value keeps working as before, and clearing one now restores that value instead of keeping the last override. Each routing decision reads its own copy of the overrides, so overlapping calls cannot change one another. Chains, model rows and scores stay in the routing JSON; only these two knobs gain settings, with no new dependency and no change to the renderer. Both editions carry the change. Update the plugin and restart the backend once.
 
 **Byparr Tools 0.2.1** refuses the addresses a page fetch should never reach. Every URL a tool is asked to fetch now passes the same `tools.url_safety` check the built-in fetch tools use, so loopback, private, link-local and cloud-metadata targets are rejected before the solver is called, each redirect hop in `solver_fetch` is checked again, and `solver_load` refuses a batch that contains one instead of quietly fetching the rest. A new **Allow LAN and loopback targets** setting turns the private-range refusal off for pages on your own network; cloud metadata addresses stay blocked either way. The proxy moved to Settings only, so a tool call can no longer choose the host that receives your stored proxy credentials, and a missing secret scope now stops the call instead of reading another profile's value. `solver_cookies` leaves cookie values out of the CDP payload unless `showValues` is true, while the jar keeps them for `solver_bridge`. The auto-fallback middleware now reads `web_extract`'s `urls` argument, which is the shape it actually receives, so the fallback fires. Both editions carry it; update the plugin and restart the backend once.
@@ -87,7 +89,7 @@ Agent rules for these trees live in [AGENTS.md](AGENTS.md). Catalog blockers for
 
 Each row links the personal edition you get from the pack, plus the public catalog edition where one exists.
 
-Twenty plugins are pinned in `hermes-pack.yaml` (pack version 1.27.35). Six plugins in the repo are not in the pack: **better-capabilities**, **byparr-mcp**, **byparr-tools**, **prompt-enhance**, **queue-container-fix**, and **voice-gate**. Install any of them separately. The pack pins the personal tree for those twenty.
+Twenty plugins are pinned in `hermes-pack.yaml` (pack version 1.27.38). Six plugins in the repo are not in the pack: **better-capabilities**, **byparr-mcp**, **byparr-tools**, **prompt-enhance**, **queue-container-fix**, and **voice-gate**. Install any of them separately. The pack pins the personal tree for those twenty.
 
 ### Status Bar
 
@@ -122,7 +124,7 @@ Twenty plugins are pinned in `hermes-pack.yaml` (pack version 1.27.35). Six plug
 
 | Plugin | What you get |
 | --- | --- |
-| [Better Session Appearance](personal/better-session-appearance/README.md) · [public](public/better-session-appearance/README.md) | Idle color, bold, and icons: one for the idle dot, or one for each of the six status dots. A settings switch lets the in-progress dots wear the session color. Auto Rules by title keywords. |
+| [Better Session Appearance](personal/better-session-appearance/README.md) · [public](public/better-session-appearance/README.md) | Idle color and icons: one for the idle dot, or one for each of the six status dots. A settings switch lets the in-progress dots wear the session color. Auto Rules by title keywords; status icons line up with the session name. |
 | [Sidebar Manager](personal/sidebar-manager/README.md) · [public](public/sidebar-manager/README.md) | Hide and reorder nav rows and session sections. |
 | [Drag to Pin Session](personal/drag-to-pin-session/README.md) · [public](public/drag-to-pin-session/README.md) | Drag pin/unpin with lasting order. |
 | [Session Retitler](personal/sessionretitler/README.md) · [public](public/sessionretitler/README.md) | Retitles the session every N titleable user messages, from the latest exchanges. A title you set yourself is never touched. |
