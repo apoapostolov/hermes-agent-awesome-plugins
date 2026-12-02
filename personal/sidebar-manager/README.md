@@ -15,7 +15,7 @@
 
 ## What You Can Do
 
-- Enter edit mode from the dim list-ordered glyph next to New chat. Escape or click again to leave.
+- Enter edit mode from the dim list-ordered glyph next to New chat, or right-click a pane tab and choose Manage Tabs. Escape or click again to leave.
 - In the redesigned client, rail rows are hidden and reordered through the SDK's `sidebarNav.prefs` contribution. Core keeps ownership of the rail; session sections remain personal-only DOM decorations.
 - Turn nav rows after New session (Capabilities, Messaging, Artifacts, Cron jobs) and session sections (Pinned, Recents, messaging platforms, Cron jobs) on or off. Off items dim in edit mode and hide when you leave.
 - Drag the grip to reorder with a live gap. A grab that never moved is not saved.

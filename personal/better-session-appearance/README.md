@@ -25,7 +25,7 @@
 
 ## What You Can Do
 
-- Color the session title for idle rows. Lightness adjusts for light and dark themes so one hue stays readable. In the redesigned sidebar the same color, bold and icon follow the portal session rows. The icon picker opens inside the row's right-click Appearance submenu.
+- Color the session title for idle rows. Lightness adjusts for light and dark themes so one hue stays readable. In the redesigned sidebar the same color, bold and icon follow the portal session rows. The icon picker opens inside the row's right-click Appearance submenu with the same row styling as the app's own menu options.
 - Bold a session name per chat.
 - Pick an idle icon from the Codicon set (search included).
 - Give each status dot its own icon: **Status Dots** opens a panel beside the Appearance menu, one state is selected at a time, and the icon grid below it edits that state. An icon takes the session's own color when the session has one; a session with no color keeps the app's state color, so amber still reads as "answer me". Suggest fills the six with a starting set; Clear returns them to plain dots.

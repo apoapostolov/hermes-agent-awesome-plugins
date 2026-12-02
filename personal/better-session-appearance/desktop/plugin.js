@@ -15,7 +15,7 @@ import * as pluginSdk from '@hermes/plugin-sdk'
 const ID = 'better-session-appearance'
 const ROW = '[data-sessions-mode] .row-hover, .portal-session-row'
 const TITLE = '.hover-marquee, [data-slot="session-title"]'
-const IDLE_DOT = 'span.size-1.rounded-full'
+const IDLE_DOT = 'span.size-1.rounded-full, .portal-row-mark[data-state="idle"] > span > span'
 const EXTRA_ATTR = 'data-better-session-appearance'
 const STYLE_ID = 'better-session-appearance-style'
 
@@ -1119,6 +1119,34 @@ function ensureStyle() {
       overflow-y: auto;
       overscroll-behavior: contain;
     }
+    /* The portal row mark is a 5px CSS-drawn dot with no utility classes. Give
+       a glyph room without letting it sit on top of the session title. */
+    .portal-row-mark:has([data-bc-glyph-hidden]) {
+      width: 0.875rem !important;
+      height: 0.875rem !important;
+    }
+    /* Match core's menu-option typography and hit area for the injected rows. */
+    [data-slot="context-menu-sub-content"]:has([${EXTRA_ATTR}="host"]) [${EXTRA_ATTR}="host"] > button,
+    [data-slot="context-menu-sub-content"]:has([${EXTRA_ATTR}="host"]) [${EXTRA_ATTR}="host"] > label,
+    [data-slot="context-menu-sub-content"]:has([${EXTRA_ATTR}="host"]) [${EXTRA_ATTR}="panel"] > label,
+    [data-slot="context-menu-sub-content"]:has([${EXTRA_ATTR}="host"]) [${EXTRA_ATTR}="icon-label"] > button {
+      align-items: center !important;
+      justify-content: flex-start !important;
+      min-height: 2rem;
+      padding: 0.25rem 0.625rem !important;
+      border-radius: 0.1875rem !important;
+      color: inherit !important;
+      font-size: 0.875rem !important;
+      line-height: 1.25 !important;
+      text-align: start !important;
+    }
+    [data-slot="context-menu-sub-content"]:has([${EXTRA_ATTR}="host"]) [${EXTRA_ATTR}="host"] > button:hover,
+    [data-slot="context-menu-sub-content"]:has([${EXTRA_ATTR}="host"]) [${EXTRA_ATTR}="host"] > label:hover,
+    [data-slot="context-menu-sub-content"]:has([${EXTRA_ATTR}="host"]) [${EXTRA_ATTR}="panel"] > label:hover,
+    [data-slot="context-menu-sub-content"]:has([${EXTRA_ATTR}="host"]) [${EXTRA_ATTR}="icon-label"] > button:hover {
+      background: var(--ui-control-active-background);
+      color: var(--foreground, var(--ui-text-primary)) !important;
+    }
     [${EXTRA_ATTR}="host"] {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -1603,7 +1631,7 @@ function activeStatusDot(row) {
   for (const dot of row.querySelectorAll('span.rounded-full')) {
     if (dot.className.includes('size-1.5')) return dot
   }
-  return null
+  return row.querySelector('.portal-row-mark:not([data-state="idle"]) > span > span.rounded-full') || null
 }
 
 function statusDotState(dot) {
@@ -1678,6 +1706,7 @@ function paintStatusGlyph(row) {
 function rowIsBusy(row) {
   if (row.getAttribute('data-working') === 'true') return true
   if (row.querySelector('[role="status"]')) return true
+  if (row.querySelector('.portal-row-mark[data-state="working"], .portal-row-mark[data-state="needs-input"]')) return true
   for (const dot of row.querySelectorAll('span.rounded-full')) {
     if (dot.className.includes('size-1.5')) return true
   }

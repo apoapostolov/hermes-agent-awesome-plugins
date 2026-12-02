@@ -86,6 +86,17 @@ html[data-sbm-edit="1"] [data-sbm-grip] { display: inline-flex; }
   outline: 1px dashed color-mix(in srgb, var(--ui-accent, currentColor) 70%, transparent);
   outline-offset: -1px;
 }
+[data-sbm-tab][data-sbm-tab-off="1"] {
+  display: none !important;
+}
+html[data-sbm-edit="1"] [data-sbm-tab] {
+  outline: 1px dashed color-mix(in srgb, var(--ui-accent, currentColor) 65%, transparent);
+  outline-offset: -2px;
+  cursor: pointer;
+}
+[data-sbm-manage-tabs] .codicon {
+  font-size: 0.9rem;
+}
 html[data-sbm-edit="1"] [data-sbm-nav] {
   outline: 1px dashed color-mix(in srgb, var(--ui-accent, currentColor) 65%, transparent);
   outline-offset: -2px;
@@ -108,7 +119,7 @@ let prefsDispose = null
 const dragArmed = new WeakSet()
 
 function emptyState() {
-  return { navOrder: [], navHidden: [], secOrder: [], secHidden: [] }
+  return { navOrder: [], navHidden: [], secOrder: [], secHidden: [], tabHidden: [] }
 }
 
 function loadState() {
@@ -121,6 +132,7 @@ function loadState() {
       navHidden: listOf(data.navHidden),
       secOrder: listOf(data.secOrder),
       secHidden: listOf(data.secHidden),
+      tabHidden: listOf(data.tabHidden),
     }
   } catch {
     return emptyState()
@@ -370,7 +382,7 @@ function writeOrder(kind, next) {
 }
 
 function toggleHidden(kind, id) {
-  const key = kind === 'nav' ? 'navHidden' : 'secHidden'
+  const key = kind === 'nav' ? 'navHidden' : kind === 'tab' ? 'tabHidden' : 'secHidden'
   const cur = new Set(state[key])
   if (cur.has(id)) cur.delete(id)
   else cur.add(id)
@@ -456,11 +468,12 @@ function paint() {
   const button = newSessionButton()
   if (button) {
     const btn = ensureEditBtn(button)
-    btn.title = edit ? 'Done editing sidebar' : 'Edit sidebar'
+    btn.title = edit ? 'Done managing tabs and sidebar' : 'Manage tabs and sidebar'
   }
   paintNav()
   paintSections()
   paintPortal()
+  paintTabs()
 }
 
 function requestPaint() {
@@ -556,12 +569,29 @@ function isTrailingSectionAction(event, group) {
 }
 
 function onClickCapture(event) {
+  if (event.target.closest('[data-sbm-manage-tabs]')) {
+    event.preventDefault()
+    event.stopPropagation()
+    setEdit(true)
+    setTimeout(() => document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })), 0)
+    return
+  }
   if (clickGuard) {
     event.preventDefault()
     event.stopPropagation()
     return
   }
   if (!edit) return
+  const tab = event.target.closest('[data-sbm-tab]')
+  if (tab) {
+    const id = tab.getAttribute('data-sbm-tab')
+    if (id) {
+      event.preventDefault()
+      event.stopPropagation()
+      toggleHidden('tab', id)
+      return
+    }
+  }
   const portalNav = event.target.closest('[data-sbm-nav]')
   if (portalNav) {
     const id = portalNav.getAttribute('data-sbm-nav')
@@ -621,6 +651,7 @@ function start(ctx) {
         state = {
           navOrder: listOf(saved.navOrder), navHidden: listOf(saved.navHidden),
           secOrder: listOf(saved.secOrder), secHidden: listOf(saved.secHidden),
+          tabHidden: listOf(saved.tabHidden),
         }
       }
     } catch { /* fall back to the legacy key */ }
@@ -634,7 +665,9 @@ function start(ctx) {
   document.head.appendChild(style)
 
   paint()
+  injectManageTabs()
   observer = new MutationObserver(() => {
+    injectManageTabs()
     if (drag) return
     requestPaint()
   })
@@ -655,6 +688,11 @@ function start(ctx) {
     document.getElementById(STYLE_ID)?.remove()
     document.documentElement.removeAttribute('data-sbm-edit')
     document.querySelectorAll('[data-sbm-edit-btn], [data-sbm-grip]').forEach(el => el.remove())
+    document.querySelectorAll('[data-sbm-tab]').forEach(el => {
+      el.removeAttribute('data-sbm-tab')
+      el.removeAttribute('data-sbm-tab-off')
+    })
+    document.querySelectorAll('[data-sbm-manage-tabs]').forEach(el => el.remove())
     document.querySelectorAll('[data-sbm-id]').forEach(el => {
       el.removeAttribute('data-sbm-id')
       el.removeAttribute('data-sbm-kind')
@@ -724,6 +762,49 @@ function registerPrefs(ctx) {
   globalThis.__sbmRegister = cs => ctx.registerMany(cs)
   syncPrefs()
   ctx.onDispose(() => { delete globalThis.__sbmRegister })
+}
+
+// Tab context menus have no SDK seam. Clone a real menu row's classes so the
+// injected entry inherits the shell's own option styling, and keep the click
+// here: it only flips personal edit mode, it never navigates or closes tabs.
+function injectManageTabs() {
+  for (const menu of document.querySelectorAll('[data-slot="context-menu-content"][data-state="open"]')) {
+    if (menu.querySelector('[data-sbm-manage-tabs]')) continue
+    const items = [...menu.querySelectorAll('[role="menuitem"]')]
+    if (!items.length) continue
+    if (!items.some(item => /hide tab bar|close to the right|close others/i.test(item.textContent || ''))) continue
+    const row = document.createElement('div')
+    row.setAttribute('role', 'menuitem')
+    row.setAttribute('data-sbm-manage-tabs', '1')
+    row.className = items[0].className
+    row.style.cssText = [
+      'display:flex', 'align-items:center', 'gap:8px', 'min-height:32px',
+      'padding:4px 10px', 'border-radius:3px', 'font-size:14px'
+    ].join(';')
+    row.innerHTML = '<span class="codicon codicon-list-unordered" aria-hidden="true"></span><span>Manage Tabs</span>'
+    row.addEventListener('click', event => {
+      event.preventDefault()
+      event.stopPropagation()
+      setEdit(true)
+      setTimeout(() => document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })), 0)
+    })
+    const anchor = items.find(item => /hide tab bar/i.test(item.textContent || '')) || items[items.length - 1]
+    menu.insertBefore(row, anchor)
+  }
+}
+
+function tabId(tab) {
+  return tab.getAttribute('data-pane-tab-id') || tab.getAttribute('aria-label') || ''
+}
+
+function paintTabs() {
+  const hidden = new Set(state.tabHidden)
+  for (const tab of document.querySelectorAll('[data-slot="pane-tab"]')) {
+    const id = tabId(tab)
+    if (!id) continue
+    tab.setAttribute('data-sbm-tab', id)
+    setFlag(tab, 'data-sbm-tab-off', hidden.has(id))
+  }
 }
 
 function paintPortal() {
