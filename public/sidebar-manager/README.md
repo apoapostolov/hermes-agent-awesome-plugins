@@ -4,7 +4,7 @@
   <strong>Hide and reorder the sidebar's core nav rows.</strong>
   <p>A statusbar chip opens a dialog: toggle each row on or off, and move it up or down.</p>
   <p>
-    <a href="plugin.yaml"><img src="https://img.shields.io/badge/version-1.0.1-blue" alt="Version 1.0.1" /></a>
+    <a href="plugin.yaml"><img src="https://img.shields.io/badge/version-1.1.0-blue" alt="Version 1.1.0" /></a>
     <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license" /></a>
   </p>
 </div>

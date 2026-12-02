@@ -4,7 +4,7 @@
   <strong>Hide and reorder sidebar nav and session sections.</strong>
   <p>Edit mode from a dim glyph next to New session. Drag grips to reorder; click rows to hide.</p>
   <p>
-    <a href="plugin.yaml"><img src="https://img.shields.io/badge/version-1.0.1-blue" alt="Version 1.0.1" /></a>
+    <a href="plugin.yaml"><img src="https://img.shields.io/badge/version-1.1.0-blue" alt="Version 1.1.0" /></a>
     <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license" /></a>
   </p>
 </div>
@@ -16,8 +16,9 @@
 ## What You Can Do
 
 - Open the app's right-click menu and select **Customize Tabs** near Hide Chats, or click the dim list icon after Search chats. Pressing Escape or clicking the icon again exits edit mode.
-- You can turn on or off rail icons, whole sidebar sections, and each device folder under Agents. Notifications and System can be hidden as well; Settings is the only rail icon that stays. Clicking anywhere in a section toggles the whole section, including its session rows.
-- Edit mode can hide individual projects inside an agent, along with rail icons, sidebar sections, and device folders.
+- You can turn rail icons on or off. Notifications and System can be hidden as well; Settings is the only rail icon that stays.
+- In edit mode, the Agents heading toggles the whole section. Below it, devices, agents, projects and Show more each have their own click zone, so you can hide one without hiding its parent.
+- The Sidebar Manager settings page has a list glyph, matching the other plugin pages under Settings ▸ Plugins.
 - In Sidebar Manager settings, **This Device always on top** keeps This device first in the Agents section, even if its name would sort later.
 - In Sidebar Manager settings, **Bracket Sessions by Age** restores the classic desktop date captions in the old small full-caps style with a hairline: Earlier today, Yesterday, 2 days ago, 3 days ago, This week, Last week, This month, Last month and Older. Click a caption to collapse its sessions.
 - In Sidebar Manager settings, **Minimize Brackets on Launch** starts every date bracket closed when the desktop client opens. It takes effect on the next launch and needs Bracket Sessions by Age to be on.

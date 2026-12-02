@@ -161,14 +161,18 @@ html[data-sbm-edit="1"] [data-sbm-tab] { cursor: pointer; }
 }
 html[data-sbm-edit="1"] [data-sbm-nav],
 html[data-sbm-edit="1"] [data-sbm-tab],
-html[data-sbm-edit="1"] [data-sbm-sec-portal],
+html[data-sbm-edit="1"] [data-sbm-sec-head],
+html[data-sbm-edit="1"] [data-sbm-agent-head],
+html[data-sbm-edit="1"] [data-sbm-more],
 html[data-sbm-edit="1"] [data-sbm-device],
 html[data-sbm-edit="1"] [data-sbm-project] {
   position: relative;
 }
 html[data-sbm-edit="1"] [data-sbm-nav]::after,
 html[data-sbm-edit="1"] [data-sbm-tab]::after,
-html[data-sbm-edit="1"] [data-sbm-sec-portal]::after,
+html[data-sbm-edit="1"] [data-sbm-sec-head]::after,
+html[data-sbm-edit="1"] [data-sbm-agent-head]::after,
+html[data-sbm-edit="1"] [data-sbm-more]::after,
 html[data-sbm-edit="1"] [data-sbm-device]::after,
 html[data-sbm-edit="1"] [data-sbm-project]::after {
   content: '';
@@ -180,14 +184,18 @@ html[data-sbm-edit="1"] [data-sbm-project]::after {
   pointer-events: none;
   z-index: 2147483647;
 }
-html[data-sbm-edit="1"] [data-sbm-sec-portal]::after,
+html[data-sbm-edit="1"] [data-sbm-sec-head]::after,
+html[data-sbm-edit="1"] [data-sbm-agent-head]::after,
+html[data-sbm-edit="1"] [data-sbm-more]::after,
 html[data-sbm-edit="1"] [data-sbm-device]::after,
 html[data-sbm-edit="1"] [data-sbm-project]::after {
   border-color: color-mix(in srgb, var(--ui-accent, currentColor) 50%, transparent);
 }
 html[data-sbm-edit="1"] [data-sbm-nav]:hover::after,
 html[data-sbm-edit="1"] [data-sbm-tab]:hover::after,
-html[data-sbm-edit="1"] [data-sbm-sec-portal]:hover::after,
+html[data-sbm-edit="1"] [data-sbm-sec-head]:hover::after,
+html[data-sbm-edit="1"] [data-sbm-agent-head]:hover::after,
+html[data-sbm-edit="1"] [data-sbm-more]:hover::after,
 html[data-sbm-edit="1"] [data-sbm-device]:hover::after,
 html[data-sbm-edit="1"] [data-sbm-project]:hover::after {
   border-width: 2px;
@@ -217,7 +225,7 @@ const dragArmed = new WeakSet()
 function emptyState() {
   return {
     navOrder: [], navHidden: [], secOrder: [], secHidden: [],
-    deviceHidden: [], deviceOptions: {}, agentOptions: {}, projectHidden: [], tabHidden: [],
+    deviceHidden: [], deviceOptions: {}, agentOptions: {}, projectHidden: [], agentHidden: [], moreHidden: [], tabHidden: [],
   }
 }
 
@@ -233,6 +241,8 @@ function loadState() {
       secHidden: listOf(data.secHidden),
       deviceHidden: listOf(data.deviceHidden),
       projectHidden: listOf(data.projectHidden),
+      agentHidden: listOf(data.agentHidden),
+      moreHidden: listOf(data.moreHidden),
       deviceOptions: data.deviceOptions && typeof data.deviceOptions === 'object' ? data.deviceOptions : {},
       agentOptions: data.agentOptions && typeof data.agentOptions === 'object' ? data.agentOptions : {},
       tabHidden: listOf(data.tabHidden),
@@ -505,7 +515,7 @@ function writeOrder(kind, next) {
 }
 
 function toggleHidden(kind, id) {
-  const key = kind === 'nav' ? 'navHidden' : kind === 'tab' ? 'tabHidden' : kind === 'device' ? 'deviceHidden' : kind === 'project' ? 'projectHidden' : 'secHidden'
+  const key = kind === 'nav' ? 'navHidden' : kind === 'tab' ? 'tabHidden' : kind === 'device' ? 'deviceHidden' : kind === 'project' ? 'projectHidden' : kind === 'agent' ? 'agentHidden' : kind === 'more' ? 'moreHidden' : 'secHidden'
   const cur = new Set(state[key])
   if (cur.has(id)) cur.delete(id)
   else cur.add(id)
@@ -739,6 +749,16 @@ function onClickCapture(event) {
       return
     }
   }
+  const more = event.target.closest('[data-sbm-more]')
+  if (more) {
+    const id = more.getAttribute('data-sbm-more')
+    if (id && !event.target.closest('[data-sbm-grip]')) {
+      event.preventDefault()
+      event.stopPropagation()
+      toggleHidden('more', id)
+      return
+    }
+  }
   const project = event.target.closest('[data-sbm-project]')
   if (project) {
     const id = project.getAttribute('data-sbm-project')
@@ -746,6 +766,16 @@ function onClickCapture(event) {
       event.preventDefault()
       event.stopPropagation()
       toggleHidden('project', id)
+      return
+    }
+  }
+  const agentItem = event.target.closest('[data-sbm-agent-item]')
+  if (agentItem) {
+    const id = agentItem.getAttribute('data-sbm-agent-item')
+    if (id && !event.target.closest('[data-sbm-grip]')) {
+      event.preventDefault()
+      event.stopPropagation()
+      toggleHidden('agent', id)
       return
     }
   }
@@ -759,9 +789,9 @@ function onClickCapture(event) {
       return
     }
   }
-  const portalSec = event.target.closest('[data-sbm-sec-portal]')
-  if (portalSec) {
-    const id = portalSec.getAttribute('data-sbm-id')
+  const secHead = event.target.closest('[data-sbm-sec-head]')
+  if (secHead) {
+    const id = secHead.getAttribute('data-sbm-id')
     if (id && !event.target.closest('[data-sbm-grip]')) {
       event.preventDefault()
       event.stopPropagation()
@@ -884,6 +914,8 @@ function start(ctx) {
           secOrder: listOf(saved.secOrder), secHidden: listOf(saved.secHidden),
           deviceHidden: listOf(saved.deviceHidden),
           projectHidden: listOf(saved.projectHidden),
+          agentHidden: listOf(saved.agentHidden),
+          moreHidden: listOf(saved.moreHidden),
           deviceOptions: saved.deviceOptions && typeof saved.deviceOptions === 'object' ? saved.deviceOptions : {},
           agentOptions: saved.agentOptions && typeof saved.agentOptions === 'object' ? saved.agentOptions : {},
           tabHidden: listOf(saved.tabHidden),
@@ -927,7 +959,13 @@ function start(ctx) {
     document.documentElement.removeAttribute('data-sbm-edit')
     document.querySelectorAll('[data-sbm-edit-btn], [data-sbm-grip]').forEach(el => el.remove())
     document.querySelectorAll('[data-sbm-device]').forEach(el => el.removeAttribute('data-sbm-device'))
-  document.querySelectorAll('[data-sbm-project]').forEach(el => el.removeAttribute('data-sbm-project'))
+  document.querySelectorAll('[data-sbm-project], [data-sbm-agent-item], [data-sbm-agent-head], [data-sbm-more], [data-sbm-sec-head]').forEach(el => {
+    el.removeAttribute('data-sbm-project')
+    el.removeAttribute('data-sbm-agent-item')
+    el.removeAttribute('data-sbm-agent-head')
+    el.removeAttribute('data-sbm-more')
+    el.removeAttribute('data-sbm-sec-head')
+  })
     document.querySelectorAll('[data-sbm-tab]').forEach(el => {
       el.removeAttribute('data-sbm-tab')
       el.removeAttribute('data-sbm-tab-off')
@@ -1437,6 +1475,30 @@ function paintPortal() {
     setFlag(device, 'data-sbm-off', deviceHidden.has(id))
   }
   const projectHidden = new Set(state.projectHidden)
+  const agentHidden = new Set(state.agentHidden)
+  const moreHidden = new Set(state.moreHidden)
+  for (const agent of parent.querySelectorAll('[data-slot="agent-group"]')) {
+    const label = (agent.getAttribute('aria-label') || '').trim()
+    if (!label) continue
+    const device = agent.closest('[data-sbm-device]')?.getAttribute('data-sbm-device') || ''
+    const id = `${device}|${label}`
+    agent.setAttribute('data-sbm-agent-item', id)
+    agent.setAttribute('data-sbm-id', id)
+    agent.setAttribute('data-sbm-kind', 'agent')
+    setFlag(agent, 'data-sbm-off', agentHidden.has(id))
+    const heading = agent.querySelector('[data-slot="agent-heading"]')
+    if (heading) heading.setAttribute('data-sbm-agent-head', id)
+  }
+  for (const more of parent.querySelectorAll('[data-slot="row-button"].portal-session-more')) {
+    const agent = more.closest('[data-slot="agent-group"]')
+    const label = agent ? (agent.getAttribute('aria-label') || '') : ''
+    const device = agent?.closest('[data-sbm-device]')?.getAttribute('data-sbm-device') || ''
+    const id = `${device}|${label}|show-more`
+    more.setAttribute('data-sbm-more', id)
+    more.setAttribute('data-sbm-id', id)
+    more.setAttribute('data-sbm-kind', 'more')
+    setFlag(more, 'data-sbm-off', moreHidden.has(id))
+  }
   for (const project of parent.querySelectorAll('[data-slot="portal-project-group"]')) {
     const name = (project.querySelector('[data-slot="portal-project-row"] [data-slot="tooltip-trigger"]')?.textContent || '').replace(/\s+/g, ' ').trim()
     if (!name) continue
@@ -1454,6 +1516,11 @@ function paintPortal() {
     group.setAttribute('data-sbm-sec-portal', id)
     setFlag(group, 'data-sbm-off', secHidden.has(id))
     const header = group.querySelector('[data-slot="sidebar-section-label"]')
+    if (header) {
+      header.setAttribute('data-sbm-sec-head', id)
+      header.setAttribute('data-sbm-id', id)
+      header.setAttribute('data-sbm-kind', 'sec')
+    }
     placeGrip({ el: group }, header)
   }
   const ids = drag && drag.kind === 'sec' ? currentDragIds() : orderFor('sec', groups.map(portalSectionId))
@@ -1471,7 +1538,7 @@ export default {
       ctx.registerSettingsPage({
         id: ID,
         title: 'Sidebar Manager',
-        icon: 'sidebar',
+        icon: 'list-unordered',
         order: 70,
         render: () => jsx(SettingsPage, { ctx }),
       })

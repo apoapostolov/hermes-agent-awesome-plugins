@@ -1,5 +1,21 @@
 ## [Unreleased]
 
+## [sidebar-manager 1.1.0] - 2026-12-02
+
+### Added
+
+- **sidebar-manager:** Customize Tabs in the app menu and an edit glyph after Search chats open the sidebar editor. Rail icons, sidebar sections, devices, agents, projects and Show more each hide independently.
+- **sidebar-manager:** Each agent's kebab menu has a Channels heading with Discord, Telegram and Crons switches, on by default, so an agent can show desktop sessions only.
+- **sidebar-manager:** The settings page has a glyph and adds Bracket Sessions by Age and Minimize Brackets on Launch under Agents.
+
+### Changed
+
+- **sidebar-manager:** The classic date captions now include 2 days ago, 3 days ago, This week, This month, Last month and Older, and their edit outlines paint above the controls.
+
+### Fixed
+
+- **sidebar-manager:** Opening a project keeps existing bracket collapse states and assigns the new sessions to the right caption. Turning off a project no longer hides its agent, and session source filters work after the desktop redesign.
+
 ## [prompt-enhance 1.3.0] - 2026-12-02
 
 ### Fixed

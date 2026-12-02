@@ -27,6 +27,8 @@
 </div>
 
 ## Latest plugin update
+**Sidebar Manager 1.1.0** (**UPDATED TO HERMES AGENT DESKTOP DEC-2026 RELEASE**) works with the redesigned sidebar. A Customize Tabs entry in the app menu and a glyph after Search chats open edit mode, where rail icons, sidebar sections, devices, agents, projects and Show more hide independently. Each agent's kebab menu has a Channels heading with separate Discord, Telegram and Crons switches, and the settings page adds Bracket Sessions by Age and Minimize Brackets on Launch. Reload the plugin after updating.
+
 **Prompt Enhance 1.3.0** (**UPDATED TO HERMES AGENT DESKTOP DEC-2026 RELEASE**) keeps its Enhance and Library buttons on the Send row, immediately left of Voice and Send, so the row no longer wraps and Send stays where it is. The red composer error seen after the desktop update is gone, and in split layouts rewriting now targets the composer that has focus.
 
 **Better Session Appearance 1.3.0** (**UPDATED TO HERMES AGENT DESKTOP DEC-2026 RELEASE**) fits the redesigned desktop shell. The Appearance entry in the right-click menu now matches the other options, and Auto Rules opens beside the menu instead of inside it. Session icons sit centred on the title, plain status dots share the same centre line, and every session name starts in one column. The Bold Session option is gone because the new client already shows titles in bold.
@@ -125,7 +127,7 @@ Twenty plugins are pinned in `hermes-pack.yaml` (pack version 1.27.38). Six plug
 | Plugin | What you get |
 | --- | --- |
 | [Better Session Appearance](personal/better-session-appearance/README.md) · [public](public/better-session-appearance/README.md) | Idle color and icons: one for the idle dot, or one for each of the six status dots. A settings switch lets the in-progress dots wear the session color. Auto Rules by title keywords; status icons line up with the session name. |
-| [Sidebar Manager](personal/sidebar-manager/README.md) · [public](public/sidebar-manager/README.md) | Hide and reorder nav rows and session sections. |
+| [Sidebar Manager](personal/sidebar-manager/README.md) · [public](public/sidebar-manager/README.md) | Hide and reorder sidebar rows, manage agents and projects, and group sessions by age. |
 | [Drag to Pin Session](personal/drag-to-pin-session/README.md) · [public](public/drag-to-pin-session/README.md) | Drag pin/unpin with lasting order. |
 | [Session Retitler](personal/sessionretitler/README.md) · [public](public/sessionretitler/README.md) | Retitles the session every N titleable user messages, from the latest exchanges. A title you set yourself is never touched. |
 | [Scroll on Switch](personal/scroll-on-switch/README.md) · [public](public/scroll-on-switch/README.md) | Snap to bottom on session switch. Does not fight streaming. |
