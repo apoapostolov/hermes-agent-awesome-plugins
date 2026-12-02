@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+## [pack 1.27.41] - 2026-12-02
+
+### Fixed
+
+- **pack:** Better Prompter's manifest now describes the Ctrl redirects.
+
 ## [pack 1.27.40] - 2026-12-02
 
 ### Changed
