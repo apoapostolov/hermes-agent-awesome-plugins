@@ -10,12 +10,12 @@
 
   <h1>Hermes Agent Awesome Plugins</h1>
 
-  <p>Plugins for Hermes Desktop: provider limits, long sessions, feeds, memory, the Windows desktop itself, and the agent's habit of doing everything in one thread. Twenty-six plugins, twenty-five with a public edition.</p>
+  <p>Plugins for Hermes Desktop: provider limits, long sessions, feeds, memory, the Windows desktop itself, and the agent's habit of doing everything in one thread. Twenty-seven plugins, twenty-five with a public edition.</p>
 
   <p>
     <a href="#readme"><img src="https://img.shields.io/badge/Type-Plugin%20pack-555" alt="Type: Plugin pack"></a>
     <a href="https://github.com/apoapostolov/hermes-agent-awesome-plugins"><img src="https://img.shields.io/badge/Language-Python%20%2B%20JavaScript-555" alt="Language: Python and JavaScript"></a>
-    <a href="https://github.com/apoapostolov/hermes-agent-awesome-plugins/releases"><img src="https://img.shields.io/badge/Pack-1.27.35-blue" alt="Pack: 1.27.35"></a>
+    <a href="https://github.com/apoapostolov/hermes-agent-awesome-plugins/releases"><img src="https://img.shields.io/badge/Pack-1.27.39-blue" alt="Pack: 1.27.39"></a>
     <a href="https://github.com/apoapostolov/hermes-agent-awesome-plugins/releases"><img src="https://img.shields.io/badge/Last%20release-2026--11--22-blue" alt="Last release: 2026-11-22"></a>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-green" alt="License: MIT"></a>
   </p>
@@ -91,7 +91,7 @@ Agent rules for these trees live in [AGENTS.md](AGENTS.md). Catalog blockers for
 
 Each row links the personal edition you get from the pack, plus the public catalog edition where one exists.
 
-Twenty plugins are pinned in `hermes-pack.yaml` (pack version 1.27.38). Six plugins in the repo are not in the pack: **better-capabilities**, **byparr-mcp**, **byparr-tools**, **prompt-enhance**, **queue-container-fix**, and **voice-gate**. Install any of them separately. The pack pins the personal tree for those twenty.
+Twenty-one plugins are pinned in `hermes-pack.yaml` (pack version 1.27.39). Six plugins in the repo are not in the pack: **better-capabilities**, **byparr-mcp**, **byparr-tools**, **prompt-enhance**, **queue-container-fix**, and **voice-gate**. Install any of them separately. The pack pins the personal tree for those twenty-one.
 
 ### Status Bar
 
@@ -137,6 +137,7 @@ Twenty plugins are pinned in `hermes-pack.yaml` (pack version 1.27.38). Six plug
 | Plugin | What you get |
 | --- | --- |
 | [Opaque Composer](personal/opaque-composer/README.md) · [public](public/opaque-composer/README.md) | Solid composer while the transcript scrolls behind it. |
+| [Better Prompter](personal/better-prompter/README.md) | A steer glyph in front of every queued message, and Shift+Enter or Shift+click sending the draft as Steer instead of Queue. Personal only: it reaches into app markup. |
 | [Queue Container Fix](personal/queue-container-fix/README.md) | Moves a queued prompt's expand, edit, steer and send controls from the end of the row to the start of its first line, visible without hovering. Personal only: it restyles app markup. |
 | [Next Steps](personal/hermes-next-steps/README.md) · [public](public/hermes-next-steps/README.md) | Clickable next steps under a reply: tick several and one send delivers them together, a directive-only answer form puts a reply field beside each question and sends numbered answers back, a small Steer button sends the picks into a running turn instead of queueing them, a Recommended tag on the options worth taking now, an amber RISKY pill on the ones that could damage something, a dim second line where a label alone would misread, and carried-forward options from earlier replies. The personal edition animates the chip border while a reply works and jumps back to the reply that offered a carried option. |
 | [Prompt Enhance](personal/prompt-enhance/README.md) · [public](public/prompt-enhance/README.md) | Rewrite a composer draft from a saved prompt library and put the finished prompt back in the field. Its buttons stay on the Send row beside Send. **Not in the pack; enable separately.** |
@@ -198,6 +199,7 @@ This is an independent community project. It does not change Hermes Agent core, 
 - [Public editions](public/README.md)
 - [AGENTS.md](AGENTS.md): personal/public backport and version rules
 - [Better Capabilities](personal/better-capabilities/README.md) (not in the pack)
+- [Better Prompter](personal/better-prompter/README.md)
 - [Better Session Appearance](personal/better-session-appearance/README.md)
 - [Byparr MCP](personal/byparr-mcp/README.md) (not in the pack)
 - [Byparr Tools](personal/byparr-tools/README.md) (not in the pack)

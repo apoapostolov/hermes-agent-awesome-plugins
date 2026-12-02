@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+## [pack 1.27.39] - 2026-12-02
+
+### Added
+
+- **pack:** Better Prompter is pinned at 0.1.0, adding a steer glyph on queued messages and Shift-to-steer composer controls.
+
 ## [sidebar-manager 1.1.0] - 2026-12-02
 
 ### Added
