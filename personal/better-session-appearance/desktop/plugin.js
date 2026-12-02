@@ -1507,7 +1507,7 @@ function ensureStyle() {
       box-shadow: none !important;
     }
     .portal-session-row:not(:has([data-bc-glyph-hidden])):not(:has([data-bc-status-glyph])) .portal-row-mark {
-      transform: translateX(-3px) !important;
+      transform: translateX(-7px) !important;
     }
     .portal-session-row:has([data-bc-glyph-hidden]),
     .portal-session-row:has([data-bc-status-glyph]) {
