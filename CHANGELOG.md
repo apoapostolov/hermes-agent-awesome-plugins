@@ -7,6 +7,12 @@
 - **better-prompter:** First release. A steer glyph in front of every queued message sends that entry as a mid-turn steer, and falls back to Send when no turn is running.
 - **better-prompter:** Hold Ctrl to relabel the primary button Steer message; Ctrl+Enter and Ctrl+click send the draft as a steer instead of queueing it.
 
+## [pack 1.27.42] - 2026-12-02
+
+### Changed
+
+- **pack:** Better Prompter is re-pinned at its 1.0.0 release commit.
+
 ## [pack 1.27.41] - 2026-12-02
 
 ### Fixed
