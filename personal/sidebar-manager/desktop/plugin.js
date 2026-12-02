@@ -21,6 +21,7 @@ const STYLE_ID = 'sidebar-manager-style'
 const MIME = 'application/x-sbm-id'
 const NEW_TOUR = 'sidebar-nav-new-session'
 const TOP_KEY = 'local.thisDeviceAlwaysOnTop'
+const AGE_KEY = 'local.bracketSessionsByAge'
 const PORTAL_NAV = '[data-slot="global-nav"] button[data-nav-spot], [data-slot="global-nav"] button[aria-label]'
 const PORTAL_SECTION = '[data-slot="sidebar"] .portal-section'
 const PORTAL_NAV_BY_LABEL = {
@@ -112,7 +113,39 @@ html[data-sbm-edit="1"] [data-sbm-grip] { display: inline-flex; }
   display: none !important;
 }
 html[data-sbm-edit="1"] [data-sbm-tab] { cursor: pointer; }
-[data-sbm-source-off="1"] { display: none !important; }
+[data-sbm-source-off="1"],
+[data-sbm-age-hidden="1"] { display: none !important; }
+[data-sbm-age-divider] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 8px 2px;
+  border: 0;
+  background: transparent;
+  color: var(--ui-text-quaternary, var(--ui-text-tertiary, currentColor));
+  font-size: 0.64rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  cursor: pointer;
+  user-select: none;
+}
+[data-sbm-age-divider] .sbm-age-label { flex-shrink: 0; }
+[data-sbm-age-divider] .sbm-age-rule {
+  flex: 1;
+  min-width: 16px;
+  height: 1px;
+  background: var(--ui-stroke-tertiary, rgba(242, 242, 242, 0.12));
+}
+[data-sbm-age-divider] .sbm-age-caret {
+  font-size: 10px;
+  opacity: 0;
+  transition: opacity 100ms ease;
+}
+[data-sbm-age-divider]:hover .sbm-age-caret,
+[data-sbm-age-divider]:focus-visible .sbm-age-caret { opacity: 1; }
 [data-sbm-manage-tabs] .codicon,
 [data-sbm-customize] .codicon,
 [data-sbm-device-option] .codicon {
@@ -158,6 +191,8 @@ let scheduled = false
 let rest = null
 let sessionSources = {}
 let thisDeviceTop = false
+let bracketAge = false
+const collapsedAge = new Set()
 let lastContextDevice = ''
 let observer = null
 let pluginStorage = null
@@ -540,6 +575,7 @@ function paint() {
   paintPortal()
   paintTabs()
   paintSessions()
+  paintAgeDividers()
   applyDeviceOrder()
 }
 
@@ -636,6 +672,18 @@ function isTrailingSectionAction(event, group) {
 }
 
 function onClickCapture(event) {
+  const ageDivider = event.target.closest('[data-sbm-age-divider]')
+  if (ageDivider) {
+    event.preventDefault()
+    event.stopPropagation()
+    const scope = ageDivider.getAttribute('data-sbm-age-scope') || ''
+    const key = ageDivider.getAttribute('data-sbm-age-bucket') || ''
+    const full = `${scope}:${key}`
+    if (collapsedAge.has(full)) collapsedAge.delete(full)
+    else collapsedAge.add(full)
+    paintAgeDividers()
+    return
+  }
   if (event.target.closest('[data-sbm-manage-tabs]')) {
     event.preventDefault()
     event.stopPropagation()
@@ -725,6 +773,13 @@ function SettingsPage({ ctx }) {
     thisDeviceTop = next
     applyDeviceOrder()
   }
+  const [ageOn, setAgeOn] = useState(Boolean(ctx.storage && typeof ctx.storage.get === 'function' && ctx.storage.get(AGE_KEY, false) === true))
+  const changeAge = next => {
+    setAgeOn(next)
+    ctx.storage?.set?.(AGE_KEY, next)
+    bracketAge = next
+    paintAgeDividers()
+  }
   const ToggleRow = pluginSdk.ToggleRow
   const control = ToggleRow
     ? jsx(ToggleRow, {
@@ -743,6 +798,20 @@ function SettingsPage({ ctx }) {
   return jsxs('div', { children: [
     jsx('h3', { style: { margin: '0 0 8px', fontSize: '1rem' }, children: 'Agents' }),
     control,
+    ToggleRow
+      ? jsx(ToggleRow, {
+        checked: ageOn,
+        id: 'sbm-bracket-age',
+        label: 'Bracket Sessions by Age',
+        description: 'Group older sessions under Earlier today, Yesterday, Earlier this week and the same collapsible captions the classic desktop used.',
+        onChange: changeAge,
+      })
+      : jsx('input', {
+        type: 'checkbox',
+        checked: ageOn,
+        'aria-label': 'Bracket Sessions by Age',
+        onChange: event => changeAge(event.target.checked),
+      }),
   ] })
 }
 
@@ -750,6 +819,7 @@ function start(ctx) {
   pluginStorage = ctx && ctx.storage ? ctx.storage : null
   rest = typeof ctx.rest === 'function' ? ctx.rest : null
   thisDeviceTop = Boolean(pluginStorage && typeof pluginStorage.get === 'function' && pluginStorage.get(TOP_KEY, false) === true)
+  bracketAge = Boolean(pluginStorage && typeof pluginStorage.get === 'function' && pluginStorage.get(AGE_KEY, false) === true)
   state = loadState()
   if (pluginStorage && typeof pluginStorage.get === 'function') {
     try {
@@ -958,6 +1028,176 @@ function sourceCategory(sessionId) {
   if (source === 'telegram' || source === 'discord') return 'channels'
   if (source === 'cron' || source === 'schedule') return 'crons'
   return ''
+}
+
+function ageLocaleWeekStart() {
+  try {
+    const locale = new Intl.Locale(new Intl.DateTimeFormat().resolvedOptions().locale)
+    const info = locale.weekInfo || locale.getWeekInfo?.()
+    return typeof info?.firstDay === 'number' ? info.firstDay % 7 : 1
+  } catch {
+    return 1
+  }
+}
+
+function ageNominalDay(ms) {
+  const d = new Date(ms - 4 * 3600000)
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+}
+
+function ageWeekStart(ms, weekStartsOn) {
+  const d = new Date(ms)
+  const back = (d.getDay() - weekStartsOn + 7) % 7
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - back).getTime()
+}
+
+function ageBucket(ms, nowMs, weekStartsOn) {
+  const nominal = ageNominalDay(ms)
+  const today = ageNominalDay(nowMs)
+  const dayDiff = Math.round((today - nominal) / 86400000)
+  if (dayDiff <= 0) return { at: nominal, key: 'today', kind: 'today' }
+  if (dayDiff === 1) return { at: nominal, key: 'yesterday', kind: 'yesterday' }
+  const week = ageWeekStart(today, weekStartsOn)
+  if (nominal >= week) return { at: nominal, key: 'this-week', kind: 'thisWeek' }
+  const previous = new Date(week)
+  if (nominal >= new Date(previous.getFullYear(), previous.getMonth(), previous.getDate() - 7).getTime()) {
+    return { at: nominal, key: 'last-week', kind: 'lastWeek' }
+  }
+  const d = new Date(nominal)
+  const now = new Date(today)
+  const sameYear = d.getFullYear() === now.getFullYear()
+  if (sameYear && d.getMonth() === now.getMonth()) return { at: nominal, key: 'this-month', kind: 'thisMonth' }
+  const ym = `${d.getFullYear()}-${d.getMonth()}`
+  return sameYear
+    ? { at: nominal, key: `m-${ym}`, kind: 'month' }
+    : { at: nominal, key: `my-${ym}`, kind: 'monthYear' }
+}
+
+function ageLabel(bucket) {
+  switch (bucket.kind) {
+    case 'today': return 'Earlier today'
+    case 'yesterday': return 'Yesterday'
+    case 'thisWeek': return 'Earlier this week'
+    case 'lastWeek': return 'Last week'
+    case 'thisMonth': return 'Earlier this month'
+    case 'month': return new Intl.DateTimeFormat(undefined, { month: 'long' }).format(new Date(bucket.at))
+    default: return new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }).format(new Date(bucket.at))
+  }
+}
+
+// The classic client never labelled the newest burst: cut it at the first
+// real pause closest to five sessions, then bucket everything below it.
+function ageHeadCutoff(times, nowMs, weekStartsOn) {
+  let bestIdx = -1
+  let bestScore = Number.POSITIVE_INFINITY
+  let runEnded = false
+  for (let i = 1; i < times.length; i++) {
+    const gap = times[i - 1] - times[i]
+    const endsRun = gap > 8 * 3600000
+    if (gap >= 30 * 60000 || endsRun) {
+      const score = Math.abs(Math.log(i / 5))
+      if (score < bestScore) {
+        bestScore = score
+        bestIdx = i
+        runEnded = endsRun
+      }
+    }
+    if (endsRun) break
+  }
+  if (bestIdx < 0) return Number.NEGATIVE_INFINITY
+  if (runEnded && ageBucket(times[0], nowMs, weekStartsOn).key === ageBucket(times[bestIdx], nowMs, weekStartsOn).key) {
+    return Number.POSITIVE_INFINITY
+  }
+  return times[bestIdx - 1]
+}
+
+function ageScope(row) {
+  const section = row.closest('[data-sbm-sec-portal]')
+  const device = row.closest('[data-sbm-device]')
+  const parent = row.parentElement
+  const siblings = parent && parent.parentElement ? [...parent.parentElement.children] : []
+  return [
+    section ? section.getAttribute('data-sbm-sec-portal') : '',
+    device ? device.getAttribute('data-sbm-device') : '',
+    String(siblings.indexOf(parent)),
+  ].join('|')
+}
+
+function paintAgeDividers() {
+  const existing = [...document.querySelectorAll('[data-sbm-age-divider]')]
+  if (!bracketAge) {
+    for (const divider of existing) divider.remove()
+    for (const row of document.querySelectorAll('[data-sbm-age-group],[data-sbm-age-hidden]')) {
+      row.removeAttribute('data-sbm-age-group')
+      row.removeAttribute('data-sbm-age-hidden')
+    }
+    return
+  }
+  const containers = new Map()
+  for (const row of document.querySelectorAll('[data-session-key]')) {
+    const time = row.querySelector('time[datetime]')
+    if (!time) continue
+    const section = row.closest('[data-sbm-sec-portal]')
+    const label = section ? (section.getAttribute('data-sbm-sec-portal') || '') : ''
+    if (label === 'Pinned' || /search/i.test(label)) continue
+    const ts = Date.parse(time.getAttribute('datetime') || '')
+    const parent = row.parentElement
+    if (!Number.isFinite(ts) || !parent) continue
+    if (!containers.has(parent)) containers.set(parent, [])
+    containers.get(parent).push({ row, ts })
+  }
+  const now = Date.now()
+  const weekStartsOn = ageLocaleWeekStart()
+  const desired = []
+  const flags = []
+  for (const [parent, rows] of containers) {
+    const cutoff = ageHeadCutoff(rows.map(item => item.ts).sort((a, b) => b - a), now, weekStartsOn)
+    const scope = ageScope(rows[0].row)
+    const emitted = new Set()
+    let lastKey = null
+    for (const { row, ts } of rows) {
+      let groupKey = '__recent__'
+      let bucket = null
+      if (ts < cutoff) {
+        bucket = ageBucket(ts, now, weekStartsOn)
+        groupKey = bucket.key
+      }
+      if (groupKey !== '__recent__' && !emitted.has(groupKey)) {
+        emitted.add(groupKey)
+        desired.push({ parent, row, scope, key: groupKey, label: ageLabel(bucket) })
+      }
+      flags.push({ row, scope, key: groupKey })
+      lastKey = groupKey
+    }
+    void lastKey
+  }
+  const signature = desired.map(item => `${item.scope}:${item.key}`).join('|')
+  const existingSignature = existing.map(el => `${el.getAttribute('data-sbm-age-scope')}:${el.getAttribute('data-sbm-age-bucket')}`).join('|')
+  if (signature !== existingSignature) {
+    for (const divider of existing) divider.remove()
+    for (const item of desired) {
+      const divider = document.createElement('button')
+      divider.type = 'button'
+      divider.setAttribute('data-sbm-age-divider', '1')
+      divider.setAttribute('data-sbm-age-scope', item.scope)
+      divider.setAttribute('data-sbm-age-bucket', item.key)
+      divider.innerHTML = `<span class="sbm-age-label"></span><span class="sbm-age-rule"></span><span class="sbm-age-caret codicon" aria-hidden="true"></span>`
+      divider.querySelector('.sbm-age-label').textContent = item.label
+      item.parent.insertBefore(divider, item.row)
+    }
+  }
+  for (const divider of document.querySelectorAll('[data-sbm-age-divider]')) {
+    const full = `${divider.getAttribute('data-sbm-age-scope')}:${divider.getAttribute('data-sbm-age-bucket')}`
+    const collapsed = collapsedAge.has(full)
+    divider.setAttribute('aria-expanded', collapsed ? 'false' : 'true')
+    divider.title = collapsed ? 'Expand sessions' : 'Collapse sessions'
+    const caret = divider.querySelector('.sbm-age-caret')
+    if (caret) caret.className = `sbm-age-caret codicon codicon-chevron-${collapsed ? 'right' : 'down'}`
+  }
+  for (const { row, scope, key } of flags) {
+    row.setAttribute('data-sbm-age-group', key)
+    setFlag(row, 'data-sbm-age-hidden', key !== '__recent__' && collapsedAge.has(`${scope}:${key}`))
+  }
 }
 
 function paintSessions() {
