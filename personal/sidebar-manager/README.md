@@ -17,10 +17,13 @@
 
 - Open the app's right-click menu and select **Customize Tabs** near Hide Chats, or click the dim list icon after Search chats. Pressing Escape or clicking the icon again exits edit mode.
 - You can turn on or off rail icons, whole sidebar sections, and each device folder under Agents. Notifications and System can be hidden as well; Settings is the only rail icon that stays. Clicking anywhere in a section toggles the whole section, including its session rows.
-- On a device's right-click menu, **Channel Name (Discord, Telegram)** and **Crons** are checked by default. Uncheck either one to hide those sessions for that device, leaving only desktop chats.
+- Edit mode can hide individual projects inside an agent, along with rail icons, sidebar sections, and device folders.
 - In Sidebar Manager settings, **This Device always on top** keeps This device first in the Agents section, even if its name would sort later.
 - In Sidebar Manager settings, **Bracket Sessions by Age** restores the classic desktop date captions in the old small full-caps style with a hairline: Earlier today, Yesterday, 2 days ago, 3 days ago, This week, Last week, This month, Last month and Older. Click a caption to collapse its sessions.
-- In Sidebar Manager settings, **Minimize Brackets on Launch** starts every date bracket closed when the desktop client opens. It takes effect on the next launch and needs Bracket Sessions by Age to be on.- Dotted edit borders appear above the controls and thicken by one pixel when you hover the item.
+- In Sidebar Manager settings, **Minimize Brackets on Launch** starts every date bracket closed when the desktop client opens. It takes effect on the next launch and needs Bracket Sessions by Age to be on.
+- In the right-click menu on a device, and under **Channels** in an agent's kebab menu, **Discord**, **Telegram** and **Crons** are checked by default. Uncheck one to hide those sessions for that device or agent, leaving only desktop chats.
+- Date brackets recalculate when a project folder opens. New sessions join the correct caption, and a closed caption stays closed.
+- Dotted edit borders appear above controls and thicken by one pixel on hover.
 - Drag the grip to reorder with a live gap. A grab that never moves isn't saved. Order and hidden choices persist across reloads.
 ## Install
 

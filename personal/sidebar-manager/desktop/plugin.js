@@ -116,6 +116,13 @@ html[data-sbm-edit="1"] [data-sbm-grip] { display: inline-flex; }
 html[data-sbm-edit="1"] [data-sbm-tab] { cursor: pointer; }
 [data-sbm-source-off="1"],
 [data-sbm-age-hidden="1"] { display: none !important; }
+.sbm-menu-check {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+  padding-left: 8px;
+  min-width: 14px;
+}
 [data-sbm-age-divider] {
   display: flex;
   align-items: center;
@@ -155,13 +162,15 @@ html[data-sbm-edit="1"] [data-sbm-tab] { cursor: pointer; }
 html[data-sbm-edit="1"] [data-sbm-nav],
 html[data-sbm-edit="1"] [data-sbm-tab],
 html[data-sbm-edit="1"] [data-sbm-sec-portal],
-html[data-sbm-edit="1"] [data-sbm-device] {
+html[data-sbm-edit="1"] [data-sbm-device],
+html[data-sbm-edit="1"] [data-sbm-project] {
   position: relative;
 }
 html[data-sbm-edit="1"] [data-sbm-nav]::after,
 html[data-sbm-edit="1"] [data-sbm-tab]::after,
 html[data-sbm-edit="1"] [data-sbm-sec-portal]::after,
-html[data-sbm-edit="1"] [data-sbm-device]::after {
+html[data-sbm-edit="1"] [data-sbm-device]::after,
+html[data-sbm-edit="1"] [data-sbm-project]::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -172,13 +181,15 @@ html[data-sbm-edit="1"] [data-sbm-device]::after {
   z-index: 2147483647;
 }
 html[data-sbm-edit="1"] [data-sbm-sec-portal]::after,
-html[data-sbm-edit="1"] [data-sbm-device]::after {
+html[data-sbm-edit="1"] [data-sbm-device]::after,
+html[data-sbm-edit="1"] [data-sbm-project]::after {
   border-color: color-mix(in srgb, var(--ui-accent, currentColor) 50%, transparent);
 }
 html[data-sbm-edit="1"] [data-sbm-nav]:hover::after,
 html[data-sbm-edit="1"] [data-sbm-tab]:hover::after,
 html[data-sbm-edit="1"] [data-sbm-sec-portal]:hover::after,
-html[data-sbm-edit="1"] [data-sbm-device]:hover::after {
+html[data-sbm-edit="1"] [data-sbm-device]:hover::after,
+html[data-sbm-edit="1"] [data-sbm-project]:hover::after {
   border-width: 2px;
 }
 `
@@ -197,6 +208,7 @@ let minimizeOnLaunch = false
 let launchMinimizePending = false
 const collapsedAge = new Set()
 let lastContextDevice = ''
+let lastContextAgent = ''
 let observer = null
 let pluginStorage = null
 let prefsDispose = null
@@ -205,7 +217,7 @@ const dragArmed = new WeakSet()
 function emptyState() {
   return {
     navOrder: [], navHidden: [], secOrder: [], secHidden: [],
-    deviceHidden: [], deviceOptions: {}, tabHidden: [],
+    deviceHidden: [], deviceOptions: {}, agentOptions: {}, projectHidden: [], tabHidden: [],
   }
 }
 
@@ -220,7 +232,9 @@ function loadState() {
       secOrder: listOf(data.secOrder),
       secHidden: listOf(data.secHidden),
       deviceHidden: listOf(data.deviceHidden),
+      projectHidden: listOf(data.projectHidden),
       deviceOptions: data.deviceOptions && typeof data.deviceOptions === 'object' ? data.deviceOptions : {},
+      agentOptions: data.agentOptions && typeof data.agentOptions === 'object' ? data.agentOptions : {},
       tabHidden: listOf(data.tabHidden),
     }
   } catch {
@@ -348,9 +362,12 @@ function ensureEditBtn() {
 }
 
 function onContextTarget(event) {
-  if (event.button !== 2) return
+  const kebab = event.target.closest?.('[data-slot="dropdown-menu-trigger"]')
+  if (event.button !== 2 && !kebab) return
   const device = event.target.closest?.('[data-sbm-device]')
   lastContextDevice = device ? (device.getAttribute('data-sbm-device') || '') : ''
+  const group = event.target.closest?.('[data-slot="agent-group"]')
+  lastContextAgent = group ? (group.getAttribute('aria-label') || '') : ''
 }
 
 function navIdFrom(li) {
@@ -488,7 +505,7 @@ function writeOrder(kind, next) {
 }
 
 function toggleHidden(kind, id) {
-  const key = kind === 'nav' ? 'navHidden' : kind === 'tab' ? 'tabHidden' : kind === 'device' ? 'deviceHidden' : 'secHidden'
+  const key = kind === 'nav' ? 'navHidden' : kind === 'tab' ? 'tabHidden' : kind === 'device' ? 'deviceHidden' : kind === 'project' ? 'projectHidden' : 'secHidden'
   const cur = new Set(state[key])
   if (cur.has(id)) cur.delete(id)
   else cur.add(id)
@@ -722,6 +739,16 @@ function onClickCapture(event) {
       return
     }
   }
+  const project = event.target.closest('[data-sbm-project]')
+  if (project) {
+    const id = project.getAttribute('data-sbm-project')
+    if (id && !event.target.closest('[data-sbm-grip]')) {
+      event.preventDefault()
+      event.stopPropagation()
+      toggleHidden('project', id)
+      return
+    }
+  }
   const device = event.target.closest('[data-sbm-device]')
   if (device) {
     const id = device.getAttribute('data-sbm-device')
@@ -856,7 +883,9 @@ function start(ctx) {
           navOrder: listOf(saved.navOrder), navHidden: listOf(saved.navHidden),
           secOrder: listOf(saved.secOrder), secHidden: listOf(saved.secHidden),
           deviceHidden: listOf(saved.deviceHidden),
+          projectHidden: listOf(saved.projectHidden),
           deviceOptions: saved.deviceOptions && typeof saved.deviceOptions === 'object' ? saved.deviceOptions : {},
+          agentOptions: saved.agentOptions && typeof saved.agentOptions === 'object' ? saved.agentOptions : {},
           tabHidden: listOf(saved.tabHidden),
         }
       }
@@ -883,7 +912,7 @@ function start(ctx) {
   document.addEventListener('dragover', onDragOver, true)
   document.addEventListener('drop', onDrop, true)
   document.addEventListener('click', onClickCapture, true)
-  document.addEventListener('mousedown', onContextTarget, true)
+  document.addEventListener('pointerdown', onContextTarget, true)
   window.addEventListener('keydown', onKeydown, true)
 
   return () => {
@@ -892,18 +921,20 @@ function start(ctx) {
     document.removeEventListener('dragover', onDragOver, true)
     document.removeEventListener('drop', onDrop, true)
     document.removeEventListener('click', onClickCapture, true)
-    document.removeEventListener('mousedown', onContextTarget, true)
+    document.removeEventListener('pointerdown', onContextTarget, true)
     window.removeEventListener('keydown', onKeydown, true)
     document.getElementById(STYLE_ID)?.remove()
     document.documentElement.removeAttribute('data-sbm-edit')
     document.querySelectorAll('[data-sbm-edit-btn], [data-sbm-grip]').forEach(el => el.remove())
     document.querySelectorAll('[data-sbm-device]').forEach(el => el.removeAttribute('data-sbm-device'))
+  document.querySelectorAll('[data-sbm-project]').forEach(el => el.removeAttribute('data-sbm-project'))
     document.querySelectorAll('[data-sbm-tab]').forEach(el => {
       el.removeAttribute('data-sbm-tab')
       el.removeAttribute('data-sbm-tab-off')
     })
-    document.querySelectorAll('[data-sbm-manage-tabs], [data-sbm-customize], [data-sbm-device-option]').forEach(el => el.remove())
+    document.querySelectorAll('[data-sbm-manage-tabs], [data-sbm-customize], [data-sbm-device-option], [data-sbm-agent-option], [data-sbm-agent-separator]').forEach(el => el.remove())
     lastContextDevice = ''
+    lastContextAgent = ''
     document.querySelectorAll('[data-sbm-id]').forEach(el => {
       el.removeAttribute('data-sbm-id')
       el.removeAttribute('data-sbm-kind')
@@ -992,15 +1023,30 @@ function makeMenuRow(menu, attrs, label, checked, onClick, anchor) {
   row.setAttribute(attrs.marker, '1')
   if (attrs.role === 'menuitemcheckbox') row.setAttribute('aria-checked', checked ? 'true' : 'false')
   if (native) row.className = native.className
-  row.style.cssText = [
-    'display:flex', 'align-items:center', 'gap:8px', 'min-height:32px',
-    'padding:4px 10px', 'border-radius:3px', 'font-size:14px', 'cursor:pointer'
-  ].join(';')
+  if (attrs.extraClass) row.className = `${row.className} ${attrs.extraClass}`.trim()
+  if (attrs.nativeStyle) {
+    row.setAttribute('data-slot', attrs.role === 'menuitemcheckbox' ? 'dropdown-menu-checkbox-item' : 'dropdown-menu-item')
+    row.setAttribute('data-orientation', 'vertical')
+    row.setAttribute('data-radix-collection-item', '')
+    if (attrs.role !== 'menuitemcheckbox') row.setAttribute('data-variant', 'default')
+    row.tabIndex = -1
+  }
+  if (!attrs.nativeStyle) {
+    row.style.cssText = [
+      'display:flex', 'align-items:center', 'gap:8px', 'min-height:32px',
+      'padding:4px 10px', 'border-radius:3px', 'font-size:14px', 'cursor:pointer'
+    ].join(';')
+  }
   const paint = () => {
-    const glyph = attrs.role === 'menuitemcheckbox'
-      ? (row.getAttribute('aria-checked') === 'true' ? 'codicon-check' : 'codicon-blank')
-      : attrs.glyph
-    row.innerHTML = `<span class="codicon ${glyph}" aria-hidden="true"></span><span>${label}</span>`
+    if (attrs.role !== 'menuitemcheckbox') {
+      row.innerHTML = `<span class="codicon ${attrs.glyph}" aria-hidden="true"></span><span>${label}</span>`
+      return
+    }
+    const checked = row.getAttribute('aria-checked') === 'true'
+    if (attrs.nativeStyle) row.setAttribute('data-state', checked ? 'checked' : 'unchecked')
+    const glyph = checked ? '<span class="codicon codicon-check" aria-hidden="true"></span>' : ''
+    const checkClass = attrs.nativeStyle ? 'ml-auto flex items-center pl-2 text-foreground' : 'sbm-menu-check'
+    row.innerHTML = `<span>${label}</span><span class="${checkClass}" aria-hidden="true">${glyph}</span>`
   }
   paint()
   row.addEventListener('click', event => {
@@ -1010,6 +1056,19 @@ function makeMenuRow(menu, attrs, label, checked, onClick, anchor) {
   })
   menu.insertBefore(row, anchor || null)
   return row
+}
+
+function optionOn(options, key) {
+  if (!options) return true
+  if (options.channels === false && (key === 'discord' || key === 'telegram')) return false
+  return options[key] !== false
+}
+
+function setOption(options, key, value) {
+  if (key === 'discord' || key === 'telegram') {
+    if (value && options.channels === false) options.channels = true
+  }
+  options[key] = value
 }
 
 function injectMenuRows() {
@@ -1030,17 +1089,19 @@ function injectMenuRows() {
     if (!deviceId || menu.querySelector('[data-sbm-device-option]')) continue
     const options = state.deviceOptions[deviceId] || { channels: true, crons: true }
     const rows = [
-      ['channels', 'Channel Name (Discord, Telegram)'],
+      ['discord', 'Discord'],
+      ['telegram', 'Telegram'],
       ['crons', 'Crons'],
     ]
     let anchor = hideChats
     for (const [key, label] of rows) {
       makeMenuRow(menu, {
         role: 'menuitemcheckbox', marker: 'data-sbm-device-option'
-      }, label, options[key] !== false, (row, redraw) => {
+      }, label, optionOn(options, key), (row, redraw) => {
         const current = state.deviceOptions[deviceId] || { channels: true, crons: true }
-        current[key] = row.getAttribute('aria-checked') !== 'true'
-        row.setAttribute('aria-checked', current[key] ? 'true' : 'false')
+        const next = row.getAttribute('aria-checked') !== 'true'
+        setOption(current, key, next)
+        row.setAttribute('aria-checked', next ? 'true' : 'false')
         redraw()
         state.deviceOptions[deviceId] = current
         saveState()
@@ -1048,12 +1109,58 @@ function injectMenuRows() {
       }, anchor)
     }
   }
+  for (const menu of document.querySelectorAll('[data-slot="dropdown-menu-content"][data-state="open"]')) {
+    const items = [...menu.querySelectorAll('[role="menuitem"]')]
+    if (!items.some(item => /view and manage agent|hide from chat list/i.test((item.textContent || '').trim()))) continue
+    const agentId = lastContextAgent
+    if (!agentId || menu.querySelector('[data-sbm-agent-option]')) continue
+    if (!menu.querySelector('[data-sbm-agent-heading]')) {
+      makeMenuRow(menu, {
+        role: 'menuitem', marker: 'data-sbm-agent-heading', glyph: 'codicon-broadcast', nativeStyle: true
+      }, 'Channels', false, () => {}, items.find(item => /hide from chat list/i.test((item.textContent || '').trim())) || null)
+    }
+    const anchor = items.find(item => /hide from chat list/i.test((item.textContent || '').trim())) || null
+    const options = state.agentOptions[agentId] || { channels: true, crons: true }
+    const rows = [
+      ['discord', 'Discord'],
+      ['telegram', 'Telegram'],
+      ['crons', 'Crons'],
+    ]
+    for (const [key, label] of rows) {
+      makeMenuRow(menu, {
+        role: 'menuitemcheckbox', marker: 'data-sbm-agent-option', nativeStyle: true,
+        extraClass: 'portal-agent-menu-setting'
+      }, label, optionOn(options, key), (row, redraw) => {
+        const current = state.agentOptions[agentId] || { channels: true, crons: true }
+        const next = row.getAttribute('aria-checked') !== 'true'
+        setOption(current, key, next)
+        row.setAttribute('aria-checked', next ? 'true' : 'false')
+        redraw()
+        state.agentOptions[agentId] = current
+        saveState()
+        paint()
+      }, anchor)
+    }
+    if (!menu.querySelector('[data-sbm-agent-separator]')) {
+      const separator = document.createElement('div')
+      separator.setAttribute('role', 'separator')
+      separator.setAttribute('aria-orientation', 'horizontal')
+      separator.setAttribute('data-slot', 'dropdown-menu-separator')
+      separator.setAttribute('data-sbm-agent-separator', '1')
+      separator.style.cssText = 'margin:4px -4px;height:1px;background:var(--ui-stroke-tertiary, rgba(242, 242, 242, 0.12))'
+      menu.insertBefore(separator, anchor)
+    }
+  }
 }
 
-function sourceCategory(sessionId) {
+function sourceCategory(row, sessionId) {
   const source = sessionSources[sessionId] || ''
-  if (source === 'telegram' || source === 'discord') return 'channels'
+  if (source === 'telegram' || source === 'discord') return source
   if (source === 'cron' || source === 'schedule') return 'crons'
+  if (/^\d{8}_\d{6}_/.test(sessionId)) return 'discord'
+  if (/^(telegram|tg)[-_:]/i.test(sessionId)) return 'telegram'
+  const title = (row.querySelector('[data-slot="session-title"]')?.textContent || '').trim()
+  if (/ · [A-Z][a-z]{2} \d{2} \d{2}:\d{2}$/.test(title)) return 'crons'
   return ''
 }
 
@@ -1145,12 +1252,11 @@ function ageHeadCutoff(times, nowMs, weekStartsOn) {
 function ageScope(row) {
   const section = row.closest('[data-sbm-sec-portal]')
   const device = row.closest('[data-sbm-device]')
-  const parent = row.parentElement
-  const siblings = parent && parent.parentElement ? [...parent.parentElement.children] : []
+  const agent = row.closest('[data-slot="agent-group"]')
   return [
     section ? section.getAttribute('data-sbm-sec-portal') : '',
     device ? device.getAttribute('data-sbm-device') : '',
-    String(siblings.indexOf(parent)),
+    agent ? agent.getAttribute('aria-label') : '',
   ].join('|')
 }
 
@@ -1162,6 +1268,7 @@ function paintAgeDividers() {
       row.removeAttribute('data-sbm-age-group')
       row.removeAttribute('data-sbm-age-hidden')
     }
+    document.documentElement.removeAttribute('data-sbm-age-signature')
     return
   }
   const containers = new Map()
@@ -1202,9 +1309,12 @@ function paintAgeDividers() {
     }
     void lastKey
   }
-  const signature = desired.map(item => `${item.scope}:${item.key}`).join('|')
-  const existingSignature = existing.map(el => `${el.getAttribute('data-sbm-age-scope')}:${el.getAttribute('data-sbm-age-bucket')}`).join('|')
-  if (signature !== existingSignature) {
+  const signature = [...containers.entries()].map(([parent, rows]) => {
+    const buckets = desired.filter(item => item.parent === parent).map(item => item.key).join(',')
+    const ids = rows.map(item => item.row.getAttribute('data-session-key') || '').join(',')
+    return `${buckets}::${ids}`
+  }).join('||')
+  if (signature !== document.documentElement.getAttribute('data-sbm-age-signature')) {
     for (const divider of existing) divider.remove()
     for (const item of desired) {
       const divider = document.createElement('button')
@@ -1216,6 +1326,7 @@ function paintAgeDividers() {
       divider.querySelector('.sbm-age-label').textContent = item.label
       item.parent.insertBefore(divider, item.row)
     }
+    document.documentElement.setAttribute('data-sbm-age-signature', signature)
   }
   if (launchMinimizePending && desired.length) {
     for (const item of desired) collapsedAge.add(`${item.scope}:${item.key}`)
@@ -1243,14 +1354,16 @@ function paintSessions() {
     } catch { continue }
     const id = Array.isArray(key) ? key[2] : null
     if (!id) continue
-    const category = sourceCategory(id)
+    const category = sourceCategory(row, id)
     row.setAttribute('data-sbm-source', category || 'local')
     const device = row.closest('[data-sbm-device]')
     const deviceId = device ? device.getAttribute('data-sbm-device') : ''
-    const options = deviceId ? (state.deviceOptions[deviceId] || { channels: true, crons: true }) : null
+    const agentGroup = row.closest('[data-slot="agent-group"]')
+    const agentKey = agentGroup ? (agentGroup.getAttribute('aria-label') || '') : ''
+    const agentOptions = agentKey ? state.agentOptions[agentKey] : null
+    const options = agentOptions || (deviceId ? state.deviceOptions[deviceId] : null)
     const off = Boolean(options && (
-      (category === 'channels' && options.channels === false)
-      || (category === 'crons' && options.crons === false)
+      !optionOn(options, category) && category !== ''
     ))
     setFlag(row, 'data-sbm-source-off', off)
   }
@@ -1270,7 +1383,7 @@ async function loadSessionSources() {
     const data = await rest('/session-sources', { timeoutMs: 8000 })
     sessionSources = data && data.sources && typeof data.sources === 'object' ? data.sources : {}
     paintSessions()
-  } catch { /* the id fallback still separates local rows */ }
+  } catch { /* DOM heuristics still classify channels and crons */ }
 }
 
 function tabId(tab) {
@@ -1322,6 +1435,17 @@ function paintPortal() {
     device.setAttribute('data-sbm-id', id)
     device.setAttribute('data-sbm-kind', 'device')
     setFlag(device, 'data-sbm-off', deviceHidden.has(id))
+  }
+  const projectHidden = new Set(state.projectHidden)
+  for (const project of parent.querySelectorAll('[data-slot="portal-project-group"]')) {
+    const name = (project.querySelector('[data-slot="portal-project-row"] [data-slot="tooltip-trigger"]')?.textContent || '').replace(/\s+/g, ' ').trim()
+    if (!name) continue
+    const agent = project.closest('[data-slot="agent-group"]')?.getAttribute('aria-label') || ''
+    const id = `${agent}|${name}`
+    project.setAttribute('data-sbm-project', id)
+    project.setAttribute('data-sbm-id', id)
+    project.setAttribute('data-sbm-kind', 'project')
+    setFlag(project, 'data-sbm-off', projectHidden.has(id))
   }
   for (const group of groups) {
     const id = portalSectionId(group)
