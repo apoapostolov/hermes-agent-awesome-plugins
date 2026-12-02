@@ -15,7 +15,7 @@
 
 ## What's New in 1.3.0
 
-(**UPDATED TO HERMES AGENT DESKTOP DEC-2026 RELEASE**) Prompt Enhance keeps its Enhance and Library buttons on the Send row, immediately left of Voice and Send. The row no longer wraps, and Send stays where it is. The composer error that appeared after the desktop update is gone, and rewriting in a split layout now targets the composer that has focus. The undo, library and model picker are unchanged.
+Prompt Enhance (**UPDATED TO HERMES AGENT DESKTOP DEC-2026 RELEASE**) keeps its Enhance and Library buttons on the Send row, immediately left of Voice and Send. The row no longer wraps, and Send stays where it is. The composer error that appeared after the desktop update is gone, and rewriting in a split layout now targets the composer that has focus. The undo, library and model picker are unchanged.
 
 ## What You Can Do
 
