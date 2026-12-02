@@ -12,6 +12,12 @@
 - **better-prompter:** The queued-row glyph now steers through the gateway when the row has no Steer or Send button, instead of doing nothing.
 - **better-prompter:** The glyph uses the app's pixel joystick icon at the same size and colour as the row's other leading icons.
 
+## [pack 1.27.43] - 2026-12-02
+
+### Changed
+
+- **pack:** Better Prompter is re-pinned at the rebased 1.0.0 release commit, with the queued-row icon and action-less row fixes.
+
 ## [pack 1.27.42] - 2026-12-02
 
 ### Changed
