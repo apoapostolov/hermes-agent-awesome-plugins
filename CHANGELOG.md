@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+## [prompt-enhance 1.3.0] - 2026-12-02
+
+### Fixed
+
+- **prompt-enhance:** Enhance and Library now stay on the Send row with Voice and Send, so the row no longer wraps and Send does not drift down. The composer no longer raises a red error after a desktop update.
+- **prompt-enhance:** In split layouts, rewriting targets the composer that has focus even when more than one input is visible.
+
 ## [better-session-appearance 1.3.0] - 2026-12-02
 
 ### Changed
