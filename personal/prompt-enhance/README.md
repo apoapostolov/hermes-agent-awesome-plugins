@@ -33,7 +33,7 @@ Enable **Prompt Enhance** under **Capabilities → Plugins**. Reload desktop plu
 
 ## Requirements / Limits
 
-Desktop composer only. Enhancement uses a one-shot model call and does not post into the open chat. Needs a focused composer with text in it. In split layouts the rewrite targets the composer that has focus. Its buttons sit on the Send row, immediately left of Send.
+Desktop composer only. Enhancement uses a one-shot model call and does not post into the open chat. Needs a focused composer with text in it. In split layouts the rewrite targets the composer that has focus. Its buttons sit on the Send row, immediately left of Send. The placement is CSS-only, so React keeps ownership of the composer DOM.
 
 ## License
 

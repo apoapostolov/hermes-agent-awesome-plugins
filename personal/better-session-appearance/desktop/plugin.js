@@ -583,25 +583,36 @@ function placeSidePanel(host, panel) {
   const box = shell.getBoundingClientRect()
   const width = panel.offsetWidth || 248
   const flip = box.right + 8 + width > window.innerWidth - 8
-  panel.style.position = 'absolute'
-  panel.style.top = '0'
-  panel.style.height = '100%'
+  // Fixed to the viewport, not to the scrolling submenu. An absolutely
+  // positioned child of an overflow:auto popup still contributes to its
+  // scrollWidth, so the shell grows a horizontal scrollbar and the panel
+  // reads as trapped inside the menu.
+  panel.style.position = 'fixed'
+  panel.style.top = `${Math.max(8, Math.min(box.top, window.innerHeight - 8 - 180))}px`
+  panel.style.height = 'auto'
+  panel.style.maxHeight = `${Math.max(160, window.innerHeight - box.top - 16)}px`
   panel.style.zIndex = '80'
   if (flip) {
     panel.style.left = 'auto'
-    panel.style.right = 'calc(100% + 8px)'
+    panel.style.right = `${Math.max(8, window.innerWidth - box.left + 8)}px`
   } else {
     panel.style.right = 'auto'
-    panel.style.left = 'calc(100% + 8px)'
+    panel.style.left = `${box.right + 8}px`
   }
-  // Neither side fits a narrow window: keep the panel inside the viewport
-  // rather than off the edge. Solved from the shell box, not from the rendered
-  // rect, so an already-shifted panel cannot drive the next shift back.
   const intendedLeft = flip ? box.left - 8 - width : box.right + 8
   const maxLeft = Math.max(8, window.innerWidth - 8 - width)
   const shift = Math.round(Math.min(Math.max(intendedLeft, 8), maxLeft) - intendedLeft)
   const nextTransform = shift ? `translateX(${shift}px)` : ''
   if ((panel.style.transform || '') !== nextTransform) panel.style.transform = nextTransform
+}
+
+// The session behind an open menu, keyed the same way core keys session color.
+// `sessionIdFrom(stockBtn)` walks React props and often lands on the focused
+// session instead, so bold and icons land on the wrong chat.
+function menuSessionId(stockBtn) {
+  const row = openSessionRow()
+  const sid = row ? (durableSessionKey(row) || rowSessionId(row)) : null
+  return sid || (stockBtn ? sessionIdFrom(stockBtn) : null)
 }
 
 function escapeHtml(value) {
@@ -740,12 +751,9 @@ function openRulesPanel(host, sid) {
   const list = document.createElement('div')
   list.setAttribute(EXTRA_ATTR, 'rules-list')
   panel.appendChild(list)
-  const shell = appearanceShell(host)
-  if (shell !== host) {
-    const pos = getComputedStyle(shell).position
-    if (pos === 'static') shell.style.position = 'relative'
-  }
-  shell.appendChild(panel)
+  // A transformed Radix popup makes a fixed child relative to the popup, not
+  // the viewport. Mount the side panel on body so its fixed coordinates hold.
+  document.body.appendChild(panel)
 
   rulesUi = {
     host,
@@ -947,11 +955,8 @@ function openStatusPanel(host) {
   })
   panel.appendChild(grid)
 
-  if (shell !== host) {
-    const pos = getComputedStyle(shell).position
-    if (pos === 'static') shell.style.position = 'relative'
-  }
-  shell.appendChild(panel)
+  // Same viewport-mounted side panel shape as Auto Rules.
+  document.body.appendChild(panel)
 
   const filled = STATUS_STATES.find(def => loadStateGlyphs()[def.key])
   statusUi = { host, panel, list, grid, search, selected: filled?.key || STATUS_STATES[0].key }
@@ -1122,8 +1127,9 @@ function ensureStyle() {
     /* The portal row mark is a 5px CSS-drawn dot with no utility classes. Give
        a glyph room without letting it sit on top of the session title. */
     .portal-row-mark:has([data-bc-glyph-hidden]) {
-      width: 0.875rem !important;
-      height: 0.875rem !important;
+      width: 1rem !important;
+      height: 1rem !important;
+      line-height: 1.25rem !important;
     }
     /* Match core's menu-option typography and hit area for the injected rows. */
     [data-slot="context-menu-sub-content"]:has([${EXTRA_ATTR}="host"]) [${EXTRA_ATTR}="host"] > button,
@@ -1146,6 +1152,14 @@ function ensureStyle() {
     [data-slot="context-menu-sub-content"]:has([${EXTRA_ATTR}="host"]) [${EXTRA_ATTR}="icon-label"] > button:hover {
       background: var(--ui-control-active-background);
       color: var(--foreground, var(--ui-text-primary)) !important;
+    }
+    /* Core draws sub-trigger rows at 12px. The plugin's options live one level
+       in at 14px, so the parent label has to be lifted to the same scale. */
+    body:has([${EXTRA_ATTR}="host"]) [data-slot="context-menu-sub-trigger"] {
+      font-size: 0.875rem !important;
+      padding: 0.25rem 0.625rem !important;
+      min-height: 2rem;
+      border-radius: 0.1875rem !important;
     }
     [${EXTRA_ATTR}="host"] {
       display: grid;
@@ -1467,11 +1481,11 @@ function ensureStyle() {
       display: flex !important;
       align-items: center;
       justify-content: center;
-      width: 11px;
-      height: 11px;
+      width: 13px;
+      height: 13px;
       overflow: hidden;
-      font: 11px/1 codicon !important;
-      font-size: 11px !important;
+      font: 13px/1 codicon !important;
+      font-size: 13px !important;
       line-height: 1 !important;
     }
     span[data-bc-status-glyph="1"] {
@@ -1493,11 +1507,11 @@ function ensureStyle() {
       display: flex !important;
       align-items: center;
       justify-content: center;
-      width: 11px;
-      height: 11px;
+      width: 13px;
+      height: 13px;
       overflow: hidden;
-      font: 11px/1 codicon !important;
-      font-size: 11px !important;
+      font: 13px/1 codicon !important;
+      font-size: 13px !important;
       line-height: 1 !important;
     }
     [${EXTRA_ATTR}="status-panel-head"] {
@@ -1569,8 +1583,8 @@ function ensureStyle() {
 function liveApplyColor(hex, stockBtn) {
   if (!hex) return
   const openRow = openSessionRow()
-  const sid = openRow?.dataset.bcSid || (stockBtn ? sessionIdFrom(stockBtn) : null)
-  const row = openRow || (sid ? [...document.querySelectorAll(ROW)].find(r => r.dataset.bcSid === sid) : null)
+  const sid = menuSessionId(stockBtn)
+  const row = openRow || (sid ? rowByDurableId(sid) : null)
   if (!row) return
   if (sid) row.dataset.bcSid = sid
   row._bcCached = hex
@@ -1583,8 +1597,8 @@ function liveApplyColor(hex, stockBtn) {
 
 function liveClearColor(stockBtn) {
   const openRow = openSessionRow()
-  const sid = openRow?.dataset.bcSid || (stockBtn ? sessionIdFrom(stockBtn) : null)
-  const row = openRow || (sid ? [...document.querySelectorAll(ROW)].find(r => r.dataset.bcSid === sid) : null)
+  const sid = menuSessionId(stockBtn)
+  const row = openRow || (sid ? rowByDurableId(sid) : null)
   if (!row) return
   if (sid) row.dataset.bcSid = sid
   delete row._bcCached
@@ -1848,7 +1862,7 @@ function injectCustomButton(host, stockBtn) {
 function injectPanel(host, stockBtn) {
   const props = colorSwatchProps(stockBtn)
   if (!props) return
-  const sid = sessionIdFrom(stockBtn)
+  const sid = menuSessionId(stockBtn)
   if (!sid) return
   const openRow = openSessionRow()
   if (openRow) openRow.dataset.bcSid = sid
@@ -2009,6 +2023,9 @@ function enhancePickers() {
     injectCustomButton(host, stock[0])
     if (!host.querySelector(`[${EXTRA_ATTR}="panel"]`)) injectPanel(host, stock[0])
     liftAppearanceMenu(host)
+    for (const trigger of document.querySelectorAll('[data-slot="context-menu-sub-trigger"]')) {
+      if (/Appearance/.test(trigger.textContent || '')) trigger.setAttribute('data-bc-menu-anchor', '1')
+    }
   })
   if (rulesUi) {
     if (!document.body.contains(rulesUi.host)) closeRulesPanel()

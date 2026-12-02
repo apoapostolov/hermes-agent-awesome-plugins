@@ -1207,7 +1207,12 @@ const CSS = `
 [data-pe-gap]{height:2px;margin:3px 0;background:var(--ui-accent)}
 [data-pe-over]{outline:1px solid var(--ui-accent);outline-offset:-1px}
 [data-pe-tools]{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;min-width:0}
-[data-slot="composer-footer-controls"]:has(> [data-pe-tools]){flex-wrap:nowrap!important}
+/* The Dec 2 composer puts the SDK actions contribution and the send cluster in
+   one flex row. Core's footer takes w-full, which wraps ours onto the line
+   above Voice and Send. Give the footer its content width, push it right, and
+   keep both children on one line. Nothing is moved out of React's tree. */
+[data-slot="composer-trailing-actions"]{flex-wrap:nowrap!important}
+[data-slot="composer-footer-controls"]{width:auto!important;flex:0 0 auto!important;flex-wrap:nowrap!important;margin-left:0!important}
 `
 
 /** The plugin id changed and localStorage keys are namespaced by it; copy the old ones once. */
@@ -1230,28 +1235,6 @@ function migrateLegacyStorage() {
   }
 }
 
-// The Dec 2 composer puts the SDK's `actions` strip in the row ABOVE the
-// footer, so two contributed buttons wrap Voice and Send onto a second line.
-// Move the contributed strip into the footer just before Send. Core keeps
-// ownership of the buttons; this only relocates the plugin's own mount.
-function placeComposerTools() {
-  for (const surface of document.querySelectorAll('[data-slot="composer-surface"]')) {
-    const tools = surface.querySelector('[data-pe-tools]')
-    const footer = surface.querySelector('[data-slot="composer-footer-controls"]')
-    if (!tools || !footer || tools.parentElement === footer) continue
-    const send = footer.querySelector('.composer-send-label, button[aria-label="Send"], [data-slot="composer-send"]')
-    if (send) footer.insertBefore(tools, send)
-    else footer.appendChild(tools)
-  }
-}
-
-function watchComposerTools() {
-  placeComposerTools()
-  const observer = new MutationObserver(() => requestAnimationFrame(placeComposerTools))
-  observer.observe(document.body, { childList: true, subtree: true })
-  return () => observer.disconnect()
-}
-
 export default {
   id: ID,
   name: 'Prompt Enhance',
@@ -1266,9 +1249,7 @@ export default {
     style.id = STYLE_ID
     style.textContent = CSS
     document.head.appendChild(style)
-    const stopToolsObserver = watchComposerTools()
     ctx.onDispose(() => {
-      stopToolsObserver()
       document.getElementById(STYLE_ID)?.remove()
     })
     ctx.register({
