@@ -16,7 +16,7 @@
     <a href="#readme"><img src="https://img.shields.io/badge/Type-Plugin%20pack-555" alt="Type: Plugin pack"></a>
     <a href="https://github.com/apoapostolov/hermes-agent-awesome-plugins"><img src="https://img.shields.io/badge/Language-Python%20%2B%20JavaScript-555" alt="Language: Python and JavaScript"></a>
     <a href="https://github.com/apoapostolov/hermes-agent-awesome-plugins/releases"><img src="https://img.shields.io/badge/Pack-1.27.41-blue" alt="Pack: 1.27.41"></a>
-    <a href="https://github.com/apoapostolov/hermes-agent-awesome-plugins/releases"><img src="https://img.shields.io/badge/Last%20release-2026--11--22-blue" alt="Last release: 2026-11-22"></a>
+    <a href="https://github.com/apoapostolov/hermes-agent-awesome-plugins/releases"><img src="https://img.shields.io/badge/Last%20release-2026--12--02-blue" alt="Last release: 2026-12-02"></a>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-green" alt="License: MIT"></a>
   </p>
 
@@ -27,6 +27,8 @@
 </div>
 
 ## Latest plugin update
+**Better Prompter 1.0.0** (**UPDATED TO HERMES AGENT DESKTOP DEC-2026 RELEASE**) adds a steer glyph in front of every queued message and makes Ctrl the steer modifier. Hold Ctrl and the primary Queue message button reads Steer message; Ctrl+Enter and Ctrl+click send the draft as a steer instead of queueing it. When no turn is running the queued-row glyph sends that message now. Personal edition only: it reaches into the app's composer and queue markup, so it is outside the plugin SDK contract. Install the pack or copy `desktop/plugin.js`, then reload the window.
+
 **Sidebar Manager 1.1.0** (**UPDATED TO HERMES AGENT DESKTOP DEC-2026 RELEASE**) works with the redesigned sidebar. A Customize Tabs entry in the app menu and a glyph after Search chats open edit mode, where rail icons, sidebar sections, devices, agents, projects and Show more hide independently. Each agent's kebab menu has a Channels heading with separate Discord, Telegram and Crons switches, and the settings page adds Bracket Sessions by Age and Minimize Brackets on Launch. Reload the plugin after updating.
 
 **Prompt Enhance 1.3.0** (**UPDATED TO HERMES AGENT DESKTOP DEC-2026 RELEASE**) keeps its Enhance and Library buttons on the Send row, immediately left of Voice and Send, so the row no longer wraps and Send stays where it is. The red composer error seen after the desktop update is gone, and in split layouts rewriting now targets the composer that has focus.

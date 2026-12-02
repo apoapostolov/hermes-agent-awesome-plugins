@@ -4,6 +4,8 @@ Two changes to the Hermes Desktop prompt composer: a steer glyph on each queued 
 
 Personal edition. It reaches into the app's own composer and queue DOM, so it sits outside the plugin SDK contract; see [LIMITATIONS.md](LIMITATIONS.md) for every hook it depends on.
 
+![Better Prompter](docs/hero.png)
+
 ## Steer a queued message from its row
 
 Every queued message in the queue drawer carries a step-over glyph in front of its text. Clicking it delivers that entry as a mid-turn steer, without opening the row's hover actions first.
