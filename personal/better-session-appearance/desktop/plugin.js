@@ -1489,6 +1489,9 @@ function ensureStyle() {
       line-height: 1 !important;
     }
     span[data-bc-status-glyph="1"] {
+      /* Core parks the active status dot 4.5px below the row title; the idle
+         mark is centred. Lift the glyph dot so both icon shapes line up. */
+      transform: translateY(-4.5px) !important;
       width: 0.875rem !important;
       height: 0.875rem !important;
       min-width: 0.875rem !important;
@@ -1502,6 +1505,9 @@ function ensureStyle() {
       background: none !important;
       background-color: transparent !important;
       box-shadow: none !important;
+    }
+    .portal-session-row:has(span[data-bc-status-glyph="1"]) [data-slot="session-title"] {
+      padding-left: 11px !important;
     }
     span[data-bc-status-glyph="1"] [${EXTRA_ATTR}="sglyph"] {
       display: flex !important;
