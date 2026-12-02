@@ -2,7 +2,7 @@
   <a href="https://github.com/NousResearch/hermes-agent"><img src="https://github.com/user-attachments/assets/ac2f5702-c842-4b2e-9340-737481fa0ece" width="96" height="96" alt="Nous Research Hermes mark" /></a>
   <h1>Better Session Appearance</h1>
   <strong>Make session names easier to scan.</strong>
-  <p>Idle color, bold, and icons — for idle rows and every status dot — plus Auto Rules that match title keywords.</p>
+  <p>Idle color and icons — for idle rows and every status dot — plus Auto Rules that match title keywords.</p>
   <p>
     <a href="plugin.yaml"><img src="https://img.shields.io/badge/version-1.2.4-2ea44f" alt="Version 1.2.4" /></a>
     <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license" /></a>
@@ -20,13 +20,13 @@
 ## Screenshot
 
 <div align="center">
-  <img src="docs/screenshot.png" alt="Better Session Appearance color picker, Bold Session, icon grid, and Auto Rules" />
+  <img src="docs/screenshot.png" alt="Better Session Appearance color picker, icon grid, and Auto Rules" />
 </div>
 
 ## What You Can Do
 
 - Color the session title for idle rows. Lightness adjusts for light and dark themes so one hue stays readable. In the redesigned sidebar the same color, bold and icon follow the portal session rows. The icon picker opens inside the row's right-click Appearance submenu with the same row styling as the app's own menu options.
-- Bold a session name per chat. Bold and icons are keyed to the row you right-clicked, so they stay with that session.
+- Icons are keyed to the row you right-clicked, so they stay with that session. The Bold Session control is hidden: the redesigned title already renders at weight 700, so a toggle cannot show a change.
 - Pick an idle icon from the Codicon set (search included).
 - Give each status dot its own icon: **Status Dots** opens a panel beside the Appearance menu, outside the submenu and without a scrollbar in it, one state is selected at a time, and the icon grid below it edits that state. An icon takes the session's own color when the session has one; a session with no color keeps the app's state color, so amber still reads as "answer me". Suggest fills the six with a starting set; Clear returns them to plain dots.
 - Save Auto Rules: color, bold, and icon keyed to title keywords (comma or space; all words must match; case-insensitive). Future sessions that match pick up that look. Edit or remove rules from the list.

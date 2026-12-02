@@ -1155,7 +1155,7 @@ function ensureStyle() {
     }
     /* Core draws sub-trigger rows at 12px. The plugin's options live one level
        in at 14px, so the parent label has to be lifted to the same scale. */
-    body:has([${EXTRA_ATTR}="host"]) [data-slot="context-menu-sub-trigger"] {
+    [data-slot="context-menu-sub-trigger"] {
       font-size: 0.875rem !important;
       padding: 0.25rem 0.625rem !important;
       min-height: 2rem;
@@ -1776,14 +1776,7 @@ function paintSessionTitles() {
     // session having a color or bold set.
     paintStatusGlyph(row)
     const sid = rowSessionId(row)
-    if (sessionBold(sid)) {
-      if (row.dataset.bcBold !== '1') row.dataset.bcBold = '1'
-      row.querySelectorAll(TITLE).forEach(el => {
-        delete el.dataset.marquee
-        el.style.removeProperty('--marquee-d')
-        el.style.removeProperty('--marquee-t')
-      })
-    } else delete row.dataset.bcBold
+    delete row.dataset.bcBold
     const idle = row.querySelector(IDLE_DOT)
     if (idle) {
       const fill = idle.style.backgroundColor
@@ -1870,23 +1863,9 @@ function injectPanel(host, stockBtn) {
   const panel = document.createElement('div')
   panel.setAttribute(EXTRA_ATTR, 'panel')
 
-  const bold = document.createElement('label')
-  bold.setAttribute(EXTRA_ATTR, 'bold')
-  const box = document.createElement('input')
-  box.type = 'checkbox'
-  box.checked = sessionBold(sid)
-  box.addEventListener('change', () => {
-    saveBold(sid, box.checked)
-    paintSessionTitles()
-  })
-  bold.appendChild(box)
-  bold.appendChild(document.createTextNode('Bold Session'))
-  panel.appendChild(bold)
-
-  const rule = document.createElement('div')
-  rule.setAttribute(EXTRA_ATTR, 'rule')
-  panel.appendChild(rule)
-
+  // The redesigned shell already paints titles at 700, so a bold toggle is
+  // indistinguishable from the default. Keep stored choices untouched but
+  // stop offering a control that cannot show a change.
   const heading = document.createElement('div')
   heading.setAttribute(EXTRA_ATTR, 'icon-label')
   heading.appendChild(document.createTextNode('Icon'))
