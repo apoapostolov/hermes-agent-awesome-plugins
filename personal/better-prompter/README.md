@@ -10,7 +10,7 @@ Personal edition. It reaches into the app's own composer and queue DOM, so it si
 
 Every queued message in the queue drawer carries a step-over glyph in front of its text. Clicking it delivers that entry as a mid-turn steer, without opening the row's hover actions first.
 
-The click is forwarded to the row's own Steer button, so the app still sends the steer request, retires the queue entry, freezes `@terminal` chips and reports a refused steer. With no running turn there is nothing to steer into, so the glyph clicks the row's Send button instead and its tooltip says so. It stays clickable in both cases.
+The click is forwarded to the row's own Steer button when that button exists, so the app still sends the steer request, retires the queue entry, freezes `@terminal` chips and reports a refused steer. Some server-owned rows ship with no action buttons at all. There the glyph sends the entry's text through the app's own `session.steer` request and removes the row with its Delete control. With no running turn the text goes through the composer instead and is queued as the next prompt. The glyph stays clickable in every case.
 
 ## Ctrl sends as Steer
 

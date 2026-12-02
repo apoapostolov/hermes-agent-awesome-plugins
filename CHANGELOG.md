@@ -1,5 +1,9 @@
 ## [Unreleased]
 
+### Fixed
+
+- **better-prompter:** The queued-row glyph now steers through the gateway when the row has no Steer or Send button, instead of doing nothing.
+
 ## [better-prompter 1.0.0] - 2026-12-02
 
 ### Added

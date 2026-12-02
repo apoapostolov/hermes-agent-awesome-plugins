@@ -63,6 +63,7 @@ const CTRL_TEXT_ATTR = 'data-better-prompter-ctrl-text'
 
 const STEER_ICON = 'svg[class*="steering-wheel"], svg[data-pixel-icon="joystick"]'
 const SEND_ICON = 'svg[class*="corner-down-left"], svg[data-pixel-icon="corner-down-left"]'
+const ROW_DISMISS = '.status-row-dismiss button'
 const GLYPH_LABEL = 'Steer this queued message now'
 const GLYPH_IDLE_LABEL = 'Send this queued message now (no running turn to steer)'
 const CTRL_LABEL = 'Steer message'
@@ -137,6 +138,10 @@ function findSteerButton(scope) {
   // Fallback for a shell whose icon set moved: the steer button is the only
   // action in the row that names itself. Localized, so it is a last resort.
   for (const button of scope.querySelectorAll('button')) {
+    if (button.hasAttribute(GLYPH_ATTR)) {
+      continue
+    }
+
     if (/steer/i.test(button.getAttribute('aria-label') || '')) {
       return button
     }
@@ -158,6 +163,10 @@ function findSendButton(scope) {
   }
 
   for (const button of scope.querySelectorAll('button')) {
+    if (button.hasAttribute(GLYPH_ATTR)) {
+      continue
+    }
+
     if (/^(send|next)/i.test(button.getAttribute('aria-label') || '')) {
       return button
     }
@@ -212,11 +221,91 @@ function stopEvent(event) {
   event.stopPropagation()
 }
 
-function onGlyphClick(event) {
+function queuedText(row) {
+  const content = row.querySelector(ROW_CONTENT)
+
+  if (!content || content.querySelector('button:not([' + GLYPH_ATTR + '])')) {
+    return ''
+  }
+
+  return (content.textContent || '').trim()
+}
+
+/**
+ * A server-owned queued row can ship with no actions at all: core hides both
+ * Steer and Send, so there is no button to press. Keep the glyph useful by
+ * handing its text to the app's own composer and pressing the composer's
+ * Steer (or, with no turn to steer into, its primary send button). The row's
+ * own Delete button retires the original entry, so nothing is duplicated.
+ */
+async function sendQueuedViaComposer(row) {
+  const text = queuedText(row)
+
+  if (!text || text.startsWith('/')) {
+    return
+  }
+
+  const host = globalThis.__HERMES_PLUGIN_SDK__?.host
+
+  if (!host || typeof host.request !== 'function') {
+    return
+  }
+
+  // The host exposes session ids and busy state as signals, not plain values.
+  const state = host.state || {}
+  const session = state.focusedSessionId?.value || state.activeSessionId?.value || null
+  const busy = Boolean(state.busy?.value ?? state.busy?.get?.())
+
+  // With a live turn, the gateway can take the text directly. The row's own
+  // Delete button then retires the card, so nothing waits in the queue.
+  if (busy && session) {
+    try {
+      const result = await host.request('session.steer', { session_id: session, text })
+
+      if (!result || result.status !== 'rejected') {
+        row.querySelector(ROW_DISMISS)?.click()
+
+        return
+      }
+    } catch (_) {
+      // A refused or unsupported steer falls through to the send path.
+    }
+  }
+
+  // No turn to steer into: hand the text to the composer and press its own
+  // primary button, which queues the message as an ordinary next prompt.
+  if (typeof host.composer?.setDraft !== 'function') {
+    return
+  }
+
+  const accepted = await host.composer.setDraft(session, text)
+
+  if (!accepted) {
+    return
+  }
+
+  row.querySelector(ROW_DISMISS)?.click()
+
+  const composer = composerFor(row) ||
+    [...document.querySelectorAll(COMPOSER_ROOT)].find(node => node.getClientRects().length)
+  const primary = composer?.querySelector(COMPOSER_ACTIONS + ' button[type="submit"]')
+
+  if (primary && !primary.disabled) {
+    primary.click()
+  }
+}
+
+async function onGlyphClick(event) {
   stopEvent(event)
 
   const row = isElement(event.currentTarget) ? event.currentTarget.closest("[data-slot='status-row']") : null
-  const steer = row ? findSteerButton(row.querySelector(ROW_ACTIONS) || row) : null
+
+  if (!row) {
+    return
+  }
+
+  const scope = row.querySelector(ROW_ACTIONS) || row
+  const steer = findSteerButton(scope)
 
   if (steer && !steer.disabled) {
     steer.click()
@@ -224,11 +313,15 @@ function onGlyphClick(event) {
     return
   }
 
-  const send = findSendButton(row.querySelector(ROW_ACTIONS) || row)
+  const send = findSendButton(scope)
 
   if (send && !send.disabled) {
     send.click()
+
+    return
   }
+
+  await sendQueuedViaComposer(row)
 }
 
 function createGlyph() {
