@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+## [pack 1.27.40] - 2026-12-02
+
+### Changed
+
+- **pack:** Better Prompter is re-pinned at 0.1.1. Ctrl+Enter and Ctrl+click now send as Steer, and the queued-row glyph stays clickable when no turn is running.
+
 ## [pack 1.27.39] - 2026-12-02
 
 ### Added
