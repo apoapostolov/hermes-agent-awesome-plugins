@@ -1,6 +1,6 @@
 name: "better-prompter"
 version: 0.1.1
-description: "Better Prompter: a steer glyph on every queued message, and Shift+Enter or Shift+click to send as Steer instead of Queue."
+description: "Better Prompter: a steer glyph on every queued message, and Ctrl+Enter or Ctrl+click to send as Steer instead of Queue."
 author: Apostol Apostolov
 license: MIT
 manifest_version: 2
