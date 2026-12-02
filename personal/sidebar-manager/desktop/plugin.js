@@ -22,6 +22,7 @@ const MIME = 'application/x-sbm-id'
 const NEW_TOUR = 'sidebar-nav-new-session'
 const TOP_KEY = 'local.thisDeviceAlwaysOnTop'
 const AGE_KEY = 'local.bracketSessionsByAge'
+const MIN_KEY = 'local.minimizeBracketsOnLaunch'
 const PORTAL_NAV = '[data-slot="global-nav"] button[data-nav-spot], [data-slot="global-nav"] button[aria-label]'
 const PORTAL_SECTION = '[data-slot="sidebar"] .portal-section'
 const PORTAL_NAV_BY_LABEL = {
@@ -192,6 +193,8 @@ let rest = null
 let sessionSources = {}
 let thisDeviceTop = false
 let bracketAge = false
+let minimizeOnLaunch = false
+let launchMinimizePending = false
 const collapsedAge = new Set()
 let lastContextDevice = ''
 let observer = null
@@ -674,6 +677,8 @@ function isTrailingSectionAction(event, group) {
 function onClickCapture(event) {
   const ageDivider = event.target.closest('[data-sbm-age-divider]')
   if (ageDivider) {
+    if (event.__sbmAgeHandled) return
+    event.__sbmAgeHandled = true
     event.preventDefault()
     event.stopPropagation()
     const scope = ageDivider.getAttribute('data-sbm-age-scope') || ''
@@ -780,6 +785,12 @@ function SettingsPage({ ctx }) {
     bracketAge = next
     paintAgeDividers()
   }
+  const [minOn, setMinOn] = useState(Boolean(ctx.storage && typeof ctx.storage.get === 'function' && ctx.storage.get(MIN_KEY, false) === true))
+  const changeMin = next => {
+    setMinOn(next)
+    ctx.storage?.set?.(MIN_KEY, next)
+    minimizeOnLaunch = next
+  }
   const ToggleRow = pluginSdk.ToggleRow
   const control = ToggleRow
     ? jsx(ToggleRow, {
@@ -803,7 +814,7 @@ function SettingsPage({ ctx }) {
         checked: ageOn,
         id: 'sbm-bracket-age',
         label: 'Bracket Sessions by Age',
-        description: 'Group older sessions under Earlier today, Yesterday, Earlier this week and the same collapsible captions the classic desktop used.',
+        description: 'Group older sessions under Earlier today, Yesterday, 2 days ago, 3 days ago, This week, Last week, This month, Last month and Older. Click a caption to collapse its rows.',
         onChange: changeAge,
       })
       : jsx('input', {
@@ -811,6 +822,20 @@ function SettingsPage({ ctx }) {
         checked: ageOn,
         'aria-label': 'Bracket Sessions by Age',
         onChange: event => changeAge(event.target.checked),
+      }),
+    ToggleRow
+      ? jsx(ToggleRow, {
+        checked: minOn,
+        id: 'sbm-minimize-brackets-on-launch',
+        label: 'Minimize Brackets on Launch',
+        description: 'Start every date bracket collapsed when the desktop client opens, as long as Bracket Sessions by Age is on.',
+        onChange: changeMin,
+      })
+      : jsx('input', {
+        type: 'checkbox',
+        checked: minOn,
+        'aria-label': 'Minimize Brackets on Launch',
+        onChange: event => changeMin(event.target.checked),
       }),
   ] })
 }
@@ -820,6 +845,8 @@ function start(ctx) {
   rest = typeof ctx.rest === 'function' ? ctx.rest : null
   thisDeviceTop = Boolean(pluginStorage && typeof pluginStorage.get === 'function' && pluginStorage.get(TOP_KEY, false) === true)
   bracketAge = Boolean(pluginStorage && typeof pluginStorage.get === 'function' && pluginStorage.get(AGE_KEY, false) === true)
+  minimizeOnLaunch = Boolean(pluginStorage && typeof pluginStorage.get === 'function' && pluginStorage.get(MIN_KEY, false) === true)
+  launchMinimizePending = minimizeOnLaunch && bracketAge
   state = loadState()
   if (pluginStorage && typeof pluginStorage.get === 'function') {
     try {
@@ -1057,6 +1084,8 @@ function ageBucket(ms, nowMs, weekStartsOn) {
   const dayDiff = Math.round((today - nominal) / 86400000)
   if (dayDiff <= 0) return { at: nominal, key: 'today', kind: 'today' }
   if (dayDiff === 1) return { at: nominal, key: 'yesterday', kind: 'yesterday' }
+  if (dayDiff === 2) return { at: nominal, key: 'two-days', kind: 'twoDays' }
+  if (dayDiff === 3) return { at: nominal, key: 'three-days', kind: 'threeDays' }
   const week = ageWeekStart(today, weekStartsOn)
   if (nominal >= week) return { at: nominal, key: 'this-week', kind: 'thisWeek' }
   const previous = new Date(week)
@@ -1065,23 +1094,25 @@ function ageBucket(ms, nowMs, weekStartsOn) {
   }
   const d = new Date(nominal)
   const now = new Date(today)
-  const sameYear = d.getFullYear() === now.getFullYear()
-  if (sameYear && d.getMonth() === now.getMonth()) return { at: nominal, key: 'this-month', kind: 'thisMonth' }
-  const ym = `${d.getFullYear()}-${d.getMonth()}`
-  return sameYear
-    ? { at: nominal, key: `m-${ym}`, kind: 'month' }
-    : { at: nominal, key: `my-${ym}`, kind: 'monthYear' }
+  if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth()) {
+    return { at: nominal, key: 'this-month', kind: 'thisMonth' }
+  }
+  const prevMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1).getTime()
+  if (nominal >= prevMonth) return { at: nominal, key: 'last-month', kind: 'lastMonth' }
+  return { at: nominal, key: 'older', kind: 'older' }
 }
 
 function ageLabel(bucket) {
   switch (bucket.kind) {
     case 'today': return 'Earlier today'
     case 'yesterday': return 'Yesterday'
-    case 'thisWeek': return 'Earlier this week'
+    case 'twoDays': return '2 days ago'
+    case 'threeDays': return '3 days ago'
+    case 'thisWeek': return 'This week'
     case 'lastWeek': return 'Last week'
-    case 'thisMonth': return 'Earlier this month'
-    case 'month': return new Intl.DateTimeFormat(undefined, { month: 'long' }).format(new Date(bucket.at))
-    default: return new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }).format(new Date(bucket.at))
+    case 'thisMonth': return 'This month'
+    case 'lastMonth': return 'Last month'
+    default: return 'Older'
   }
 }
 
@@ -1185,6 +1216,10 @@ function paintAgeDividers() {
       divider.querySelector('.sbm-age-label').textContent = item.label
       item.parent.insertBefore(divider, item.row)
     }
+  }
+  if (launchMinimizePending && desired.length) {
+    for (const item of desired) collapsedAge.add(`${item.scope}:${item.key}`)
+    launchMinimizePending = false
   }
   for (const divider of document.querySelectorAll('[data-sbm-age-divider]')) {
     const full = `${divider.getAttribute('data-sbm-age-scope')}:${divider.getAttribute('data-sbm-age-bucket')}`
