@@ -21,6 +21,7 @@
 ### Fixed
 
 - **sidebar-manager:** Opening a project keeps existing bracket collapse states and assigns the new sessions to the right caption. Turning off a project no longer hides its agent, and session source filters work after the desktop redesign.
+- **sidebar-manager:** Device and agent channel filters use the same menu rows and no longer overlap. Turning a source off for a device leaves its agents unchanged, and turning it off for an agent leaves its device unchanged.
 
 ## [prompt-enhance 1.3.0] - 2026-12-02
 
