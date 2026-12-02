@@ -257,6 +257,21 @@ function setInProgressUsesSessionColor(on) {
   document.querySelectorAll('span[data-bc-status-glyph]').forEach(resetStatusDot)
   paintSessionTitles()
 }
+function normalTitleFont() {
+  return store.get('normalTitleFont', false) === true
+}
+
+function applyNormalTitleFont() {
+  const root = document.documentElement
+  if (normalTitleFont()) root.setAttribute('data-bc-normal-title', '1')
+  else root.removeAttribute('data-bc-normal-title')
+  paintSessionTitles()
+}
+
+function setNormalTitleFont(on) {
+  store.set('normalTitleFont', !!on)
+  applyNormalTitleFont()
+}
 
 const el = (type, props, ...kids) => {
   const merged = { ...(props || {}) }
@@ -300,6 +315,7 @@ function ToggleControl({ checked, description, id, label, onChange }) {
 
 function AppearanceSettingsPage() {
   const [on, setOn] = useState(() => inProgressUsesSessionColor())
+  const [normal, setNormal] = useState(() => normalTitleFont())
   return el(
     'div',
     { className: 'flex flex-col gap-4 p-4' },
@@ -312,6 +328,16 @@ function AppearanceSettingsPage() {
       onChange: next => {
         setOn(next)
         setInProgressUsesSessionColor(next)
+      }
+    }),
+    el(ToggleControl, {
+      checked: normal,
+      description: 'Session titles are bold by default in the redesigned sidebar, so Bold Session cannot show a change. Turn this on to use a normal font; the Bold Session option then returns in each session\u2019s Appearance menu.',
+      id: 'normal-font-session-title',
+      label: 'Use Normal Font for Sessions Title',
+      onChange: next => {
+        setNormal(next)
+        setNormalTitleFont(next)
       }
     })
   )
@@ -1111,6 +1137,14 @@ function ensureStyle() {
     ${ROW}[data-bc-bold="1"] ${TITLE}[data-marquee='true'] {
       text-overflow: ellipsis !important;
     }
+    html[data-bc-normal-title="1"] :is(${ROW}) :is(${TITLE}),
+    html[data-bc-normal-title="1"] :is(${ROW}) :is(${TITLE}) .hover-marquee-inner {
+      font-weight: 400 !important;
+    }
+    html[data-bc-normal-title="1"] :is(${ROW})[data-bc-bold="1"] :is(${TITLE}),
+    html[data-bc-normal-title="1"] :is(${ROW})[data-bc-bold="1"] :is(${TITLE}) .hover-marquee-inner {
+      font-weight: 700 !important;
+    }
     /* The Dec 2 context-menu popup is narrower than the old dropdown. Let the
        icon gallery scroll inside the panel instead of pushing the popup past
        the bottom of the screen. */
@@ -1796,7 +1830,14 @@ function paintSessionTitles() {
     // session having a color or bold set.
     paintStatusGlyph(row)
     const sid = rowSessionId(row)
-    delete row.dataset.bcBold
+    if (sessionBold(sid)) {
+      if (row.dataset.bcBold !== '1') row.dataset.bcBold = '1'
+      row.querySelectorAll(TITLE).forEach(el => {
+        delete el.dataset.marquee
+        el.style.removeProperty('--marquee-d')
+        el.style.removeProperty('--marquee-t')
+      })
+    } else delete row.dataset.bcBold
     const idle = row.querySelector(IDLE_DOT)
     if (idle) {
       const fill = idle.style.backgroundColor
@@ -1924,9 +1965,23 @@ function injectPanel(host, stockBtn) {
   const panel = document.createElement('div')
   panel.setAttribute(EXTRA_ATTR, 'panel')
 
-  // The redesigned shell already paints titles at 700, so a bold toggle is
-  // indistinguishable from the default. Keep stored choices untouched but
-  // stop offering a control that cannot show a change.
+  if (normalTitleFont()) {
+    const bold = document.createElement('label')
+    bold.setAttribute(EXTRA_ATTR, 'bold')
+    const box = document.createElement('input')
+    box.type = 'checkbox'
+    box.checked = sessionBold(sid)
+    box.addEventListener('change', () => {
+      saveBold(sid, box.checked)
+      paintSessionTitles()
+    })
+    bold.appendChild(box)
+    bold.appendChild(document.createTextNode('Bold Session'))
+    panel.appendChild(bold)
+    const rule = document.createElement('div')
+    rule.setAttribute(EXTRA_ATTR, 'rule')
+    panel.appendChild(rule)
+  }
   const heading = document.createElement('div')
   heading.setAttribute(EXTRA_ATTR, 'icon-label')
   heading.appendChild(document.createTextNode('Icon'))
@@ -2162,6 +2217,7 @@ export default {
   register(ctx) {
     migrateLegacyStorage()
     store = ctx.storage
+    applyNormalTitleFont()
     if (typeof ctx.registerSettingsPage === 'function') {
       ctx.registerSettingsPage({
         icon: 'paintcan',
