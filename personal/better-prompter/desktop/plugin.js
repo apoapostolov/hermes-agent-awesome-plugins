@@ -12,7 +12,7 @@
  *     the queue entry and reports a failed steer; a plugin-side
  *     `session.steer` call would skip all three.
  *
- *  2. Shift+Enter and Shift+click send as Steer. Both dispatch a click on the
+ *  2. Ctrl+Enter and Ctrl+click send as Steer. Both dispatch a click on the
  *     composer's existing ghost Steer button (`controls.tsx`
  *     renderSteerButton → `steerDraft('steer')` in `hooks/use-composer-submit.ts`),
  *     which clears the draft, freezes `@terminal` chips and re-queues the text
@@ -57,14 +57,15 @@ const EDIT_BANNER = '[class*="bg-accent/18"]'
 
 const GLYPH_ATTR = 'data-better-prompter-steer'
 const ROW_ATTR = 'data-better-prompter-row'
-const SHIFT_ROOT_ATTR = 'data-better-prompter-shift'
-const SHIFT_LABEL_ATTR = 'data-better-prompter-shift-label'
-const SHIFT_TEXT_ATTR = 'data-better-prompter-shift-text'
+const CTRL_ROOT_ATTR = 'data-better-prompter-ctrl'
+const CTRL_LABEL_ATTR = 'data-better-prompter-ctrl-label'
+const CTRL_TEXT_ATTR = 'data-better-prompter-ctrl-text'
 
 const STEER_ICON = 'svg[class*="steering-wheel"], svg[data-pixel-icon="joystick"]'
+const SEND_ICON = 'svg[class*="corner-down-left"], svg[data-pixel-icon="corner-down-left"]'
 const GLYPH_LABEL = 'Steer this queued message now'
-const GLYPH_IDLE_LABEL = 'Steering needs a running turn'
-const SHIFT_LABEL = 'Steer message'
+const GLYPH_IDLE_LABEL = 'Send this queued message now (no running turn to steer)'
+const CTRL_LABEL = 'Steer message'
 
 const CSS = `
 .bp-steer-glyph {
@@ -73,8 +74,8 @@ const CSS = `
   align-items: center;
   justify-content: center;
   align-self: flex-start;
-  width: 1rem;
-  height: 1rem;
+  width: 1.25rem;
+  height: 1.25rem;
   margin: 0;
   padding: 0;
   border: 0;
@@ -82,11 +83,11 @@ const CSS = `
   background: transparent;
   color: var(--ui-text-tertiary, var(--muted-foreground, currentColor));
   cursor: pointer;
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   line-height: 1;
 }
 
-.bp-steer-glyph:hover:not(:disabled) {
+.bp-steer-glyph:hover {
   background: var(--chrome-action-hover, var(--ui-row-hover-background, color-mix(in srgb, currentColor 12%, transparent)));
   color: var(--foreground, currentColor);
 }
@@ -96,26 +97,22 @@ const CSS = `
   outline-offset: 1px;
 }
 
-.bp-steer-glyph:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
 
-/* The Shift label. The app owns the button's text node and rewrites it on every
+/* The Ctrl label. The app owns the button's text node and rewrites it on every
    render, so the swap is a pseudo-element over a hidden label span: React can
    change the span's text all it likes and the label still reads "Steer message"
-   for as long as Shift is down. */
-html[data-better-prompter-shift='1'] [data-better-prompter-shift-text] {
+   for as long as Ctrl is down. */
+html[data-better-prompter-ctrl='1'] [data-better-prompter-ctrl-text] {
   display: none;
 }
 
-html[data-better-prompter-shift='1'] [data-better-prompter-shift-label]::before {
-  content: attr(data-better-prompter-shift-label);
+html[data-better-prompter-ctrl='1'] [data-better-prompter-ctrl-label]::before {
+  content: attr(data-better-prompter-ctrl-label);
   white-space: nowrap;
 }
 `
 
-let shiftHeld = false
+let ctrlHeld = false
 
 function isElement(node) {
   return Boolean(node) && typeof node.closest === 'function'
@@ -141,6 +138,27 @@ function findSteerButton(scope) {
   // action in the row that names itself. Localized, so it is a last resort.
   for (const button of scope.querySelectorAll('button')) {
     if (/steer/i.test(button.getAttribute('aria-label') || '')) {
+      return button
+    }
+  }
+
+  return null
+}
+
+/** The row's Send/Send-next button, used when no running turn can take a steer. */
+function findSendButton(scope) {
+  if (!scope) {
+    return null
+  }
+
+  const icon = scope.querySelector(SEND_ICON)
+
+  if (icon) {
+    return icon.closest('button') || null
+  }
+
+  for (const button of scope.querySelectorAll('button')) {
+    if (/^(send|next)/i.test(button.getAttribute('aria-label') || '')) {
       return button
     }
   }
@@ -202,6 +220,14 @@ function onGlyphClick(event) {
 
   if (steer && !steer.disabled) {
     steer.click()
+
+    return
+  }
+
+  const send = findSendButton(row.querySelector(ROW_ACTIONS) || row)
+
+  if (send && !send.disabled) {
+    send.click()
   }
 }
 
@@ -239,9 +265,7 @@ function syncGlyph(glyph, row) {
     glyph.title = label
   }
 
-  if (glyph.disabled !== !ready) {
-    glyph.disabled = !ready
-  }
+  glyph.setAttribute('data-better-prompter-mode', ready ? 'steer' : 'send')
 }
 
 function decorate() {
@@ -270,7 +294,7 @@ function decorate() {
     syncGlyph(glyph, row)
   }
 
-  syncShift()
+  syncCtrl()
 }
 
 function labelSpan(button) {
@@ -283,8 +307,8 @@ function labelSpan(button) {
   return null
 }
 
-/** Point every live composer's primary button at "Steer message" while Shift is down. */
-function syncShift() {
+/** Point every live composer's primary button at "Steer message" while Ctrl is down. */
+function syncCtrl() {
   const root = document.documentElement
 
   for (const cluster of document.querySelectorAll(COMPOSER_ACTIONS)) {
@@ -295,52 +319,52 @@ function syncShift() {
     }
 
     const label = labelSpan(primary)
-    const steer = shiftHeld ? steerReady(composerFor(primary)) : null
+    const steer = ctrlHeld ? steerReady(composerFor(primary)) : null
 
     if (steer && label) {
-      primary.setAttribute(SHIFT_LABEL_ATTR, SHIFT_LABEL)
-      label.setAttribute(SHIFT_TEXT_ATTR, '1')
+      primary.setAttribute(CTRL_LABEL_ATTR, CTRL_LABEL)
+      label.setAttribute(CTRL_TEXT_ATTR, '1')
     } else {
-      primary.removeAttribute(SHIFT_LABEL_ATTR)
+      primary.removeAttribute(CTRL_LABEL_ATTR)
 
       if (label) {
-        label.removeAttribute(SHIFT_TEXT_ATTR)
+        label.removeAttribute(CTRL_TEXT_ATTR)
       }
     }
   }
 
-  if (shiftHeld && document.querySelector('[' + SHIFT_LABEL_ATTR + ']')) {
-    root.setAttribute(SHIFT_ROOT_ATTR, '1')
+  if (ctrlHeld && document.querySelector('[' + CTRL_LABEL_ATTR + ']')) {
+    root.setAttribute(CTRL_ROOT_ATTR, '1')
   } else {
-    root.removeAttribute(SHIFT_ROOT_ATTR)
+    root.removeAttribute(CTRL_ROOT_ATTR)
   }
 }
 
-function setShift(next) {
-  if (shiftHeld === next) {
+function setCtrl(next) {
+  if (ctrlHeld === next) {
     return
   }
 
-  shiftHeld = next
-  syncShift()
+  ctrlHeld = next
+  syncCtrl()
 }
 
 function onKeyDown(event) {
-  if (event.key === 'Shift') {
-    setShift(true)
+  if (event.key === 'Control') {
+    setCtrl(true)
 
     return
   }
 
-  if (!event.shiftKey) {
+  if (!event.ctrlKey) {
     // A keyup can be lost to another window; any later bare keypress proves the
     // modifier is up, so the label never sticks on.
-    setShift(false)
+    setCtrl(false)
 
     return
   }
 
-  if (event.key !== 'Enter' || event.metaKey || event.ctrlKey || event.altKey || event.isComposing) {
+  if (event.key !== 'Enter' || event.metaKey || event.shiftKey || event.altKey || event.isComposing) {
     return
   }
 
@@ -359,21 +383,21 @@ function onKeyDown(event) {
   event.preventDefault()
   event.stopPropagation()
   steer.click()
-  syncShift()
+  syncCtrl()
 }
 
 function onKeyUp(event) {
-  if (event.key === 'Shift') {
-    setShift(false)
+  if (event.key === 'Control') {
+    setCtrl(false)
   }
 }
 
 function onWindowBlur() {
-  setShift(false)
+  setCtrl(false)
 }
 
 function onClickCapture(event) {
-  if (!event.shiftKey || !isElement(event.target)) {
+  if (!event.ctrlKey || !isElement(event.target)) {
     return
   }
 
@@ -389,12 +413,12 @@ function onClickCapture(event) {
     return
   }
 
-  // Shift+click on the Queue/Send button is the same redirect as Shift+Enter:
+  // Ctrl+click on the Queue/Send button is the same redirect as Ctrl+Enter:
   // the form submit is cancelled and the core steer button is pressed instead.
   event.preventDefault()
   event.stopPropagation()
   steer.click()
-  syncShift()
+  syncCtrl()
 }
 
 function injectStyle() {
@@ -448,13 +472,13 @@ function start(ctx) {
       remove()
     }
 
-    shiftHeld = false
-    syncShift()
+    ctrlHeld = false
+    syncCtrl()
 
     document.querySelectorAll('[' + GLYPH_ATTR + ']').forEach(node => node.remove())
     document.querySelectorAll('[' + ROW_ATTR + ']').forEach(row => row.removeAttribute(ROW_ATTR))
 
-    for (const attr of [SHIFT_ROOT_ATTR, SHIFT_LABEL_ATTR, SHIFT_TEXT_ATTR]) {
+    for (const attr of [CTRL_ROOT_ATTR, CTRL_LABEL_ATTR, CTRL_TEXT_ATTR]) {
       document.querySelectorAll('[' + attr + ']').forEach(node => node.removeAttribute(attr))
     }
 
@@ -465,7 +489,7 @@ function start(ctx) {
 export default {
   id: ID,
   name: 'Better Prompter',
-  description: 'A steer glyph on every queued message, and Shift+Enter or Shift+click to send as Steer.',
+  description: 'A steer glyph on every queued message, and Ctrl+Enter or Ctrl+click to send as Steer.',
   defaultEnabled: true,
   register(ctx) {
     ctx.onDispose(start(ctx))

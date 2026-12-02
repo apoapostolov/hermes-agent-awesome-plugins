@@ -28,12 +28,12 @@ Result (pasted, not summarised):
 ✓ built-in tool collisions — no tools to check
 ✓ security scan — safe
 ✓ no core override — no runtime rebinds of Hermes core
-✗ desktop surface — app DOM reach (desktop/plugin.js:435)
+✗ desktop surface — app DOM reach (desktop/plugin.js:459)
 ⚠ desktop surface review (catalog rule 8: SDK surface only): app markup
 selector (desktop/plugin.js:43); app markup selector (desktop/plugin.js:48);
 app markup selector (desktop/plugin.js:49); app markup selector
 (desktop/plugin.js:50); app markup selector (desktop/plugin.js:51); app markup
-selector (desktop/plugin.js:52); app markup selector (desktop/plugin.js:200).
+selector (desktop/plugin.js:52); app markup selector (desktop/plugin.js:218).
 Use ctx.files / ctx.os / host.request and SDK slots, or open an issue for the
 hook you need.
 ◆ Isolation — runs in the plugin host (plugins.isolation: host)
@@ -41,7 +41,7 @@ hook you need.
 Validation failed.
 ```
 
-Line 435 is the `MutationObserver` on `document.body`; lines 43 and 48-52 are the selector constants; line 200 is the row lookup inside the glyph's click handler.
+Line 459 is the `MutationObserver` on `document.body`; lines 43 and 48-52 are the selector constants; line 218 is the row lookup inside the glyph's click handler.
 
 ## The reaches
 
@@ -63,9 +63,15 @@ Breaks if `StatusRow` stops rendering `.status-row-content`, or if the app start
 
 Breaks if the icon changes, or if the pixel mapping is renamed. The fallback keeps the English UI working.
 
+### 3a. With no running turn the glyph clicks the row's Send button
+
+`svg[class*="corner-down-left"], svg[data-pixel-icon="corner-down-left"]`, with an `aria-label` fallback matching `send` or `next`. The glyph never disables: when the core steer button is absent it sends the queued message now and its tooltip says which action it will take.
+
+Breaks if the Send icon changes in both icon sets and the label is translated. The click then does nothing; the glyph still remains clickable.
+
 ### 4. The primary send button is the form's submit button
 
-`[data-slot="composer-trailing-actions"] button[type="submit"]`; its label is the first child `<span>`. The Shift label is a CSS pseudo-element over that hidden span, because the app owns the text node and rewrites it on every render; replacing the text would be clobbered by the next render.
+`[data-slot="composer-trailing-actions"] button[type="submit"]`; its label is the first child `<span>`. The Ctrl label is a CSS pseudo-element over that hidden span, because the app owns the text node and rewrites it on every render; replacing the text would be clobbered by the next render.
 
 Breaks if the send button stops being `type="submit"` or moves out of the trailing-actions cluster. In the classic icon-only composer the button has no label span, so only the redirect applies there.
 
@@ -75,7 +81,7 @@ Breaks if the send button stops being `type="submit"` or moves out of the traili
 
 ### 6. The queued-edit banner has no data-slot
 
-`QueuedEditBanner` in `chat-bar-parts.tsx` ships no stable attribute, so edit mode is detected by the class substring `bg-accent/18` inside `[data-slot="composer-fade"]`. While it matches, Shift+Enter is left to the app. If the banner's classes change, the guard stops matching and Shift+Enter would steer an edit-in-progress into the live turn.
+`QueuedEditBanner` in `chat-bar-parts.tsx` ships no stable attribute, so edit mode is detected by the class substring `bg-accent/18` inside `[data-slot="composer-fade"]`. While it matches, Ctrl+Enter is left to the app. If the banner's classes change, the guard stops matching and Ctrl+Enter would steer an edit-in-progress into the live turn.
 
 ### 7. The glyph is a codicon element, not the SDK `Codicon` component
 
@@ -89,8 +95,8 @@ Consequence: under the portal shell the rest of the composer draws Pixelarticons
 
 ## Behaviour that is deliberately not implemented
 
-- **No `session.steer` RPC.** The glyph and both Shift paths click the app's own buttons, so queue retirement, transport freezing, draft clearing and failure toasts stay app-owned. A plugin-side RPC would skip all of them.
-- **The icon-only queue button beside the primary button is untouched.** Shift+click on it still queues. The request named the button that reads "Queue message" and asked for its label to change, which is the primary button in queue mode.
+- **No `session.steer` RPC.** The glyph and both Ctrl paths click the app's own buttons, so queue retirement, transport freezing, draft clearing and failure toasts stay app-owned. A plugin-side RPC would skip all of them.
+- **The icon-only queue button beside the primary button is untouched.** Ctrl+click on it still queues. The request named the button that reads "Queue message" and asked for its label to change, which is the primary button in queue mode.
 - **The tooltip does not change.** Its content is a React node owned by the app; only the label inside the button is swapped.
 - **No settings.** There is nothing to configure, so nothing is written to `ctx.storage` or to app storage.
 
@@ -98,4 +104,5 @@ Consequence: under the portal shell the rest of the composer draws Pixelarticons
 
 - [ ] A composer slot or SDK hook that renders a control inside a queued row.
 - [ ] A supported way to route a send as a steer from a plugin without clicking app UI.
-- [ ] A keybinding contribution that can claim Shift+Enter while a turn is running.
+- [ ] A queued-row slot that also exposes the row's Send action.
+- [ ] A keybinding contribution that can claim Ctrl+Enter while a turn is running.
