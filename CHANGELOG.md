@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+## [public/better-prompter 1.0.0] - 2026-12-02
+
+### Added
+
+- **better-prompter:** The listed edition adds a Steer button in the composer actions area. It sends the draft through `session.steer` and clears it only after the steer is accepted, with no app DOM reach.
+
 ## [better-prompter 1.0.0] - 2026-12-02
 
 ### Added

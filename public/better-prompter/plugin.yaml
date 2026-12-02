@@ -1,0 +1,13 @@
+name: "better-prompter"
+version: 1.0.0
+label: Better Prompter
+description: "Adds a Steer button to the composer that sends the draft into the running turn through the plugin SDK."
+author: Apostol Apostolov
+license: MIT
+manifest_version: 2
+api_version: 1
+homepage: https://github.com/apoapostolov/hermes-agent-awesome-plugins/tree/main/public/better-prompter
+tags:
+  - desktop
+  - composer
+  - prompting
