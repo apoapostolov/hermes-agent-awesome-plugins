@@ -1,15 +1,16 @@
 ## [Unreleased]
 
-### Fixed
-
-- **better-prompter:** The queued-row glyph now steers through the gateway when the row has no Steer or Send button, instead of doing nothing.
-
 ## [better-prompter 1.0.0] - 2026-12-02
 
 ### Added
 
 - **better-prompter:** First release. A steer glyph in front of every queued message sends that entry as a mid-turn steer, and falls back to Send when no turn is running.
 - **better-prompter:** Hold Ctrl to relabel the primary button Steer message; Ctrl+Enter and Ctrl+click send the draft as a steer instead of queueing it.
+
+### Fixed
+
+- **better-prompter:** The queued-row glyph now steers through the gateway when the row has no Steer or Send button, instead of doing nothing.
+- **better-prompter:** The glyph uses the app's pixel joystick icon at the same size and colour as the row's other leading icons.
 
 ## [pack 1.27.42] - 2026-12-02
 

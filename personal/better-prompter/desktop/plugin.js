@@ -62,6 +62,8 @@ const CTRL_LABEL_ATTR = 'data-better-prompter-ctrl-label'
 const CTRL_TEXT_ATTR = 'data-better-prompter-ctrl-text'
 
 const STEER_ICON = 'svg[class*="steering-wheel"], svg[data-pixel-icon="joystick"]'
+// The app's pixel Joystick, the same glyph its own queued-row Steer button uses.
+const STEER_PATH = 'M4 14h16v2H4zm0 6h16v2H4zm-2-4h2v4H2zm18 0h2v4h-2zM10 2h4v2h-4zM8 4h2v4H8zm6 0h2v4h-2zm-4 4h4v2h-4zm1 2h2v4h-2zm-4 2h2v2H7z'
 const SEND_ICON = 'svg[class*="corner-down-left"], svg[data-pixel-icon="corner-down-left"]'
 const ROW_DISMISS = '.status-row-dismiss button'
 const GLYPH_LABEL = 'Steer this queued message now'
@@ -74,23 +76,27 @@ const CSS = `
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  align-self: flex-start;
-  width: 1.25rem;
-  height: 1.25rem;
+  align-self: center;
+  width: 0.875rem;
+  height: 0.875rem;
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: 0.25rem;
   background: transparent;
-  color: var(--ui-text-tertiary, var(--muted-foreground, currentColor));
+  color: var(--foreground, currentColor);
+  opacity: 0.45;
   cursor: pointer;
-  font-size: 0.75rem;
   line-height: 1;
 }
 
+.bp-steer-glyph svg {
+  width: 0.8rem;
+  height: 0.8rem;
+  font-size: 0.8rem;
+}
+
 .bp-steer-glyph:hover {
-  background: var(--chrome-action-hover, var(--ui-row-hover-background, color-mix(in srgb, currentColor 12%, transparent)));
-  color: var(--foreground, currentColor);
+  opacity: 1;
 }
 
 .bp-steer-glyph:focus-visible {
@@ -125,12 +131,10 @@ function findSteerButton(scope) {
     return null
   }
 
-  const icon = scope.querySelector(STEER_ICON)
-
-  if (icon) {
+  for (const icon of scope.querySelectorAll(STEER_ICON)) {
     const button = icon.closest('button')
 
-    if (button) {
+    if (button && !button.hasAttribute(GLYPH_ATTR)) {
       return button
     }
   }
@@ -156,10 +160,12 @@ function findSendButton(scope) {
     return null
   }
 
-  const icon = scope.querySelector(SEND_ICON)
+  for (const icon of scope.querySelectorAll(SEND_ICON)) {
+    const button = icon.closest('button')
 
-  if (icon) {
-    return icon.closest('button') || null
+    if (button && !button.hasAttribute(GLYPH_ATTR)) {
+      return button
+    }
   }
 
   for (const button of scope.querySelectorAll('button')) {
@@ -331,11 +337,25 @@ function createGlyph() {
   button.type = 'button'
   button.setAttribute(GLYPH_ATTR, '1')
 
-  const icon = document.createElement('i')
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
 
-  icon.className = 'codicon codicon-debug-step-over'
-  icon.setAttribute('aria-hidden', 'true')
-  button.appendChild(icon)
+  svg.setAttribute('viewBox', '0 0 24 24')
+  svg.setAttribute('width', '1em')
+  svg.setAttribute('height', '1em')
+  svg.setAttribute('fill', 'currentColor')
+  svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
+  svg.setAttribute('data-icon-set', 'pixel')
+  svg.setAttribute('data-pixel-icon', 'joystick')
+  svg.setAttribute('aria-hidden', 'true')
+  svg.setAttribute('class', 'codicon codicon-joystick')
+  svg.setAttribute('focusable', 'false')
+  svg.setAttribute('style', 'font-size:0.8rem;width:0.8rem;height:0.8rem')
+
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+
+  path.setAttribute('d', STEER_PATH)
+  svg.appendChild(path)
+  button.appendChild(svg)
 
   // The row is a plain div, not a button, so nothing is nested; the press still
   // stops here so no row-level handler or composer focus change sees it.
