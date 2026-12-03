@@ -1,19 +1,18 @@
 ## [Unreleased]
 
+## [sidebar-manager 1.1.1] - 2026-12-03
+
+The product name is now Hermes Desktop Zen in both editions. The install id stays `sidebar-manager`, so existing installs and saved sidebar layouts keep working.
+
 ### Added
 
-- **sidebar-manager:** New off-by-default setting Surface Hidden Sections if they have Notifications. Hidden sidebar rows carrying an unread dot or count stay visible until the badge clears, then hide again.
+- **sidebar-manager:** New off-by-default setting Surface Hidden Sections if they have Notifications. Hidden sidebar rows carrying an unread dot or count stay visible until the badge clears or the user leaves the page, then hide again.
 - **sidebar-manager:** New off-by-default setting Show Installed by Default under Plugins & Skills. Opening the Plugins or Skills catalog starts on Installed instead of the available list, without changing a filter chosen later.
-
-### Changed
-
-- **sidebar-manager:** Both editions now read Hermes Desktop Zen in the UI and docs. The plugin id stays `sidebar-manager`, so installs and settings keep their keys.
 
 ### Fixed
 
 - **sidebar-manager:** In edit mode the dashed frame around an agent heading now matches the device heading's width, and the device frame paints above its sticky heading instead of behind it.
 - **sidebar-manager:** The edit frames are now body-level overlays, so the agent frame keeps its full width past the agent row's overflow and the device frame's top line stays continuous over the rounded header instead of being clipped.
-- **sidebar-manager:** A row surfaced by a notification hides again when the badge clears or when the user leaves the page, even when the badge element survives the route change.
 - **sidebar-manager:** Edit frames no longer stay visible after leaving edit mode, and hovering a device or agent heading thickens its frame again.
 
 ## [better-prompter 1.0.1] - 2026-12-02
