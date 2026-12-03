@@ -1,6 +1,6 @@
 name: hermes-agent-awesome-plugins
 description: Hand-picked Hermes plugins that actually matter. Pack pins catalog-redesign, next-steps, provider-status, hermes-jev-routing, reasoning-switch, intelligent-tool-break, better-session-appearance, drag-to-pin-session, opaque-composer, scroll-on-switch, iteration-budget-meter, memory-review, radio-plus, rss-reader, cdp-manager, sidebar-manager, sessionretitler, vercel-agent-desktop-support, reddit, delegation-nudge, and better-prompter to reproducible SHAs.
-version: 1.27.45
+version: 1.27.46
 author: Apostol Apostolov
 plugins:
   - repo: apoapostolov/hermes-agent-awesome-plugins
@@ -44,7 +44,7 @@ plugins:
     ref: 3551f745a6e797d10292e5fbd74ad3b436344e86
   - repo: apoapostolov/hermes-agent-awesome-plugins
     subdir: personal/sidebar-manager
-    ref: 4d97b8f1577c308b3280d19b7c4bdefe6485afe5
+    ref: 21853e195dfb6da124469b092aab61a1ebafd062
   - repo: apoapostolov/hermes-agent-awesome-plugins
     subdir: personal/cdp-manager
     ref: 185f8465f8c97e0252e85ca07f3655d1bd96cea4

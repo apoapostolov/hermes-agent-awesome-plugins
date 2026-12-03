@@ -1,8 +1,14 @@
 ## [Unreleased]
 
+## [sidebar-manager 1.1.1] - 2026-12-03
+
 ### Added
 
 - **sidebar-manager:** Agent kebab menus now include red **Archive All Sessions** and **Delete All Sessions** actions with a confirmation dialog. The bulk action covers only visible sessions. Pinned sessions, hidden channels and rows hidden from the chat list are excluded; sessions inside closed age brackets are included, and the dialog says so.
+
+## [pack 1.27.46] - 2026-12-03
+
+- Repin `sidebar-manager` at `21853e195dfb6da124469b092aab61a1ebafd062` for the 1.1.1 release rebase.
 
 ## [pack 1.27.45] - 2026-12-03
 
