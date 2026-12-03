@@ -15,6 +15,12 @@ The product name is now Hermes Desktop Zen in both editions. The install id stay
 - **sidebar-manager:** The edit frames are now body-level overlays, so the agent frame keeps its full width past the agent row's overflow and the device frame's top line stays continuous over the rounded header instead of being clipped.
 - **sidebar-manager:** Edit frames no longer stay visible after leaving edit mode, and hovering a device or agent heading thickens its frame again.
 
+## [pack 1.27.44] - 2026-12-03
+
+### Changed
+
+- **pack:** Sidebar Manager is re-pinned at the Hermes Desktop Zen 1.1.1 release commit, including the installed-filter fix and the edit-mode frame corrections.
+
 ## [better-prompter 1.0.1] - 2026-12-02
 
 ### Fixed
