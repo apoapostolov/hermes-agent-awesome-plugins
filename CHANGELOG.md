@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+## [pack 1.27.45] - 2026-12-03
+
+### Changed
+
+- **pack:** Sidebar Manager is re-pinned at the Hermes Desktop Zen 1.1.1 hero commit, so pack installs and catalog images carry the renamed hero.
+
 ## [sidebar-manager 1.1.1] - 2026-12-03
 
 The product name is now Hermes Desktop Zen in both editions. The install id stays `sidebar-manager`, so existing installs and saved sidebar layouts keep working.
