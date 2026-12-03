@@ -12,6 +12,8 @@
 ### Fixed
 
 - **sidebar-manager:** In edit mode the dashed frame around an agent heading now matches the device heading's width, and the device frame paints above its sticky heading instead of behind it.
+- **sidebar-manager:** The edit frames are now body-level overlays, so the agent frame keeps its full width past the agent row's overflow and the device frame's top line stays continuous over the rounded header instead of being clipped.
+- **sidebar-manager:** A row surfaced by a notification hides again when the badge clears or when the user leaves the page, even when the badge element survives the route change.
 
 ## [better-prompter 1.0.1] - 2026-12-02
 

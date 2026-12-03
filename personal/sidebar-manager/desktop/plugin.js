@@ -174,9 +174,7 @@ html[data-sbm-edit="1"] [data-sbm-project] {
 html[data-sbm-edit="1"] [data-sbm-nav]::after,
 html[data-sbm-edit="1"] [data-sbm-tab]::after,
 html[data-sbm-edit="1"] [data-sbm-sec-head]::after,
-html[data-sbm-edit="1"] [data-sbm-agent-head]::after,
 html[data-sbm-edit="1"] [data-sbm-more]::after,
-html[data-sbm-edit="1"] [data-sbm-device-head]::after,
 html[data-sbm-edit="1"] [data-sbm-project]::after {
   content: '';
   position: absolute;
@@ -187,24 +185,27 @@ html[data-sbm-edit="1"] [data-sbm-project]::after {
   pointer-events: none;
   z-index: 2147483647;
 }
-/* Agent headings sit inside the machine card's agent inset. Extend their dashed
-   frame by the agent inset plus the card pad so it matches the device heading. */
-html[data-sbm-edit="1"] [data-sbm-agent-head]::after {
-  inset-inline: calc(-1 * (var(--portal-sidebar-agent-inset, 0.25rem) + var(--portal-sidebar-machine-pad, 0.3125rem)));
+/* Heading frames are body-level overlays. A pseudo-element or outline on the
+   heading is clipped by the agent row's overflow and the machine card's rounded
+   corners, so the visible frame ends up narrower and behind the header. */
+[data-sbm-frame-overlay] {
+  position: fixed;
+  box-sizing: border-box;
+  border: 1px dashed color-mix(in srgb, var(--ui-accent, currentColor) 50%, transparent);
+  border-radius: 9px;
+  pointer-events: none;
+  z-index: 2147483647;
 }
+[data-sbm-frame-overlay][data-sbm-frame-kind="device"] { border-radius: 12px 12px 0 0; }
 html[data-sbm-edit="1"] [data-sbm-sec-head]::after,
-html[data-sbm-edit="1"] [data-sbm-agent-head]::after,
 html[data-sbm-edit="1"] [data-sbm-more]::after,
-html[data-sbm-edit="1"] [data-sbm-device-head]::after,
 html[data-sbm-edit="1"] [data-sbm-project]::after {
   border-color: color-mix(in srgb, var(--ui-accent, currentColor) 50%, transparent);
 }
 html[data-sbm-edit="1"] [data-sbm-nav]:hover::after,
 html[data-sbm-edit="1"] [data-sbm-tab]:hover::after,
 html[data-sbm-edit="1"] [data-sbm-sec-head]:hover::after,
-html[data-sbm-edit="1"] [data-sbm-agent-head]:hover::after,
 html[data-sbm-edit="1"] [data-sbm-more]:hover::after,
-html[data-sbm-edit="1"] [data-sbm-device-head]:hover::after,
 html[data-sbm-edit="1"] [data-sbm-project]:hover::after {
   border-width: 2px;
 }
@@ -223,6 +224,11 @@ let bracketAge = false
 let minimizeOnLaunch = false
 let surfaceHiddenNotifications = false
 let showInstalledByDefault = false
+let lastRoute = ''
+const knownBadges = new WeakSet()
+const frameOverlays = new WeakMap()
+let originalPushState = null
+let originalReplaceState = null
 const autoClickedInstalled = new WeakSet()
 let launchMinimizePending = false
 const collapsedAge = new Set()
@@ -282,10 +288,82 @@ function hasNotification(el) {
   return false
 }
 
+function currentRoute() {
+  return window.location.pathname + window.location.search
+}
+
+function badgesNow() {
+  return [...document.querySelectorAll(ALERT_SELECTOR)]
+}
+
 function applyNotificationReveal() {
+  const route = currentRoute()
+  if (route !== lastRoute) {
+    lastRoute = route
+    document.querySelectorAll('[data-sbm-alert-shown]').forEach(el => el.removeAttribute('data-sbm-alert-shown'))
+    // A badge that survives a route change is not a new notification. Keep it
+    // remembered so the hidden row stays hidden until the badge is replaced.
+    badgesNow().forEach(badge => knownBadges.add(badge))
+  }
   if (!surfaceHiddenNotifications || edit) return
+  for (const el of document.querySelectorAll('[data-sbm-off="1"][data-sbm-alert-shown]')) {
+    if (!hasNotification(el)) setFlag(el, 'data-sbm-alert-shown', false)
+  }
   for (const el of document.querySelectorAll('[data-sbm-off="1"]')) {
-    setFlag(el, 'data-sbm-alert-shown', hasNotification(el))
+    const fresh = [...el.querySelectorAll(ALERT_SELECTOR)].some(badge => !knownBadges.has(badge))
+    if (fresh && hasNotification(el)) {
+      for (const badge of el.querySelectorAll(ALERT_SELECTOR)) knownBadges.add(badge)
+      setFlag(el, 'data-sbm-alert-shown', true)
+    }
+  }
+}
+
+function watchNavigation() {
+  const patch = name => {
+    const original = window.history[name]
+    if (typeof original !== 'function' || original.__sbmPatched) return null
+    const wrapped = function (...args) {
+      const result = original.apply(this, args)
+      requestPaint()
+      return result
+    }
+    wrapped.__sbmPatched = true
+    window.history[name] = wrapped
+    return original
+  }
+  originalPushState = patch('pushState')
+  originalReplaceState = patch('replaceState')
+  window.addEventListener('popstate', requestPaint)
+}
+
+function updateHeadingFrames() {
+  const seen = new Set()
+  const specs = [
+    ['[data-sbm-device-head]', 'device'],
+    ['[data-sbm-agent-head]', 'agent']
+  ]
+  for (const [selector, kind] of specs) {
+    for (const heading of document.querySelectorAll(selector)) {
+      const rect = heading.getBoundingClientRect()
+      if (!rect.width || !rect.height) continue
+      let overlay = frameOverlays.get(heading)
+      if (!overlay || !overlay.isConnected) {
+        overlay = document.createElement('div')
+        overlay.setAttribute('data-sbm-frame-overlay', kind)
+        overlay.setAttribute('data-sbm-frame-kind', kind)
+        document.body.appendChild(overlay)
+        frameOverlays.set(heading, overlay)
+      }
+      const pad = kind === 'agent' ? 9 : 0
+      overlay.style.left = `${rect.left - pad}px`
+      overlay.style.top = `${rect.top}px`
+      overlay.style.width = `${rect.width + pad * 2}px`
+      overlay.style.height = `${rect.height}px`
+      seen.add(overlay)
+    }
+  }
+  for (const overlay of document.querySelectorAll('[data-sbm-frame-overlay]')) {
+    if (!seen.has(overlay)) overlay.remove()
   }
 }
 
@@ -655,6 +733,7 @@ function paint() {
   applyDeviceOrder()
   applyNotificationReveal()
   applyInstalledDefault()
+  updateHeadingFrames()
 }
 
 function requestPaint() {
@@ -996,6 +1075,7 @@ function start(ctx) {
   minimizeOnLaunch = Boolean(pluginStorage && typeof pluginStorage.get === 'function' && pluginStorage.get(MIN_KEY, false) === true)
   surfaceHiddenNotifications = Boolean(pluginStorage && typeof pluginStorage.get === 'function' && pluginStorage.get(ALERT_KEY, false) === true)
   showInstalledByDefault = Boolean(pluginStorage && typeof pluginStorage.get === 'function' && pluginStorage.get(INSTALLED_KEY, false) === true)
+  lastRoute = currentRoute()
   launchMinimizePending = minimizeOnLaunch && bracketAge
   state = loadState()
   if (pluginStorage && typeof pluginStorage.get === 'function') {
@@ -1039,6 +1119,9 @@ function start(ctx) {
   document.addEventListener('click', onClickCapture, true)
   document.addEventListener('pointerdown', onContextTarget, true)
   window.addEventListener('keydown', onKeydown, true)
+  window.addEventListener('scroll', updateHeadingFrames, true)
+  window.addEventListener('resize', updateHeadingFrames)
+  watchNavigation()
 
   return () => {
     observer?.disconnect()
@@ -1048,6 +1131,12 @@ function start(ctx) {
     document.removeEventListener('click', onClickCapture, true)
     document.removeEventListener('pointerdown', onContextTarget, true)
     window.removeEventListener('keydown', onKeydown, true)
+    window.removeEventListener('scroll', updateHeadingFrames, true)
+    window.removeEventListener('resize', updateHeadingFrames)
+    window.removeEventListener('popstate', requestPaint)
+    if (originalPushState) window.history.pushState = originalPushState
+    if (originalReplaceState) window.history.replaceState = originalReplaceState
+    document.querySelectorAll('[data-sbm-frame-overlay]').forEach(el => el.remove())
     document.getElementById(STYLE_ID)?.remove()
     document.documentElement.removeAttribute('data-sbm-edit')
     document.querySelectorAll('[data-sbm-edit-btn], [data-sbm-grip]').forEach(el => el.remove())
