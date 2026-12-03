@@ -1390,9 +1390,7 @@ function sessionTargetsForAgent(agentId) {
   for (const row of document.querySelectorAll('[data-session-key]')) {
     const group = row.closest('[data-slot="agent-group"]')
     if (!group || (group.getAttribute('aria-label') || '') !== agentId) continue
-    if (row.closest('[hidden]') || row.closest('[data-sbm-off="1"], [data-sbm-source-off="1"], [data-sbm-age-hidden="1"]')) continue
-    const ageGroup = row.getAttribute('data-sbm-age-group')
-    if (ageGroup && ageGroup !== '__recent__' && collapsedAge.has(`${ageScope(row)}:${ageGroup}`)) continue
+    if (row.closest('[hidden]') || row.closest('[data-sbm-off="1"], [data-sbm-source-off="1"]')) continue
     const section = row.closest('[data-slot="sidebar-group"], .portal-section, [data-sbm-sec-portal]')
     if (section && PINNED_LABELS.has(sectionLabel(section))) continue
     let key = null
@@ -1458,7 +1456,7 @@ function showBulkSessionModal(kind, agentId, targets) {
   const title = document.createElement('h2')
   title.textContent = `${verb} all visible sessions for ${agentId || 'this agent'}?`
   const body = document.createElement('p')
-  body.textContent = `${targets.length} visible session${targets.length === 1 ? '' : 's'} will be ${kind === 'delete' ? 'deleted' : 'archived'}. Pinned sessions are excluded, along with sessions in hidden channels, collapsed brackets and rows hidden from the chat list.`
+  body.textContent = `${targets.length} visible session${targets.length === 1 ? '' : 's'} will be ${kind === 'delete' ? 'deleted' : 'archived'}. Pinned sessions are excluded, along with sessions in hidden channels and rows hidden from the chat list. Sessions inside closed age brackets are included.`
   const row = document.createElement('div')
   row.setAttribute('data-sbm-modal-row', '1')
   const cancel = document.createElement('button')
