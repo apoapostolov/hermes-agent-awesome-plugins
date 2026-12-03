@@ -24,6 +24,7 @@
 - In Hermes Desktop Zen settings, **Minimize Brackets on Launch** starts every date bracket closed when the desktop client opens. It takes effect on the next launch and needs Bracket Sessions by Age to be on.
 - Under **Plugins & Skills**, **Show Installed by Default** opens the Plugins or Skills catalog on its Installed facet. It is off by default and does not change the filter you choose after the page opens.
 - In the right-click menu on a device and under **Channels** in an agent's kebab menu, **Discord**, **Telegram** and **Crons** are checked by default. Both menus use the same rows. Unchecking one hides those sessions only at that level; a device setting does not change agents, and an agent setting does not change its device.
+- In an agent's kebab menu, red **Archive All Sessions** and **Delete All Sessions** act only on sessions still visible for that agent. The confirmation dialog shows the count and states that pinned sessions, hidden channels, collapsed brackets and rows hidden from the chat list are excluded.
 - Date brackets recalculate when a project folder opens. New sessions join the correct caption, and a closed caption stays closed.
 - Dotted edit borders appear above controls and thicken by one pixel on hover.
 - Drag the grip to reorder with a live gap. A grab that never moves isn't saved. Order and hidden choices persist across reloads.

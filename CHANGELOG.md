@@ -1,5 +1,9 @@
 ## [Unreleased]
 
+### Added
+
+- **sidebar-manager:** Agent kebab menus now include red **Archive All Sessions** and **Delete All Sessions** actions with a confirmation dialog. The bulk action covers only visible sessions. Pinned sessions, hidden channels, collapsed brackets and rows hidden from the chat list are excluded, and the dialog says so.
+
 ## [pack 1.27.45] - 2026-12-03
 
 ### Changed

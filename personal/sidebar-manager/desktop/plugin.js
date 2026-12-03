@@ -211,6 +211,46 @@ html[data-sbm-edit="1"] [data-sbm-more]:hover::after,
 html[data-sbm-edit="1"] [data-sbm-project]:hover::after {
   border-width: 2px;
 }
+[data-sbm-danger="1"] { color: var(--ui-red, #f87171) !important; }
+[data-sbm-modal-backdrop] {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483646;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.58);
+  -webkit-app-region: no-drag;
+}
+[data-sbm-modal-card] {
+  width: min(440px, calc(100vw - 48px));
+  box-sizing: border-box;
+  padding: 18px;
+  border: 1px solid var(--ui-stroke-secondary, rgba(242, 242, 242, 0.14));
+  border-radius: 8px;
+  background: var(--ui-bg-panel, #17171a);
+  color: var(--ui-text-primary, #f2f2f2);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5);
+  font-size: 13px;
+}
+[data-sbm-modal-card] h2 { margin: 0 0 10px; font-size: 15px; font-weight: 650; }
+[data-sbm-modal-card] p { margin: 0 0 16px; line-height: 1.5; color: var(--ui-text-secondary, rgba(242, 242, 242, 0.78)); }
+[data-sbm-modal-row] { display: flex; justify-content: flex-end; gap: 8px; }
+[data-sbm-modal-row] button {
+  min-height: 28px;
+  padding: 4px 12px;
+  border-radius: 4px;
+  border: 1px solid var(--ui-stroke-secondary, rgba(242, 242, 242, 0.14));
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+[data-sbm-modal-row] [data-sbm-modal-confirm] {
+  border-color: var(--ui-red, #f87171);
+  color: var(--ui-red, #f87171);
+}
+[data-sbm-modal-row] button:disabled { opacity: 0.5; cursor: default; }
 `
 
 let edit = false
@@ -239,6 +279,7 @@ let launchMinimizePending = false
 const collapsedAge = new Set()
 let lastContextDevice = ''
 let lastContextAgent = ''
+let bulkModal = null
 let observer = null
 let pluginStorage = null
 let prefsDispose = null
@@ -1185,6 +1226,7 @@ function start(ctx) {
     if (originalPushState) window.history.pushState = originalPushState
     if (originalReplaceState) window.history.replaceState = originalReplaceState
     document.querySelectorAll('[data-sbm-frame-overlay]').forEach(el => el.remove())
+    closeBulkModal()
     document.getElementById(STYLE_ID)?.remove()
     document.documentElement.removeAttribute('data-sbm-edit')
     document.querySelectorAll('[data-sbm-edit-btn], [data-sbm-grip]').forEach(el => el.remove())
@@ -1291,6 +1333,7 @@ function makeMenuRow(menu, attrs, label, checked, onClick, anchor) {
   const row = document.createElement('div')
   row.setAttribute('role', attrs.role)
   row.setAttribute(attrs.marker, '1')
+  if (attrs.danger) row.setAttribute('data-sbm-danger', '1')
   if (attrs.role === 'menuitemcheckbox') row.setAttribute('aria-checked', checked ? 'true' : 'false')
   if (native) row.className = native.className
   if (attrs.extraClass) row.className = `${row.className} ${attrs.extraClass}`.trim()
@@ -1339,6 +1382,116 @@ function setOption(options, key, value) {
     if (value && options.channels === false) options.channels = true
   }
   options[key] = value
+}
+
+function sessionTargetsForAgent(agentId) {
+  const targets = []
+  const seen = new Set()
+  for (const row of document.querySelectorAll('[data-session-key]')) {
+    const group = row.closest('[data-slot="agent-group"]')
+    if (!group || (group.getAttribute('aria-label') || '') !== agentId) continue
+    if (row.closest('[hidden]') || row.closest('[data-sbm-off="1"], [data-sbm-source-off="1"], [data-sbm-age-hidden="1"]')) continue
+    const ageGroup = row.getAttribute('data-sbm-age-group')
+    if (ageGroup && ageGroup !== '__recent__' && collapsedAge.has(`${ageScope(row)}:${ageGroup}`)) continue
+    const section = row.closest('[data-slot="sidebar-group"], .portal-section, [data-sbm-sec-portal]')
+    if (section && PINNED_LABELS.has(sectionLabel(section))) continue
+    let key = null
+    try { key = JSON.parse(row.getAttribute('data-session-key') || 'null') } catch { continue }
+    if (!Array.isArray(key) || !key[2]) continue
+    const id = String(key[2])
+    const profile = String(key[1] || 'default')
+    const unique = `${profile}|${id}`
+    if (seen.has(unique)) continue
+    seen.add(unique)
+    targets.push({ id, profile })
+  }
+  return targets
+}
+
+function closeBulkModal() {
+  if (bulkModal) bulkModal.remove()
+  bulkModal = null
+}
+
+async function waitForGateway() {
+  const host = pluginSdk.host
+  for (let i = 0; i < 20; i++) {
+    if (typeof host?.getGateway === 'function' && host.getGateway()) return
+    if (host?.state?.gateway?.get?.() === 'open') return
+    await new Promise(resolve => setTimeout(resolve, 150))
+  }
+}
+
+async function runBulkSessions(kind, targets) {
+  const host = pluginSdk.host
+  if (!host || typeof host.request !== 'function') throw new Error('Gateway requests are unavailable in this build')
+  await waitForGateway()
+  const failures = []
+  for (const { id, profile } of targets) {
+    try {
+      if (kind === 'archive') {
+        await host.request('session.archive', { session_id: id, archived: true, profile })
+      } else {
+        const gateway = typeof host.getGateway === 'function' ? host.getGateway() : null
+        const protocol = gateway?.protocol
+        if (typeof protocol?.retainedMutation !== 'function') throw new Error('Delete needs the current desktop build')
+        const params = protocol.retainedMutation(id, profile, 'delete', {}, true)
+        await host.request('session.mutate', params)
+      }
+    } catch (error) {
+      failures.push(error instanceof Error ? error.message : String(error))
+    }
+  }
+  if (failures.length) throw new Error(`${failures.length} of ${targets.length} sessions failed: ${failures[0]}`)
+}
+
+function showBulkSessionModal(kind, agentId, targets) {
+  closeBulkModal()
+  const verb = kind === 'delete' ? 'Delete' : 'Archive'
+  const backdrop = document.createElement('div')
+  backdrop.setAttribute('data-sbm-modal-backdrop', '1')
+  const card = document.createElement('div')
+  card.setAttribute('data-sbm-modal-card', '1')
+  card.setAttribute('role', 'dialog')
+  card.setAttribute('aria-modal', 'true')
+  card.setAttribute('aria-label', `${verb} all visible sessions`)
+  const title = document.createElement('h2')
+  title.textContent = `${verb} all visible sessions for ${agentId || 'this agent'}?`
+  const body = document.createElement('p')
+  body.textContent = `${targets.length} visible session${targets.length === 1 ? '' : 's'} will be ${kind === 'delete' ? 'deleted' : 'archived'}. Pinned sessions are excluded, along with sessions in hidden channels, collapsed brackets and rows hidden from the chat list.`
+  const row = document.createElement('div')
+  row.setAttribute('data-sbm-modal-row', '1')
+  const cancel = document.createElement('button')
+  cancel.type = 'button'
+  cancel.textContent = 'Cancel'
+  const confirm = document.createElement('button')
+  confirm.type = 'button'
+  confirm.setAttribute('data-sbm-modal-confirm', '1')
+  confirm.setAttribute('data-sbm-danger', '1')
+  confirm.textContent = `${verb} ${targets.length}`
+  confirm.disabled = targets.length === 0
+  cancel.addEventListener('click', closeBulkModal)
+  confirm.addEventListener('click', async () => {
+    confirm.disabled = true
+    cancel.disabled = true
+    confirm.textContent = kind === 'delete' ? 'Deleting…' : 'Archiving…'
+    try {
+      await runBulkSessions(kind, targets)
+      closeBulkModal()
+    } catch (error) {
+      body.textContent = error instanceof Error ? error.message : String(error)
+      confirm.textContent = 'Try again'
+      confirm.disabled = false
+      cancel.disabled = false
+    }
+  })
+  row.append(cancel, confirm)
+  card.append(title, body, row)
+  backdrop.appendChild(card)
+  backdrop.addEventListener('mousedown', event => { if (event.target === backdrop) closeBulkModal() })
+  document.body.appendChild(backdrop)
+  bulkModal = backdrop
+  confirm.focus()
 }
 
 function injectMenuRows() {
@@ -1404,7 +1557,8 @@ function injectMenuRows() {
         role: 'menuitem', marker: 'data-sbm-agent-heading', glyph: 'codicon-broadcast', nativeStyle: true
       }, 'Channels', false, () => {}, items.find(item => /hide from chat list/i.test((item.textContent || '').trim())) || null)
     }
-    const anchor = items.find(item => /hide from chat list/i.test((item.textContent || '').trim())) || null
+    const hideItem = items.find(item => /hide from chat list/i.test((item.textContent || '').trim())) || null
+    const anchor = hideItem
     const options = state.agentOptions[agentId] || { channels: true, crons: true }
     const rows = [
       ['discord', 'Discord'],
@@ -1434,6 +1588,24 @@ function injectMenuRows() {
       separator.setAttribute('data-sbm-agent-separator', '1')
       separator.style.cssText = 'margin:4px -4px;height:1px;background:var(--ui-stroke-tertiary, rgba(242, 242, 242, 0.12))'
       menu.insertBefore(separator, anchor)
+    }
+    const afterHide = hideItem.nextElementSibling || null
+    const openDialog = kind => {
+      const targets = sessionTargetsForAgent(agentId)
+      document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+      showBulkSessionModal(kind, agentId, targets)
+    }
+    if (!menu.querySelector('[data-sbm-agent-archive]')) {
+      makeMenuRow(menu, {
+        role: 'menuitem', marker: 'data-sbm-agent-archive', glyph: 'codicon-archive', nativeStyle: true,
+        danger: true
+      }, 'Archive All Sessions', false, () => openDialog('archive'), afterHide)
+    }
+    if (!menu.querySelector('[data-sbm-agent-delete]')) {
+      makeMenuRow(menu, {
+        role: 'menuitem', marker: 'data-sbm-agent-delete', glyph: 'codicon-trash', nativeStyle: true,
+        danger: true
+      }, 'Delete All Sessions', false, () => openDialog('delete'), afterHide)
     }
   }
 }
