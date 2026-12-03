@@ -1,6 +1,6 @@
 # LIMITATIONS
 
-Public edition of **Sidebar Manager** (`sidebar-manager`). This file records where the listed edition stops short of the personal edition and why. Both editions carry the same copy.
+Public edition of **Hermes Desktop Zen** (`sidebar-manager`). This file records where the listed edition stops short of the personal edition and why. Both editions carry the same copy.
 
 Catalog intake PR: [NousResearch/hermes-agent#115973](https://github.com/NousResearch/hermes-agent/pull/115973). Shared hook wishlist: [#116305](https://github.com/NousResearch/hermes-agent/issues/116305).
 

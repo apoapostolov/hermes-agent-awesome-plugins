@@ -29,7 +29,7 @@
 ## Latest plugin update
 **Better Prompter 1.0.1** (**UPDATED TO HERMES AGENT DESKTOP DEC-2026 RELEASE**) adds a steer glyph in front of every queued message and makes Ctrl the steer modifier. Hold Ctrl and the primary Queue message button reads Steer message; Ctrl+Enter and Ctrl+click send the draft as a steer while a turn runs. Ctrl+Enter now presses the normal Send button when no session has started, so the shortcut works from the first prompt. When no turn is running the queued-row glyph sends that message now. The listed edition keeps its SDK-only Steer button; the personal glyph and Ctrl redirects still reach into app markup. Install the pack for personal, or install `public/better-prompter` by URL, then reload the window.
 
-**Sidebar Manager 1.1.0** (**UPDATED TO HERMES AGENT DESKTOP DEC-2026 RELEASE**) works with the redesigned sidebar. A Customize Tabs entry in the app menu and a glyph after Search chats open edit mode, where rail icons, sidebar sections, devices, agents, projects and Show more hide independently. Each agent's kebab menu has a Channels heading with separate Discord, Telegram and Crons switches, and the settings page adds Bracket Sessions by Age and Minimize Brackets on Launch. Reload the plugin after updating.
+**Hermes Desktop Zen 1.1.0** (**UPDATED TO HERMES AGENT DESKTOP DEC-2026 RELEASE**) works with the redesigned sidebar. A Customize Tabs entry in the app menu and a glyph after Search chats open edit mode, where rail icons, sidebar sections, devices, agents, projects and Show more hide independently. Each agent's kebab menu has a Channels heading with separate Discord, Telegram and Crons switches, and the settings page adds Bracket Sessions by Age and Minimize Brackets on Launch. Reload the plugin after updating.
 
 **Prompt Enhance 1.3.0** (**UPDATED TO HERMES AGENT DESKTOP DEC-2026 RELEASE**) keeps its Enhance and Library buttons on the Send row, immediately left of Voice and Send, so the row no longer wraps and Send stays where it is. The red composer error seen after the desktop update is gone, and in split layouts rewriting now targets the composer that has focus.
 
@@ -129,7 +129,7 @@ Twenty-one plugins are pinned in `hermes-pack.yaml` (pack version 1.27.43). Six 
 | Plugin | What you get |
 | --- | --- |
 | [Better Session Appearance](personal/better-session-appearance/README.md) · [public](public/better-session-appearance/README.md) | Idle color and icons: one for the idle dot, or one for each of the six status dots. A settings switch lets the in-progress dots wear the session color. Auto Rules by title keywords; status icons line up with the session name. |
-| [Sidebar Manager](personal/sidebar-manager/README.md) · [public](public/sidebar-manager/README.md) | Hide and reorder sidebar rows, manage agents and projects, and group sessions by age. |
+| [Hermes Desktop Zen](personal/sidebar-manager/README.md) · [public](public/sidebar-manager/README.md) | Hide and reorder sidebar rows, manage agents and projects, and group sessions by age. |
 | [Drag to Pin Session](personal/drag-to-pin-session/README.md) · [public](public/drag-to-pin-session/README.md) | Drag pin/unpin with lasting order. |
 | [Session Retitler](personal/sessionretitler/README.md) · [public](public/sessionretitler/README.md) | Retitles the session every N titleable user messages, from the latest exchanges. A title you set yourself is never touched. |
 | [Scroll on Switch](personal/scroll-on-switch/README.md) · [public](public/scroll-on-switch/README.md) | Snap to bottom on session switch. Does not fight streaming. |
@@ -224,7 +224,7 @@ This is an independent community project. It does not change Hermes Agent core, 
 - [RSS Reader](personal/rss-reader/README.md)
 - [Scroll on Switch](personal/scroll-on-switch/README.md)
 - [Session Retitler](personal/sessionretitler/README.md)
-- [Sidebar Manager](personal/sidebar-manager/README.md)
+- [Hermes Desktop Zen](personal/sidebar-manager/README.md)
 - [Vercel Agent Desktop Support](personal/vercel-agent-desktop-support/README.md)
 - [Voice Gate](personal/voice-gate/README.md) (not in the pack)
 

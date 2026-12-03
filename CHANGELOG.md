@@ -1,5 +1,18 @@
 ## [Unreleased]
 
+### Added
+
+- **sidebar-manager:** New off-by-default setting Surface Hidden Sections if they have Notifications. Hidden sidebar rows carrying an unread dot or count stay visible until the badge clears, then hide again.
+- **sidebar-manager:** New off-by-default setting Show Installed by Default under Plugins & Skills. Opening the Plugins or Skills catalog starts on Installed instead of the available list, without changing a filter chosen later.
+
+### Changed
+
+- **sidebar-manager:** Both editions now read Hermes Desktop Zen in the UI and docs. The plugin id stays `sidebar-manager`, so installs and settings keep their keys.
+
+### Fixed
+
+- **sidebar-manager:** In edit mode the dashed frame around an agent heading now matches the device heading's width, and the device frame paints above its sticky heading instead of behind it.
+
 ## [better-prompter 1.0.1] - 2026-12-02
 
 ### Fixed

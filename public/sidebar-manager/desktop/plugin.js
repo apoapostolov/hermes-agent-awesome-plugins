@@ -1,5 +1,5 @@
 /**
- * Sidebar Manager for Hermes (public / listed edition).
+ * Hermes Desktop Zen for Hermes (public / listed edition).
  *
  * A statusbar chip opens a dialog: toggle the sidebar's core nav rows on/off
  * and reorder them. Prefs are contributed through the SDK's
@@ -203,7 +203,7 @@ function Chip() {
 
 export default {
   id: ID,
-  name: 'Sidebar Manager',
+  name: 'Hermes Desktop Zen',
   description:
     'Hide and reorder the sidebar core nav rows from a statusbar dialog (SDK sidebarNav.prefs).',
   defaultEnabled: false,

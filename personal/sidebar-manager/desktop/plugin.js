@@ -1,5 +1,5 @@
 /**
- * Sidebar Manager — Hermes desktop plugin.
+ * Hermes Desktop Zen — Hermes desktop plugin.
  *
  * A dim list-ordered glyph after Search chats, or Customize Tabs on the Chats
  * rail button's right-click menu, enters edit mode.
@@ -23,6 +23,8 @@ const NEW_TOUR = 'sidebar-nav-new-session'
 const TOP_KEY = 'local.thisDeviceAlwaysOnTop'
 const AGE_KEY = 'local.bracketSessionsByAge'
 const MIN_KEY = 'local.minimizeBracketsOnLaunch'
+const ALERT_KEY = 'local.surfaceHiddenSectionsWithNotifications'
+const INSTALLED_KEY = 'local.showInstalledByDefault'
 const PORTAL_NAV = '[data-slot="global-nav"] button[data-nav-spot], [data-slot="global-nav"] button[aria-label]'
 const PORTAL_SECTION = '[data-slot="sidebar"] .portal-section'
 const PORTAL_NAV_BY_LABEL = {
@@ -62,7 +64,7 @@ const EXT_NAV_BY_LABEL = {
 }
 
 const CSS = `
-html:not([data-sbm-edit="1"]) [data-sbm-off="1"] { display: none !important; }
+html:not([data-sbm-edit="1"]) [data-sbm-off="1"]:not([data-sbm-alert-shown="1"]) { display: none !important; }
 html[data-sbm-edit="1"] [data-sbm-off="1"] {
   opacity: 0.38;
   filter: grayscale(0.15);
@@ -165,6 +167,7 @@ html[data-sbm-edit="1"] [data-sbm-sec-head],
 html[data-sbm-edit="1"] [data-sbm-agent-head],
 html[data-sbm-edit="1"] [data-sbm-more],
 html[data-sbm-edit="1"] [data-sbm-device],
+html[data-sbm-edit="1"] [data-sbm-device-head],
 html[data-sbm-edit="1"] [data-sbm-project] {
   position: relative;
 }
@@ -173,7 +176,7 @@ html[data-sbm-edit="1"] [data-sbm-tab]::after,
 html[data-sbm-edit="1"] [data-sbm-sec-head]::after,
 html[data-sbm-edit="1"] [data-sbm-agent-head]::after,
 html[data-sbm-edit="1"] [data-sbm-more]::after,
-html[data-sbm-edit="1"] [data-sbm-device]::after,
+html[data-sbm-edit="1"] [data-sbm-device-head]::after,
 html[data-sbm-edit="1"] [data-sbm-project]::after {
   content: '';
   position: absolute;
@@ -184,10 +187,15 @@ html[data-sbm-edit="1"] [data-sbm-project]::after {
   pointer-events: none;
   z-index: 2147483647;
 }
+/* Agent headings sit inside the machine card's agent inset. Extend their dashed
+   frame by the agent inset plus the card pad so it matches the device heading. */
+html[data-sbm-edit="1"] [data-sbm-agent-head]::after {
+  inset-inline: calc(-1 * (var(--portal-sidebar-agent-inset, 0.25rem) + var(--portal-sidebar-machine-pad, 0.3125rem)));
+}
 html[data-sbm-edit="1"] [data-sbm-sec-head]::after,
 html[data-sbm-edit="1"] [data-sbm-agent-head]::after,
 html[data-sbm-edit="1"] [data-sbm-more]::after,
-html[data-sbm-edit="1"] [data-sbm-device]::after,
+html[data-sbm-edit="1"] [data-sbm-device-head]::after,
 html[data-sbm-edit="1"] [data-sbm-project]::after {
   border-color: color-mix(in srgb, var(--ui-accent, currentColor) 50%, transparent);
 }
@@ -196,7 +204,7 @@ html[data-sbm-edit="1"] [data-sbm-tab]:hover::after,
 html[data-sbm-edit="1"] [data-sbm-sec-head]:hover::after,
 html[data-sbm-edit="1"] [data-sbm-agent-head]:hover::after,
 html[data-sbm-edit="1"] [data-sbm-more]:hover::after,
-html[data-sbm-edit="1"] [data-sbm-device]:hover::after,
+html[data-sbm-edit="1"] [data-sbm-device-head]:hover::after,
 html[data-sbm-edit="1"] [data-sbm-project]:hover::after {
   border-width: 2px;
 }
@@ -213,6 +221,9 @@ let sessionSources = {}
 let thisDeviceTop = false
 let bracketAge = false
 let minimizeOnLaunch = false
+let surfaceHiddenNotifications = false
+let showInstalledByDefault = false
+const autoClickedInstalled = new WeakSet()
 let launchMinimizePending = false
 const collapsedAge = new Set()
 let lastContextDevice = ''
@@ -254,6 +265,41 @@ function loadState() {
 
 function listOf(value) {
   return Array.isArray(value) ? value.map(String).filter(Boolean) : []
+}
+
+const ALERT_SELECTOR = '[data-slot="rail-alert"], [data-attention="unread"], .portal-hidden-dot[data-attention="unread"], [data-glyph="dot"][data-state="unread"], .portal-nav-row-count'
+
+function hasNotification(el) {
+  if (!el) return false
+  if (el.matches('[data-slot="rail-alert"], [data-attention="unread"]')) return true
+  for (const badge of el.querySelectorAll(ALERT_SELECTOR)) {
+    if (badge.classList?.contains('portal-nav-row-count')) {
+      const count = Number((badge.textContent || '').trim())
+      if (!Number.isFinite(count) || count <= 0) continue
+    }
+    return true
+  }
+  return false
+}
+
+function applyNotificationReveal() {
+  if (!surfaceHiddenNotifications || edit) return
+  for (const el of document.querySelectorAll('[data-sbm-off="1"]')) {
+    setFlag(el, 'data-sbm-alert-shown', hasNotification(el))
+  }
+}
+
+function applyInstalledDefault() {
+  if (!showInstalledByDefault) return
+  const tab = new URLSearchParams(window.location.search || '').get('tab')
+  if (tab !== 'plugins' && tab !== 'skills') return
+  for (const button of document.querySelectorAll('button[aria-pressed]')) {
+    const label = (button.textContent || '') + ' ' + (button.getAttribute('aria-label') || '')
+    if (!/installed/i.test(label)) continue
+    if (button.getAttribute('aria-pressed') !== 'false' || autoClickedInstalled.has(button)) continue
+    autoClickedInstalled.add(button)
+    button.click()
+  }
 }
 
 function saveState() {
@@ -607,6 +653,8 @@ function paint() {
   paintSessions()
   paintAgeDividers()
   applyDeviceOrder()
+  applyNotificationReveal()
+  applyInstalledDefault()
 }
 
 function requestPaint() {
@@ -848,6 +896,20 @@ function SettingsPage({ ctx }) {
     ctx.storage?.set?.(MIN_KEY, next)
     minimizeOnLaunch = next
   }
+  const [alertOn, setAlertOn] = useState(Boolean(ctx.storage && typeof ctx.storage.get === 'function' && ctx.storage.get(ALERT_KEY, false) === true))
+  const changeAlert = next => {
+    setAlertOn(next)
+    ctx.storage?.set?.(ALERT_KEY, next)
+    surfaceHiddenNotifications = next
+    paint()
+  }
+  const [installedOn, setInstalledOn] = useState(Boolean(ctx.storage && typeof ctx.storage.get === 'function' && ctx.storage.get(INSTALLED_KEY, false) === true))
+  const changeInstalled = next => {
+    setInstalledOn(next)
+    ctx.storage?.set?.(INSTALLED_KEY, next)
+    showInstalledByDefault = next
+    paint()
+  }
   const ToggleRow = pluginSdk.ToggleRow
   const control = ToggleRow
     ? jsx(ToggleRow, {
@@ -894,6 +956,35 @@ function SettingsPage({ ctx }) {
         'aria-label': 'Minimize Brackets on Launch',
         onChange: event => changeMin(event.target.checked),
       }),
+    ToggleRow
+      ? jsx(ToggleRow, {
+        checked: alertOn,
+        id: 'sbm-surface-hidden-notifications',
+        label: 'Surface Hidden Sections if they have Notifications',
+        description: 'Keep a hidden sidebar row visible while it carries an unread dot or count. It hides again as soon as the badge clears.',
+        onChange: changeAlert,
+      })
+      : jsx('input', {
+        type: 'checkbox',
+        checked: alertOn,
+        'aria-label': 'Surface Hidden Sections if they have Notifications',
+        onChange: event => changeAlert(event.target.checked),
+      }),
+    jsx('h3', { style: { margin: '16px 0 8px', fontSize: '1rem' }, children: 'Plugins & Skills' }),
+    ToggleRow
+      ? jsx(ToggleRow, {
+        checked: installedOn,
+        id: 'sbm-show-installed-by-default',
+        label: 'Show Installed by Default',
+        description: 'Open the Plugins or Skills catalog on its Installed facet instead of the available list. A filter you choose after opening stays yours.',
+        onChange: changeInstalled,
+      })
+      : jsx('input', {
+        type: 'checkbox',
+        checked: installedOn,
+        'aria-label': 'Show Installed by Default',
+        onChange: event => changeInstalled(event.target.checked),
+      }),
   ] })
 }
 
@@ -903,6 +994,8 @@ function start(ctx) {
   thisDeviceTop = Boolean(pluginStorage && typeof pluginStorage.get === 'function' && pluginStorage.get(TOP_KEY, false) === true)
   bracketAge = Boolean(pluginStorage && typeof pluginStorage.get === 'function' && pluginStorage.get(AGE_KEY, false) === true)
   minimizeOnLaunch = Boolean(pluginStorage && typeof pluginStorage.get === 'function' && pluginStorage.get(MIN_KEY, false) === true)
+  surfaceHiddenNotifications = Boolean(pluginStorage && typeof pluginStorage.get === 'function' && pluginStorage.get(ALERT_KEY, false) === true)
+  showInstalledByDefault = Boolean(pluginStorage && typeof pluginStorage.get === 'function' && pluginStorage.get(INSTALLED_KEY, false) === true)
   launchMinimizePending = minimizeOnLaunch && bracketAge
   state = loadState()
   if (pluginStorage && typeof pluginStorage.get === 'function') {
@@ -959,6 +1052,8 @@ function start(ctx) {
     document.documentElement.removeAttribute('data-sbm-edit')
     document.querySelectorAll('[data-sbm-edit-btn], [data-sbm-grip]').forEach(el => el.remove())
     document.querySelectorAll('[data-sbm-device]').forEach(el => el.removeAttribute('data-sbm-device'))
+    document.querySelectorAll('[data-sbm-device-head]').forEach(el => el.removeAttribute('data-sbm-device-head'))
+    document.querySelectorAll('[data-sbm-alert-shown]').forEach(el => el.removeAttribute('data-sbm-alert-shown'))
   document.querySelectorAll('[data-sbm-project], [data-sbm-agent-item], [data-sbm-agent-head], [data-sbm-more], [data-sbm-sec-head]').forEach(el => {
     el.removeAttribute('data-sbm-project')
     el.removeAttribute('data-sbm-agent-item')
@@ -1491,6 +1586,7 @@ function paintPortal() {
     device.setAttribute('data-sbm-id', id)
     device.setAttribute('data-sbm-kind', 'device')
     setFlag(device, 'data-sbm-off', deviceHidden.has(id))
+    if (heading) heading.setAttribute('data-sbm-device-head', id)
   }
   const projectHidden = new Set(state.projectHidden)
   const agentHidden = new Set(state.agentHidden)
@@ -1548,14 +1644,14 @@ function paintPortal() {
 
 export default {
   id: ID,
-  name: 'Sidebar Manager',
+  name: 'Hermes Desktop Zen',
   description: 'Reorder and hide sidebar nav rows, sections and agent devices from a dim glyph after Search chats.',
   defaultEnabled: false,
   register(ctx) {
     if (typeof ctx.registerSettingsPage === 'function') {
       ctx.registerSettingsPage({
         id: ID,
-        title: 'Sidebar Manager',
+        title: 'Hermes Desktop Zen',
         icon: 'list-unordered',
         order: 70,
         render: () => jsx(SettingsPage, { ctx }),

@@ -1,6 +1,6 @@
 <div align="center">
   <a href="https://github.com/NousResearch/hermes-agent"><img src="https://github.com/user-attachments/assets/ac2f5702-c842-4b2e-9340-737481fa0ece" width="96" height="96" alt="Nous Research Hermes mark" /></a>
-  <h1>Sidebar Manager</h1>
+  <h1>Hermes Desktop Zen</h1>
   <strong>Hide and reorder the sidebar's core nav rows.</strong>
   <p>A statusbar chip opens a dialog: toggle each row on or off, and move it up or down.</p>
   <p>
@@ -10,7 +10,7 @@
 </div>
 
 <div align="center">
-  <img src="docs/hero.png" width="100%" alt="Sidebar Manager" />
+  <img src="docs/hero.png" width="100%" alt="Hermes Desktop Zen" />
 </div>
 
 ## What You Can Do
@@ -42,7 +42,7 @@ Or install the whole pack:
 hermes plugins pack install https://raw.githubusercontent.com/apoapostolov/hermes-agent-awesome-plugins/main/hermes-pack.yaml
 ```
 
-Enable **Sidebar Manager** under **Capabilities → Plugins**, then toggle it off and on once so the desktop loader picks it up.
+Enable **Hermes Desktop Zen** under **Capabilities → Plugins**, then toggle it off and on once so the desktop loader picks it up.
 
 ## Requirements / Limits
 
