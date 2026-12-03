@@ -188,6 +188,7 @@ html[data-sbm-edit="1"] [data-sbm-project]::after {
 /* Heading frames are body-level overlays. A pseudo-element or outline on the
    heading is clipped by the agent row's overflow and the machine card's rounded
    corners, so the visible frame ends up narrower and behind the header. */
+html:not([data-sbm-edit="1"]) [data-sbm-frame-overlay] { display: none !important; }
 [data-sbm-frame-overlay] {
   position: fixed;
   box-sizing: border-box;
@@ -197,6 +198,7 @@ html[data-sbm-edit="1"] [data-sbm-project]::after {
   z-index: 2147483647;
 }
 [data-sbm-frame-overlay][data-sbm-frame-kind="device"] { border-radius: 12px 12px 0 0; }
+[data-sbm-frame-overlay][data-sbm-frame-hover="1"] { border-width: 2px; }
 html[data-sbm-edit="1"] [data-sbm-sec-head]::after,
 html[data-sbm-edit="1"] [data-sbm-more]::after,
 html[data-sbm-edit="1"] [data-sbm-project]::after {
@@ -227,6 +229,7 @@ let showInstalledByDefault = false
 let lastRoute = ''
 const knownBadges = new WeakSet()
 const frameOverlays = new WeakMap()
+const frameHoverArmed = new WeakSet()
 let originalPushState = null
 let originalReplaceState = null
 const autoClickedInstalled = new WeakSet()
@@ -337,6 +340,10 @@ function watchNavigation() {
 }
 
 function updateHeadingFrames() {
+  if (!edit) {
+    document.querySelectorAll('[data-sbm-frame-overlay]').forEach(el => el.remove())
+    return
+  }
   const seen = new Set()
   const specs = [
     ['[data-sbm-device-head]', 'device'],
@@ -353,6 +360,15 @@ function updateHeadingFrames() {
         overlay.setAttribute('data-sbm-frame-kind', kind)
         document.body.appendChild(overlay)
         frameOverlays.set(heading, overlay)
+      }
+      if (!frameHoverArmed.has(heading)) {
+        frameHoverArmed.add(heading)
+        heading.addEventListener('mouseenter', () => {
+          frameOverlays.get(heading)?.setAttribute('data-sbm-frame-hover', '1')
+        })
+        heading.addEventListener('mouseleave', () => {
+          frameOverlays.get(heading)?.removeAttribute('data-sbm-frame-hover')
+        })
       }
       const pad = kind === 'agent' ? 9 : 0
       overlay.style.left = `${rect.left - pad}px`
