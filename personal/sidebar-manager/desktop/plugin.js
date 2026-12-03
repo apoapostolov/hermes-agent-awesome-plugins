@@ -233,6 +233,8 @@ const frameHoverArmed = new WeakSet()
 let originalPushState = null
 let originalReplaceState = null
 const autoClickedInstalled = new WeakSet()
+const autoOpenedFilters = new WeakSet()
+const autoClosedFilters = new WeakSet()
 let launchMinimizePending = false
 const collapsedAge = new Set()
 let lastContextDevice = ''
@@ -383,16 +385,46 @@ function updateHeadingFrames() {
   }
 }
 
+function catalogFiltersTrigger() {
+  for (const el of document.querySelectorAll('button,[role="button"]')) {
+    const label = (el.getAttribute('aria-label') || '').trim()
+    const text = (el.textContent || '').trim()
+    const rect = el.getBoundingClientRect()
+    if (rect.width <= 0 || rect.height <= 0) continue
+    if (label.startsWith('Filters') || text === 'Filters') return el
+  }
+  return null
+}
+
+function visibleInstalledButton() {
+  for (const leaf of document.querySelectorAll('*')) {
+    if (leaf.children.length) continue
+    if (!/^Installed$/i.test((leaf.textContent || '').trim())) continue
+    const button = leaf.closest('button,[role="button"]')
+    if (!button || button.getAttribute('aria-pressed') !== 'false' || autoClickedInstalled.has(button)) continue
+    const rect = button.getBoundingClientRect()
+    if (rect.width > 0 && rect.height > 0) return button
+  }
+  return null
+}
+
 function applyInstalledDefault() {
-  if (!showInstalledByDefault) return
-  const tab = new URLSearchParams(window.location.search || '').get('tab')
-  if (tab !== 'plugins' && tab !== 'skills') return
-  for (const button of document.querySelectorAll('button[aria-pressed]')) {
-    const label = (button.textContent || '') + ' ' + (button.getAttribute('aria-label') || '')
-    if (!/installed/i.test(label)) continue
-    if (button.getAttribute('aria-pressed') !== 'false' || autoClickedInstalled.has(button)) continue
-    autoClickedInstalled.add(button)
-    button.click()
+  if (!showInstalledByDefault || !document.querySelector('[data-catalog-filters]')) return
+  const installed = visibleInstalledButton()
+  if (installed) {
+    autoClickedInstalled.add(installed)
+    installed.click()
+    const close = catalogFiltersTrigger()
+    if (close && !autoClosedFilters.has(close)) {
+      autoClosedFilters.add(close)
+      close.click()
+    }
+    return
+  }
+  const trigger = catalogFiltersTrigger()
+  if (trigger && !autoOpenedFilters.has(trigger)) {
+    autoOpenedFilters.add(trigger)
+    trigger.click()
   }
 }
 
