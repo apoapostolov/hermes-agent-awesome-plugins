@@ -5,9 +5,9 @@
  * rail button's right-click menu, enters edit mode.
  * In edit mode, nav rows (Skills, Messaging, plugin pages, …) and session
  * sections (Pinned, Recents, platforms, Cron jobs) can be clicked on/off
- * and reordered from a grip with a pointer-driven lift, a landing line and
- * animated neighbor displacement.
- * Order and hidden ids persist in localStorage.
+ * and reordered from a grip with live HTML5 gap-opening, same idea as
+ * provider-status and RSS Reader. Off items stay dim until you leave edit
+ * mode, then they hide. Order and hidden ids persist in localStorage.
  */
 
 import { SIDEBAR_NAV_PREFS_AREA } from '@hermes/plugin-sdk'
@@ -30,20 +30,13 @@ const PORTAL_SECTION = '[data-slot="sidebar"] .portal-section'
 const PORTAL_NAV_BY_LABEL = {
   Chats: 'new-session',
   Agents: 'profiles',
-  Profiles: 'profiles',
   Connections: 'messaging',
   Capabilities: 'capabilities',
-  'Hermes Market': 'capabilities',
   Library: 'artifacts',
   Routines: 'cron',
   Notifications: 'notifications',
   System: 'system',
-  Settings: 'settings',
 }
-// Chats and the settings foot are fixed UI. Chats may still be reordered, but
-// neither can be dimmed away; the settings foot also keeps its anchored slot.
-const LOCKED_HIDE_NAV = new Set(['new-session', 'settings', 'system'])
-const LOCKED_ORDER_NAV = new Set(['settings', 'system'])
 // The rail's ids changed with the redesign: Connections took Messaging's job,
 // and core nav rows are declared in simplified-global-nav.tsx. Keep the user's
 // old ids in storage; translate only at the contribution boundary.
@@ -118,48 +111,6 @@ html[data-sbm-edit="1"] [data-sbm-grip] { display: inline-flex; }
   opacity: 0.42;
   outline: 1px dashed color-mix(in srgb, var(--ui-accent, currentColor) 70%, transparent);
   outline-offset: -1px;
-}
-html[data-sbm-edit="1"] [data-sbm-id][data-sbm-kind] { position: relative; }
-html[data-sbm-edit="1"] [data-sbm-drop-before="1"]::before,
-html[data-sbm-edit="1"] [data-sbm-drop-after="1"]::after {
-  content: '';
-  position: absolute;
-  left: 6px;
-  right: 6px;
-  height: 2px;
-  border-radius: 2px;
-  background: var(--ui-accent, var(--theme-primary, currentColor));
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ui-accent, currentColor) 28%, transparent),
-              0 0 10px color-mix(in srgb, var(--ui-accent, currentColor) 45%, transparent);
-  z-index: 4;
-  pointer-events: none;
-  transform-origin: center;
-  animation: sbm-drop-line 140ms cubic-bezier(.2, .8, .2, 1);
-}
-html[data-sbm-edit="1"] [data-sbm-drop-before="1"]::before { top: -1px; }
-html[data-sbm-edit="1"] [data-sbm-drop-after="1"]::after { bottom: -1px; }
-@keyframes sbm-drop-line {
-  from { opacity: 0; transform: scaleX(0.55); }
-  to { opacity: 1; transform: scaleX(1); }
-}
-[data-sbm-lift] {
-  position: fixed !important;
-  z-index: 2147483000;
-  pointer-events: none !important;
-  margin: 0 !important;
-  box-sizing: border-box;
-  opacity: 0.97;
-  border: 1px solid color-mix(in srgb, var(--ui-accent, currentColor) 42%, transparent);
-  border-radius: 8px;
-  background: var(--ui-bg-panel, var(--ui-card, #17171a));
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.32), 0 3px 10px rgba(0, 0, 0, 0.22);
-  transform-origin: center;
-  will-change: transform;
-}
-@media (prefers-reduced-motion: reduce) {
-  html[data-sbm-edit="1"] [data-sbm-drop-before="1"]::before,
-  html[data-sbm-edit="1"] [data-sbm-drop-after="1"]::after { animation: none; }
-  [data-sbm-lift] { box-shadow: 0 6px 16px rgba(0, 0, 0, 0.24); }
 }
 [data-sbm-tab][data-sbm-tab-off="1"] {
   display: none !important;
@@ -305,10 +256,8 @@ html[data-sbm-edit="1"] [data-sbm-project]:hover::after {
 let edit = false
 let state = emptyState()
 let drag = null
-let pending = null
 let didDrag = false
 let clickGuard = false
-let gripClickGuard = false
 let scheduled = false
 let rest = null
 let sessionSources = {}
@@ -339,7 +288,7 @@ const dragArmed = new WeakSet()
 function emptyState() {
   return {
     navOrder: [], navHidden: [], secOrder: [], secHidden: [],
-    deviceHidden: [], deviceOptions: {}, agentOptions: {}, projectHidden: [], agentHidden: [], moreHidden: [], tabHidden: [], tabOrder: [],
+    deviceHidden: [], deviceOptions: {}, agentOptions: {}, projectHidden: [], agentHidden: [], moreHidden: [], tabHidden: [],
   }
 }
 
@@ -360,7 +309,6 @@ function loadState() {
       deviceOptions: data.deviceOptions && typeof data.deviceOptions === 'object' ? data.deviceOptions : {},
       agentOptions: data.agentOptions && typeof data.agentOptions === 'object' ? data.agentOptions : {},
       tabHidden: listOf(data.tabHidden),
-      tabOrder: listOf(data.tabOrder),
     }
   } catch {
     return emptyState()
@@ -575,153 +523,6 @@ function setFlag(el, name, on) {
   }
 }
 
-const reorderAnimations = new WeakMap()
-const activeReorderAnimations = new Set()
-const LIFT_EASE = 'cubic-bezier(0.23, 1, 0.32, 1)'
-
-function reducedMotion() {
-  return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-}
-
-function clearDropIndicator() {
-  for (const el of document.querySelectorAll('[data-sbm-drop-before], [data-sbm-drop-after]')) {
-    el.removeAttribute('data-sbm-drop-before')
-    el.removeAttribute('data-sbm-drop-after')
-  }
-}
-
-function applyDropIndicator(kind, ids, rows, group = null) {
-  if (!group) clearDropIndicator()
-  if (!drag || drag.kind !== kind) return
-  const scopeRows = group ? rows.filter(row => row.group === group) : rows
-  const scopeIds = ids.filter(id => scopeRows.some(row => row.id === id))
-  const rest = scopeIds.filter(id => id !== drag.id)
-  const before = rest.length > drag.dropIndex
-  const markerId = before ? rest[drag.dropIndex] : rest[rest.length - 1]
-  if (!markerId) return
-  const markerEl = rowMap(scopeRows).get(markerId)?.el
-  if (!markerEl) return
-  setFlag(markerEl, before ? 'data-sbm-drop-before' : 'data-sbm-drop-after', true)
-}
-
-function rowGroup(el, kind) {
-  if (kind !== 'nav') return null
-  return el.closest('[data-slot="rail-core"], [data-slot="rail-plugins"], .portal-rail-foot') || el.parentElement
-}
-
-function kindRows(kind, group = null) {
-  const out = []
-  for (const el of document.querySelectorAll(`[data-sbm-id][data-sbm-kind="${kind}"]`)) {
-    if (group && rowGroup(el, kind) !== group) continue
-    const box = el.getBoundingClientRect()
-    if (!box.width && !box.height) continue
-    out.push({ el, id: el.getAttribute('data-sbm-id'), box, group: rowGroup(el, kind) })
-  }
-  return out
-}
-
-function rowLayoutTop(el) {
-  let top = 0
-  for (let node = el; node; node = node.offsetParent) top += node.offsetTop || 0
-  if (top) return top
-  return el.getBoundingClientRect().top + (window.scrollY || 0)
-}
-
-function dropIndexFromPoint(kind, y, draggingId, group = null) {
-  const rest = kindRows(kind, group).filter(row => row.id !== draggingId)
-  const pointerY = y + (window.scrollY || 0)
-  for (let i = 0; i < rest.length; i++) {
-    if (pointerY < rowLayoutTop(rest[i].el) + (rest[i].el.offsetHeight || rest[i].box.height) / 2) return i
-  }
-  return rest.length
-}
-
-function globalDropIndexFor(kind, group, localIndex, draggingId) {
-  const global = orderFor(kind, currentOrderIds(kind))
-  const restGlobal = global.filter(id => id !== draggingId)
-  const restGroup = kindRows(kind, group).map(row => row.id).filter(id => id !== draggingId)
-  if (!restGroup.length) return restGlobal.length
-  if (localIndex >= restGroup.length) return restGlobal.indexOf(restGroup[restGroup.length - 1]) + 1
-  return restGlobal.indexOf(restGroup[localIndex])
-}
-
-function captureRowRects(kind, group = null) {
-  const rects = new Map()
-  for (const row of kindRows(kind, group)) rects.set(row.id, row.box)
-  return rects
-}
-
-function animateRowRects(rects, kind, group = null, draggingId = null) {
-  if (!rects || !rects.size || reducedMotion()) return
-  for (const row of kindRows(kind, group)) {
-    if (row.id === draggingId) continue
-    const before = rects.get(row.id)
-    if (!before) continue
-    const dx = before.left - row.box.left
-    const dy = before.top - row.box.top
-    if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue
-    const running = reorderAnimations.get(row.el)
-    if (running) running.cancel()
-    if (typeof row.el.animate !== 'function') continue
-    const animation = row.el.animate(
-      [{ transform: `translate3d(${dx}px, ${dy}px, 0)` }, { transform: 'translate3d(0, 0, 0)' }],
-      { duration: 260, easing: LIFT_EASE },
-    )
-    reorderAnimations.set(row.el, animation)
-    activeReorderAnimations.add(animation)
-    const clear = () => {
-      activeReorderAnimations.delete(animation)
-      reorderAnimations.delete(row.el)
-    }
-    animation.onfinish = animation.oncancel = clear
-  }
-}
-
-function createLiftClone(rowEl, rect) {
-  const clone = rowEl.cloneNode(true)
-  clone.removeAttribute('data-slot')
-  clone.removeAttribute('data-sbm-id')
-  clone.removeAttribute('data-sbm-kind')
-  clone.removeAttribute('data-sbm-dragging')
-  clone.removeAttribute('data-sbm-drop-before')
-  clone.removeAttribute('data-sbm-drop-after')
-  clone.setAttribute('data-sbm-lift', '1')
-  clone.setAttribute('aria-hidden', 'true')
-  Object.assign(clone.style, {
-    left: `${rect.left}px`, top: `${rect.top}px`,
-    width: `${rect.width}px`, height: `${rect.height}px`,
-  })
-  document.body.appendChild(clone)
-  return clone
-}
-
-function moveLiftClone(dx, dy) {
-  if (!drag?.clone) return
-  drag.lastDx = dx
-  drag.lastDy = dy
-  drag.clone.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(${reducedMotion() ? 1 : 1.04})`
-}
-
-function settleLiftClone(done, d = drag) {
-  if (!d?.clone) return done?.()
-  const clone = d.clone
-  const rowEl = d.el
-  const finalRect = d.landingRect || kindRows(d.kind, d.group).find(row => row.id === d.id)?.box
-  const targetX = finalRect ? finalRect.left - d.rect.left : d.lastDx
-  const targetY = finalRect ? finalRect.top - d.rect.top : d.lastDy
-  const finish = () => {
-    clone.remove()
-    if (rowEl) rowEl.style.opacity = ''
-    done?.()
-  }
-  if (reducedMotion() || typeof clone.animate !== 'function') return finish()
-  const animation = clone.animate([
-    { transform: `translate3d(${d.lastDx}px, ${d.lastDy}px, 0) scale(${reducedMotion() ? 1 : 1.04})`, opacity: 0.97 },
-    { transform: `translate3d(${targetX}px, ${targetY}px, 0) scale(1)`, opacity: 1 },
-  ], { duration: 260, easing: LIFT_EASE })
-  animation.onfinish = animation.oncancel = finish
-}
-
 function setEdit(on) {
   edit = Boolean(on)
   const root = document.documentElement
@@ -839,14 +640,15 @@ function ensureGrip(host) {
   if (!grip) {
     grip = document.createElement('span')
     grip.setAttribute('data-sbm-grip', '1')
-    grip.draggable = false
+    grip.draggable = true
     grip.title = 'Drag to reorder'
     grip.innerHTML = '<i class="codicon codicon-gripper" aria-hidden="true"></i>'
     host.insertBefore(grip, host.firstChild)
-    grip.addEventListener('pointerdown', event => {
+    grip.addEventListener('dragstart', event => {
       const el = event.currentTarget.closest('[data-sbm-id]')
-      if (el) onGripPointerDown(event, el)
+      if (el) onGripStart(event, el)
     })
+    grip.addEventListener('dragend', onGripEnd)
   }
   return grip
 }
@@ -910,7 +712,7 @@ function hiddenSet(kind) {
 }
 
 function orderFor(kind, live) {
-  const saved = kind === 'nav' ? state.navOrder : kind === 'tab' ? state.tabOrder : state.secOrder
+  const saved = kind === 'nav' ? state.navOrder : state.secOrder
   return mergeOrder(saved, live)
 }
 
@@ -918,9 +720,6 @@ function writeOrder(kind, next) {
   if (kind === 'nav') {
     if (sameList(state.navOrder, next)) return
     state.navOrder = next
-  } else if (kind === 'tab') {
-    if (sameList(state.tabOrder, next)) return
-    state.tabOrder = next
   } else {
     if (sameList(state.secOrder, next)) return
     state.secOrder = next
@@ -956,7 +755,7 @@ function orderedEls(rows, ids) {
 
 function currentDragIds() {
   if (!drag) return null
-  return previewOrder(drag.ids, drag.id, drag.globalDropIndex ?? drag.dropIndex)
+  return previewOrder(drag.ids, drag.id, drag.dropIndex)
 }
 
 function paintNav() {
@@ -980,7 +779,6 @@ function paintNav() {
   }
   const newLi = newSessionButton()?.closest('[data-slot="sidebar-menu-item"]') || null
   applyOrder(ul, orderedEls(rows, ids), newLi)
-  applyDropIndicator('nav', ids, rows)
 }
 
 function paintSections() {
@@ -1010,7 +808,6 @@ function paintSections() {
     setFlag(row.el, 'data-sbm-dragging', Boolean(drag && drag.kind === 'sec' && drag.id === row.id))
   }
   applyOrder(parent, orderedEls(rows, ids), null)
-  applyDropIndicator('sec', ids, rows)
 }
 
 function paint() {
@@ -1037,120 +834,77 @@ function requestPaint() {
   })
 }
 
-function currentOrderIds(kind) {
-  if (kind === 'nav') {
-    const rows = collectNav().rows
-    return rows.length ? liveIds(rows) : portalNavIds()
-  }
-  if (kind === 'tab') return liveIds(collectTabs().rows)
-  return liveIds(collectSections().rows)
-}
-
-function onGripPointerDown(event, rowEl) {
-  if (event.button !== 0 || !edit || drag) return
+function onGripStart(event, rowEl) {
   const id = rowEl.getAttribute('data-sbm-id')
   const kind = rowEl.getAttribute('data-sbm-kind')
-  if (!id || !kind || (kind === 'nav' && LOCKED_ORDER_NAV.has(id))) return
-  event.preventDefault()
-  event.stopPropagation()
-  gripClickGuard = true
-  setTimeout(() => { gripClickGuard = false }, 500)
-  const ids = currentOrderIds(kind)
-  const box = rowEl.getBoundingClientRect()
-  pending = {
-    rowEl, id, kind, ids, fromIndex: ids.indexOf(id),
-    pointerId: event.pointerId, startX: event.clientX, startY: event.clientY,
-    rect: { left: box.left, top: box.top, width: box.width, height: box.height },
+  if (!id || !kind || !edit) {
+    event.preventDefault()
+    return
   }
-  try { event.currentTarget.setPointerCapture?.(event.pointerId) } catch { /* capture is best-effort */ }
+  const rows = kind === 'nav' ? collectNav().rows : collectSections().rows
+  const live = rows.length ? liveIds(rows) : (kind === 'nav' ? portalNavIds() : [])
+  const ids = orderFor(kind, live)
+  const from = ids.indexOf(id)
+  drag = { id, kind, ids, dropIndex: from < 0 ? 0 : from }
+  didDrag = false
+  event.dataTransfer.setData('text/plain', id)
+  event.dataTransfer.setData(MIME, `${kind}:${id}`)
+  event.dataTransfer.effectAllowed = 'move'
+  try {
+    event.dataTransfer.setDragImage(rowEl, 18, 12)
+  } catch {
+    /* some engines reject setDragImage on a detached-looking node */
+  }
+  setFlag(rowEl, 'data-sbm-dragging', true)
 }
 
-function liftPending(event) {
-  const p = pending
-  if (!p) return
-  pending = null
-  const clone = createLiftClone(p.rowEl, p.rect)
-  drag = {
-    id: p.id, kind: p.kind, ids: p.ids, fromIndex: p.fromIndex,
-    group: rowGroup(p.rowEl, p.kind),
-    dropIndex: p.fromIndex,
-    globalDropIndex: p.fromIndex,
-    rect: p.rect, el: p.rowEl, clone,
-    pointerId: p.pointerId, startX: p.startX, startY: p.startY,
-    lastDx: 0, lastDy: 0,
-  }
-  p.rowEl.style.opacity = '0'
-  moveLiftClone(event.clientX - p.startX, event.clientY - p.startY)
+function updateDropFromPoint(event, overEl) {
+  if (!drag || !overEl) return
+  const overId = overEl.getAttribute('data-sbm-id')
+  const overKind = overEl.getAttribute('data-sbm-kind')
+  if (!overId || overKind !== drag.kind) return
+  const rect = overEl.getBoundingClientRect()
+  const after = event.clientY > rect.top + rect.height / 2
+  const next = dropIndexAt(drag.ids, drag.id, overId, after)
+  if (next === null || next === drag.dropIndex) return
+  drag.dropIndex = next
   didDrag = true
   paint()
 }
 
-function updateReorderFromPoint(y) {
+function onDragOver(event) {
   if (!drag) return
-  const next = dropIndexFromPoint(drag.kind, y, drag.id, drag.group)
-  if (next === null || next === drag.dropIndex) return
-  const rects = captureRowRects(drag.kind, drag.group)
-  drag.dropIndex = next
-  drag.globalDropIndex = globalDropIndexFor(drag.kind, drag.group, next, drag.id)
-  paint()
-  animateRowRects(rects, drag.kind, drag.group, drag.id)
-  }
-
-function onReorderPointerMove(event) {
-  if (pending && event.pointerId === pending.pointerId) {
-    const dx = event.clientX - pending.startX
-    const dy = event.clientY - pending.startY
-    if (Math.hypot(dx, dy) < 3) return
-    liftPending(event)
-  }
-  if (!drag || event.pointerId !== drag.pointerId) return
+  const over = event.target.closest('[data-sbm-id]')
+  if (!over || over.getAttribute('data-sbm-kind') !== drag.kind) return
   event.preventDefault()
-  moveLiftClone(event.clientX - drag.startX, event.clientY - drag.startY)
-  updateReorderFromPoint(event.clientY)
+  event.dataTransfer.dropEffect = 'move'
+  updateDropFromPoint(event, over)
 }
 
-function finishReorder(commit) {
-  if (!drag) { pending = null; return }
-  const d = drag
-  // Capture the preview slot before React can re-render the rail back to its
-  // old order; the clone must land where the separator already pointed.
-  d.landingRect = kindRows(d.kind, d.group).find(row => row.id === d.id)?.box || d.rect
-  if (commit) writeOrder(d.kind, previewOrder(d.ids, d.id, d.globalDropIndex ?? d.dropIndex))
+function commitDrag() {
+  if (!drag) return
+  const next = previewOrder(drag.ids, drag.id, drag.dropIndex)
+  const kind = drag.kind
   drag = null
+  writeOrder(kind, next)
   paint()
-  requestAnimationFrame(() => {
-    if (drag) return
-    const rects = captureRowRects(d.kind, d.group)
-    paint()
-    animateRowRects(rects, d.kind, d.group, d.id)
-  })
+}
+
+function onDrop(event) {
+  if (!drag) return
+  event.preventDefault()
+  commitDrag()
+}
+
+function onGripEnd() {
+  if (drag) commitDrag()
   if (didDrag) {
     clickGuard = true
-    setTimeout(() => { clickGuard = false }, 0)
+    setTimeout(() => {
+      clickGuard = false
+    }, 0)
   }
-  settleLiftClone(() => {
-    didDrag = false
-  }, d)
-}
-
-function onReorderPointerUp(event) {
-  if (drag && event.pointerId !== drag.pointerId) return
-  if (pending && event.pointerId !== pending.pointerId) return
-  finishReorder(Boolean(drag))
-}
-
-function onReorderPointerCancel(event) {
-  if (drag && event.pointerId !== drag.pointerId) return
-  if (pending && event.pointerId !== pending.pointerId) return
-  if (drag) {
-    drag.dropIndex = drag.fromIndex
-    drag.globalDropIndex = drag.fromIndex
-    const rects = captureRowRects(drag.kind, drag.group)
-    paint()
-    animateRowRects(rects, drag.kind, drag.group, drag.id)
-    }
-  pending = null
-  finishReorder(false)
+  didDrag = false
 }
 
 function isTrailingSectionAction(event, group) {
@@ -1185,8 +939,7 @@ function onClickCapture(event) {
     setTimeout(() => document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })), 0)
     return
   }
-  if (gripClickGuard || clickGuard || pending || drag || didDrag) {
-    gripClickGuard = false
+  if (clickGuard) {
     event.preventDefault()
     event.stopPropagation()
     return
@@ -1205,7 +958,7 @@ function onClickCapture(event) {
   const portalNav = event.target.closest('[data-sbm-nav]')
   if (portalNav) {
     const id = portalNav.getAttribute('data-sbm-nav')
-    if (id && !LOCKED_HIDE_NAV.has(id) && !event.target.closest('[data-sbm-grip]')) {
+    if (id && !event.target.closest('[data-sbm-grip]')) {
       event.preventDefault()
       event.stopPropagation()
       toggleHidden('nav', id)
@@ -1273,7 +1026,6 @@ function onClickCapture(event) {
   const kind = row.getAttribute('data-sbm-kind')
   const id = row.getAttribute('data-sbm-id')
   if (!kind || !id) return
-  if (kind === 'nav' && LOCKED_HIDE_NAV.has(id)) return
   if (kind === 'sec') {
     const header = row.firstElementChild
     if (!header || !header.contains(event.target)) return
@@ -1285,12 +1037,6 @@ function onClickCapture(event) {
 }
 
 function onKeydown(event) {
-  if (event.key === 'Escape' && (drag || pending)) {
-    event.preventDefault()
-    event.stopPropagation()
-    onReorderPointerCancel({ pointerId: drag?.pointerId ?? pending.pointerId })
-    return
-  }
   if (event.key === 'Escape' && edit) {
     event.stopPropagation()
     setEdit(false)
@@ -1435,7 +1181,6 @@ function start(ctx) {
           deviceOptions: saved.deviceOptions && typeof saved.deviceOptions === 'object' ? saved.deviceOptions : {},
           agentOptions: saved.agentOptions && typeof saved.agentOptions === 'object' ? saved.agentOptions : {},
           tabHidden: listOf(saved.tabHidden),
-          tabOrder: listOf(saved.tabOrder),
         }
       }
     } catch { /* fall back to the legacy key */ }
@@ -1458,9 +1203,8 @@ function start(ctx) {
   })
   observer.observe(document.body, { childList: true, subtree: true })
 
-  document.addEventListener('pointermove', onReorderPointerMove, true)
-  document.addEventListener('pointerup', onReorderPointerUp, true)
-  document.addEventListener('pointercancel', onReorderPointerCancel, true)
+  document.addEventListener('dragover', onDragOver, true)
+  document.addEventListener('drop', onDrop, true)
   document.addEventListener('click', onClickCapture, true)
   document.addEventListener('pointerdown', onContextTarget, true)
   window.addEventListener('keydown', onKeydown, true)
@@ -1471,9 +1215,8 @@ function start(ctx) {
   return () => {
     observer?.disconnect()
     observer = null
-    document.removeEventListener('pointermove', onReorderPointerMove, true)
-    document.removeEventListener('pointerup', onReorderPointerUp, true)
-    document.removeEventListener('pointercancel', onReorderPointerCancel, true)
+    document.removeEventListener('dragover', onDragOver, true)
+    document.removeEventListener('drop', onDrop, true)
     document.removeEventListener('click', onClickCapture, true)
     document.removeEventListener('pointerdown', onContextTarget, true)
     window.removeEventListener('keydown', onKeydown, true)
@@ -1509,21 +1252,10 @@ function start(ctx) {
       el.removeAttribute('data-sbm-kind')
       el.removeAttribute('data-sbm-off')
       el.removeAttribute('data-sbm-dragging')
-      el.style.transition = ''
-      el.style.transform = ''
-    })
-    document.querySelectorAll('[data-sbm-drop-before], [data-sbm-drop-after]').forEach(el => {
-      el.removeAttribute('data-sbm-drop-before')
-      el.removeAttribute('data-sbm-drop-after')
     })
     prefsDispose?.()
     prefsDispose = null
-    for (const animation of activeReorderAnimations) animation.cancel?.()
-    activeReorderAnimations.clear()
-    document.querySelector('[data-sbm-lift]')?.remove()
-    drag?.clone?.remove()
     drag = null
-    pending = null
     edit = false
     pluginStorage = null
   }
@@ -2116,69 +1848,13 @@ function tabId(tab) {
   return tab.getAttribute('data-pane-tab-id') || tab.getAttribute('aria-label') || ''
 }
 
-function collectTabs() {
-  const tabs = [...document.querySelectorAll('[data-slot="pane-tab"]')]
-  const parent = tabs[0]?.parentElement || null
-  const rows = []
-  for (const tab of tabs) {
+function paintTabs() {
+  const hidden = new Set(state.tabHidden)
+  for (const tab of document.querySelectorAll('[data-slot="pane-tab"]')) {
     const id = tabId(tab)
     if (!id) continue
-    rows.push({ el: tab, id, kind: 'tab' })
-  }
-  return { parent, rows }
-}
-
-function tabGripHost(tab) {
-  return tab
-}
-
-function paintTabs() {
-  const { parent, rows } = collectTabs()
-  if (!parent || !rows.length) return
-  const hidden = new Set(state.tabHidden)
-  const live = liveIds(rows)
-  const ids = drag && drag.kind === 'tab' ? currentDragIds() : orderFor('tab', live)
-  if (!(drag && drag.kind === 'tab') && !sameList(state.tabOrder, ids)) {
-    state.tabOrder = ids
-    saveState()
-  }
-  for (const row of rows) {
-    markRow(row)
-    setFlag(row.el, 'data-sbm-tab-off', hidden.has(row.id))
-    placeGrip(row, tabGripHost(row.el))
-  }
-  applyOrder(parent, orderedEls(rows, ids), null)
-  applyDropIndicator('tab', ids, rows)
-}
-
-function applyPortalNavOrder(buttons) {
-  const rows = []
-  for (const btn of buttons) {
-    const id = portalNavId(btn)
-    if (!id) continue
-    const group = rowGroup(btn, 'nav')
-    if (!group) continue
-    rows.push({ el: btn, id, group })
-  }
-  if (!rows.length) return
-  clearDropIndicator()
-  const ids = drag && drag.kind === 'nav' ? currentDragIds() : orderFor('nav', rows.map(row => row.id))
-  for (const group of new Set(rows.map(row => row.group))) {
-    const groupRows = rows.filter(row => row.group === group)
-    const live = new Set(groupRows.map(row => row.id))
-    const ordered = ids.filter(id => live.has(id))
-    for (const row of groupRows) {
-      if (!ordered.includes(row.id)) ordered.push(row.id)
-    }
-    const movable = ordered.filter(id => !LOCKED_ORDER_NAV.has(id))
-    applyOrder(group, orderedEls(groupRows, movable), null)
-    const pinned = groupRows
-      .filter(row => LOCKED_ORDER_NAV.has(row.id))
-      .map(row => ({ el: row.el, index: [...group.children].indexOf(row.el) }))
-    for (const pin of pinned) group.insertBefore(pin.el, group.children[pin.index] || null)
-    if (!drag || drag.kind !== 'nav' || groupRows.some(row => row.id === drag.id)) {
-      applyDropIndicator('nav', ids, groupRows, group)
-    }
+    tab.setAttribute('data-sbm-tab', id)
+    setFlag(tab, 'data-sbm-tab-off', hidden.has(id))
   }
 }
 
@@ -2192,24 +1868,18 @@ function paintPortal() {
     setFlag(btn, 'data-sbm-id', true)
     btn.setAttribute('data-sbm-id', id)
     btn.setAttribute('data-sbm-kind', 'nav')
-    if (LOCKED_HIDE_NAV.has(id) && state.navHidden.includes(id)) {
-      state.navHidden = state.navHidden.filter(hiddenId => hiddenId !== id)
-      hidden.delete(id)
-      saveState()
-    }
     setFlag(btn, 'data-sbm-off', hidden.has(id))
-    setFlag(btn, 'data-sbm-dragging', Boolean(drag && drag.kind === 'nav' && drag.id === id))
     if (edit) {
-      btn.draggable = false
+      btn.draggable = true
       if (!dragArmed.has(btn)) {
         dragArmed.add(btn)
-        btn.addEventListener('pointerdown', event => onGripPointerDown(event, btn))
+        btn.addEventListener('dragstart', event => onGripStart(event, btn))
+        btn.addEventListener('dragend', onGripEnd)
       }
     } else if (btn.draggable) {
       btn.draggable = false
     }
   }
-  applyPortalNavOrder(buttons)
   const parent = document.querySelector('.portal-sidebar-sections')
   if (!parent) return
   const groups = [...parent.querySelectorAll(PORTAL_SECTION)].filter(group => portalSectionId(group))

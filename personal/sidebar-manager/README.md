@@ -27,7 +27,7 @@
 - In an agent's kebab menu, red **Archive All Sessions** and **Delete All Sessions** act only on sessions still visible for that agent. The confirmation dialog shows the count and states that pinned sessions, hidden channels and rows hidden from the chat list are excluded, while sessions inside closed age brackets are included.
 - Date brackets recalculate when a project folder opens. New sessions join the correct caption, and a closed caption stays closed.
 - Dotted edit borders appear above controls and thicken by one pixel on hover.
-- Drag the grip to reorder rail icons, session sections and visible pane tabs. The grabbed icon lifts into a floating, shadowed copy that follows the pointer; the others in its rail group slide aside to open its slot, and an accent line shows where it lands. Release settles it, Escape cancels back to the original order, and a grip press never toggles the icon's hidden state. Chats and Settings are protected: Chats can move but cannot be hidden, and Settings stays fixed in its rail foot. Order and hidden choices persist across reloads.
+- Drag the grip to reorder with a live gap. A grab that never moves isn't saved. Order and hidden choices persist across reloads.
 ## Install
 
 Requires [Hermes Agent](https://github.com/NousResearch/hermes-agent) **0.21.0 or newer**.
