@@ -3,7 +3,7 @@
 ### Changed
 
 - **sidebar-manager:** Reverted the rail reorder and edit-mode click work back to the last released `sidebar-manager-v1.1.1` tree. The later lift, drop marker, tab reorder and rail protection changes broke hide/show clicks in edit mode, so the released click and hide behavior is restored. The broken tree is kept outside the repository for later investigation.
-- **sidebar-manager:** Kept the released `sidebar-manager-v1.1.1` rail reorder behavior unchanged. The later lift, drop separator, CSS-order anchoring and tab reorder work was removed again. The retained changes are narrow: `Hermes Market` maps to `capabilities` so that row accepts click-to-dim, the Agents row can be hidden and shown in edit mode, Settings is explicitly protected from being hidden, and dimmed rail buttons get a muted colour with a short transition so Agents visibly changes shade. The broken tree is kept outside the repository for later investigation.
+- **sidebar-manager:** Kept the released `sidebar-manager-v1.1.1` rail reorder behavior unchanged. The later lift, drop separator, CSS-order anchoring and tab reorder work was removed again. The retained changes are narrow: `Hermes Market` maps to `capabilities` so that row accepts click-to-dim, the Agents row can be hidden and shown in edit mode, Settings is explicitly protected from being hidden, dimmed rail buttons get a muted colour with a short transition, and shown rail rows use the app's bright active ink so a restored Kanban icon matches the other destinations. The broken tree is kept outside the repository for later investigation.
 
 ## [voice-gate 1.4.5] - 2026-12-04
 
