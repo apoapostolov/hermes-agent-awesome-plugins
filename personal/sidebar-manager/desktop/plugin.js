@@ -112,9 +112,25 @@ html[data-sbm-edit="1"] [data-sbm-grip] { display: inline-flex; }
   outline: 1px dashed color-mix(in srgb, var(--ui-accent, currentColor) 70%, transparent);
   outline-offset: -1px;
 }
-html[data-sbm-edit="1"] [data-sbm-id][data-sbm-kind] { position: relative; }
+html[data-sbm-edit="1"] [data-sbm-id][data-sbm-kind],
+html[data-sbm-edit="1"] [data-sbm-drop-slot="1"] { position: relative; }
+html[data-sbm-edit="1"] [data-sbm-drop-slot="1"] {
+  flex: 0 0 auto;
+  border: 1px dashed color-mix(in srgb, var(--ui-accent, currentColor) 55%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ui-accent, currentColor) 9%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui-accent, currentColor) 12%, transparent);
+  pointer-events: none;
+  animation: sbm-slot-in 180ms cubic-bezier(.2, .8, .2, 1);
+}
+@keyframes sbm-slot-in {
+  from { opacity: 0; transform: scale(0.9); }
+  to { opacity: 1; transform: scale(1); }
+}
 html[data-sbm-edit="1"] [data-sbm-drop-before="1"]::before,
-html[data-sbm-edit="1"] [data-sbm-drop-after="1"]::after {
+html[data-sbm-edit="1"] [data-sbm-drop-after="1"]::after,
+html[data-sbm-edit="1"] [data-sbm-drop-slot="1"][data-sbm-drop-before="1"]::before,
+html[data-sbm-edit="1"] [data-sbm-drop-slot="1"][data-sbm-drop-after="1"]::after {
   content: '';
   position: absolute;
   left: 6px;
@@ -686,6 +702,28 @@ function createLiftClone(rowEl, rect) {
   return clone
 }
 
+function createDropSlot(rect) {
+  const slot = document.createElement('div')
+  slot.setAttribute('data-sbm-drop-slot', '1')
+  slot.style.width = `${rect.width}px`
+  slot.style.height = `${rect.height}px`
+  return slot
+}
+
+function insertDropSlot(index) {
+  if (!drag?.slot || !drag.group) return
+  const rest = kindRows(drag.kind, drag.group).filter(row => row.el !== drag.el)
+  const ref = rest[index]?.el || null
+  if (ref) drag.group.insertBefore(drag.slot, ref)
+  else drag.group.appendChild(drag.slot)
+}
+
+function setSlotIndicator(after) {
+  if (!drag?.slot) return
+  setFlag(drag.slot, 'data-sbm-drop-before', !after)
+  setFlag(drag.slot, 'data-sbm-drop-after', after)
+}
+
 function moveLiftClone(dx, dy) {
   if (!drag?.clone) return
   drag.lastDx = dx
@@ -702,7 +740,10 @@ function settleLiftClone(done, d = drag) {
   const targetY = finalRect ? finalRect.top - d.rect.top : d.lastDy
   const finish = () => {
     clone.remove()
-    if (rowEl) rowEl.style.opacity = ''
+    if (rowEl) {
+      rowEl.style.display = ''
+      rowEl.style.opacity = ''
+    }
     done?.()
   }
   if (reducedMotion() || typeof clone.animate !== 'function') return finish()
@@ -967,8 +1008,10 @@ function paintNav() {
     setFlag(row.el, 'data-sbm-dragging', Boolean(drag && drag.kind === 'nav' && drag.id === row.id))
   }
   const newLi = newSessionButton()?.closest('[data-slot="sidebar-menu-item"]') || null
-  applyOrder(ul, orderedEls(rows, ids), newLi)
-  applyDropIndicator('nav', ids, rows)
+  if (!(drag && drag.kind === 'nav' && drag.slot)) {
+    applyOrder(ul, orderedEls(rows, ids), newLi)
+    applyDropIndicator('nav', ids, rows)
+  }
 }
 
 function paintSections() {
@@ -997,8 +1040,10 @@ function paintSections() {
     placeGrip(row, host)
     setFlag(row.el, 'data-sbm-dragging', Boolean(drag && drag.kind === 'sec' && drag.id === row.id))
   }
-  applyOrder(parent, orderedEls(rows, ids), null)
-  applyDropIndicator('sec', ids, rows)
+  if (!(drag && drag.kind === 'sec' && drag.slot)) {
+    applyOrder(parent, orderedEls(rows, ids), null)
+    applyDropIndicator('sec', ids, rows)
+  }
 }
 
 function paint() {
@@ -1057,16 +1102,20 @@ function liftPending(event) {
   if (!p) return
   pending = null
   const clone = createLiftClone(p.rowEl, p.rect)
+  const slot = createDropSlot(p.rect)
+  const group = rowGroup(p.rowEl, p.kind)
   drag = {
     id: p.id, kind: p.kind, ids: p.ids, fromIndex: p.fromIndex,
-    group: rowGroup(p.rowEl, p.kind),
+    group, slot,
     dropIndex: p.fromIndex,
     globalDropIndex: p.fromIndex,
     rect: p.rect, el: p.rowEl, clone,
     pointerId: p.pointerId, startX: p.startX, startY: p.startY,
     lastDx: 0, lastDy: 0,
   }
-  p.rowEl.style.opacity = '0'
+  p.rowEl.style.display = 'none'
+  insertDropSlot(p.fromIndex)
+  setSlotIndicator(false)
   moveLiftClone(event.clientX - p.startX, event.clientY - p.startY)
   didDrag = true
   paint()
@@ -1079,6 +1128,9 @@ function updateReorderFromPoint(y) {
   const rects = captureRowRects(drag.kind, drag.group)
   drag.dropIndex = next
   drag.globalDropIndex = globalDropIndexFor(drag.kind, drag.group, next, drag.id)
+  insertDropSlot(next)
+  const restCount = kindRows(drag.kind, drag.group).filter(row => row.el !== drag.el).length
+  setSlotIndicator(next >= restCount)
   paint()
   animateRowRects(rects, drag.kind, drag.group, drag.id)
   }
@@ -1101,7 +1153,9 @@ function finishReorder(commit) {
   const d = drag
   // Capture the preview slot before React can re-render the rail back to its
   // old order; the clone must land where the separator already pointed.
-  d.landingRect = kindRows(d.kind, d.group).find(row => row.id === d.id)?.box || d.rect
+  d.landingRect = d.slot?.getBoundingClientRect() || kindRows(d.kind, d.group).find(row => row.id === d.id)?.box || d.rect
+  d.slot?.remove()
+  if (d.el) d.el.style.display = ''
   if (commit) writeOrder(d.kind, previewOrder(d.ids, d.id, d.globalDropIndex ?? d.dropIndex))
   drag = null
   paint()
@@ -1130,12 +1184,14 @@ function onReorderPointerCancel(event) {
   if (drag && event.pointerId !== drag.pointerId) return
   if (pending && event.pointerId !== pending.pointerId) return
   if (drag) {
+    const rects = captureRowRects(drag.kind, drag.group)
+    drag.slot?.remove()
+    if (drag.el) drag.el.style.display = ''
     drag.dropIndex = drag.fromIndex
     drag.globalDropIndex = drag.fromIndex
-    const rects = captureRowRects(drag.kind, drag.group)
     paint()
     animateRowRects(rects, drag.kind, drag.group, drag.id)
-    }
+  }
   pending = null
   finishReorder(false)
 }
@@ -1506,6 +1562,7 @@ function start(ctx) {
     for (const animation of activeReorderAnimations) animation.cancel?.()
     activeReorderAnimations.clear()
     document.querySelector('[data-sbm-lift]')?.remove()
+    document.querySelector('[data-sbm-drop-slot]')?.remove()
     drag?.clone?.remove()
     drag = null
     pending = null
@@ -2121,6 +2178,7 @@ function applyPortalNavOrder(buttons) {
     rows.push({ el: btn, id, group })
   }
   if (!rows.length) return
+  if (drag && drag.kind === 'nav' && drag.slot) return
   clearDropIndicator()
   const ids = drag && drag.kind === 'nav' ? currentDragIds() : orderFor('nav', rows.map(row => row.id))
   for (const group of new Set(rows.map(row => row.group))) {
