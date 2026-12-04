@@ -2,7 +2,7 @@
 
 ### Changed
 
-- **sidebar-manager:** Rail and section reordering now draws an accent separator at the drop position and animates the other rows into their new places, instead of snapping them into order.
+- **sidebar-manager:** Rail and section reordering is now a pointer-driven lift: the grabbed row rises with a soft shadow and follows the pointer, neighboring rows slide into place with a 260ms ease-out, and an accent separator marks the exact landing slot. Escape or cancel restores the previous order, and reduced motion keeps the same state without the lift scale. This replaces the browser's default drag ghost, which offered no legible lift or displacement.
 
 ## [sidebar-manager 1.1.1] - 2026-12-03
 
