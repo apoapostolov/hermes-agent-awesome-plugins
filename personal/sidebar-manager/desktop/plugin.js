@@ -117,6 +117,33 @@ html[data-sbm-edit="1"] [data-sbm-grip] { display: inline-flex; }
   outline: 1px dashed color-mix(in srgb, var(--ui-accent, currentColor) 70%, transparent);
   outline-offset: -1px;
 }
+html[data-sbm-edit="1"] [data-sbm-id][data-sbm-kind] { position: relative; }
+html[data-sbm-edit="1"] [data-sbm-drop-before="1"]::before,
+html[data-sbm-edit="1"] [data-sbm-drop-after="1"]::after {
+  content: '';
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--ui-accent, var(--theme-primary, currentColor));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ui-accent, currentColor) 28%, transparent),
+              0 0 10px color-mix(in srgb, var(--ui-accent, currentColor) 45%, transparent);
+  z-index: 4;
+  pointer-events: none;
+  transform-origin: center;
+  animation: sbm-drop-line 140ms cubic-bezier(.2, .8, .2, 1);
+}
+html[data-sbm-edit="1"] [data-sbm-drop-before="1"]::before { top: -1px; }
+html[data-sbm-edit="1"] [data-sbm-drop-after="1"]::after { bottom: -1px; }
+@keyframes sbm-drop-line {
+  from { opacity: 0; transform: scaleX(0.55); }
+  to { opacity: 1; transform: scaleX(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-sbm-edit="1"] [data-sbm-drop-before="1"]::before,
+  html[data-sbm-edit="1"] [data-sbm-drop-after="1"]::after { animation: none; }
+}
 [data-sbm-tab][data-sbm-tab-off="1"] {
   display: none !important;
 }
@@ -1863,10 +1890,29 @@ function paintTabs() {
   }
 }
 
+function clearDropIndicator() {
+  for (const el of document.querySelectorAll('[data-sbm-drop-before], [data-sbm-drop-after]')) {
+    el.removeAttribute('data-sbm-drop-before')
+    el.removeAttribute('data-sbm-drop-after')
+  }
+}
+
+function applyNavDropIndicator(ids, buttons) {
+  if (!drag || drag.kind !== 'nav') return
+  const rest = ids.filter(id => id !== drag.id)
+  const before = rest.length > drag.dropIndex
+  const markerId = before ? rest[drag.dropIndex] : rest[rest.length - 1]
+  if (!markerId) return
+  const markerEl = buttons.find(btn => portalNavId(btn) === markerId)
+  if (markerEl) setFlag(markerEl, before ? 'data-sbm-drop-before' : 'data-sbm-drop-after', true)
+}
+
 function paintPortal() {
   const buttons = [...document.querySelectorAll(PORTAL_NAV)]
   const hidden = new Set(state.navHidden)
   const navIds = drag && drag.kind === 'nav' ? currentDragIds() : orderFor('nav', portalNavIds())
+  clearDropIndicator()
+  if (drag && drag.kind === 'nav') applyNavDropIndicator(navIds, buttons)
   for (const btn of buttons) {
     const id = portalNavId(btn)
     if (!id) continue
