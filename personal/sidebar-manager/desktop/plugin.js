@@ -30,8 +30,10 @@ const PORTAL_SECTION = '[data-slot="sidebar"] .portal-section'
 const PORTAL_NAV_BY_LABEL = {
   Chats: 'new-session',
   Agents: 'profiles',
+  Profiles: 'profiles',
   Connections: 'messaging',
   Capabilities: 'capabilities',
+  'Hermes Market': 'capabilities',
   Library: 'artifacts',
   Routines: 'cron',
   Notifications: 'notifications',
