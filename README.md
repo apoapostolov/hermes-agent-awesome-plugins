@@ -27,6 +27,8 @@
 </div>
 
 ## Latest plugin update
+**Voice Gate 1.4.6** (**UPDATED TO HERMES AGENT DESKTOP DEC-2026 RELEASE**) protects only real Markdown tables from the em-dash scan. A table needs its delimiter row, with or without outer pipes, before its cells are masked; a lone line with pipes stays prose and still gets a finding. Install `public/voice-gate` by URL, or the personal edition from your own source, then reload the window.
+
 **Voice Gate 1.4.5** (**UPDATED TO HERMES AGENT DESKTOP DEC-2026 RELEASE**) no longer reports an em dash in a Markdown table cell as prose. The scan masks table rows, so a table-only file no longer gets a finding that the review's preservation guard refuses to let you repair. Prose outside tables keeps the explicit no-dash rule, and bullet label separators remain formatting. Install `public/voice-gate` by URL, or the personal edition from your own source, then reload the window.
 
 **Provider Status 1.6.11** (**UPDATED TO HERMES AGENT DESKTOP DEC-2026 RELEASE**) shows Claude Pro/Max session and weekly quota on the Anthropic chip without an API key in the personal edition, using Hermes' read-only account usage snapshot. A quota poll starts no process, refreshes no login and stores no token. Both editions label the chip Claude, map the `claude`, `claude-code`, `claude-subscription` and `claude-subscription-directsdk-experimental` Hermes IDs to it, and keep parallel quota-cache writes from dropping another provider's entry. The listed edition keeps its API-key probe. Install the pack for personal, or install `public/provider-status` by URL, then reload the window.

@@ -22,6 +22,9 @@ class EmDashPolicy(unittest.TestCase):
             '- The server is ready — retry it.': 1,
             '- Status — The request failed — retry it.': 1,
             '| Item | Value |\n| --- | --- |\n| Status | Failed — retry it. |': 0,
+            'Item | Value\n--- | ---\nStatus | Failed — retry it.\n': 0,
+            '| Status — Failed |\n': 1,
+            '| Item | Value |\n| Status | Failed — retry it. |\n': 1,
             'Use `left — right` as the example.': 0,
             '```text\nThe request failed — retry it.\n```\n': 0,
         }
@@ -35,8 +38,13 @@ class EmDashPolicy(unittest.TestCase):
                     found = gate.rules.gate_findings(result, POLICY, str(file))
                     self.assertEqual(any('em dash' in item for item in found), count > 0)
 
+    def test_pipe_less_table_rows_are_protected(self):
+        before = 'Item | Value\n--- | ---\nStatus | Failed — retry it.\n'
+        after = before.replace(' — ', '; ')
+        self.assertIn('tables', gate.editorial.preservation(before, after)['errors'])
+
     def test_table_cells_do_not_block_review(self):
-        before = '| @finance | Geld: Einnahmen, Ausgaben, Preise — bewegt nie Geld |\n'
+        before = '| Item | Value |\n| --- | --- |\n| Status | Failed — retry it. |\n'
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'REPORT.md'
             path.write_text(before, encoding='utf-8')
