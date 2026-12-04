@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -32,6 +33,9 @@ PROVIDER_TO_PID: dict[str, str] = {
     "openrouter": "openrouter",
     "tavily": "tavily",
     "anthropic": "anthropic",
+    "claude": "anthropic", "claude-code": "anthropic",
+    "claude-subscription": "anthropic",
+    "claude-subscription-directsdk-experimental": "anthropic",
     "groq": "groq",
     "cerebras": "cerebras",
     "moonshot": "moonshot",
@@ -56,7 +60,7 @@ _SHORT = {
     "opencode": "Go",
     "openrouter": "OR",
     "openai": "OA",
-    "anthropic": "AN",
+    "anthropic": "Claude",
     "groq": "GQ",
     "cerebras": "CB",
     "moonshot": "Kimi",
@@ -179,27 +183,33 @@ def load(root: Path) -> dict[str, Any]:
     }
 
 
+# One dashboard polls providers in parallel, so the read-modify-replace has to
+# be one critical section or the last writer drops every other provider row.
+_upsert_lock = threading.Lock()
+
+
 def upsert(root: Path, pid: str, data: dict[str, Any]) -> None:
     if not pid:
         return
     snapshot = sanitize_status(pid, data if isinstance(data, dict) else {})
     path = cache_path(root)
-    current = load(root)
-    providers = dict(current.get("providers") or {})
-    providers[pid] = snapshot
-    payload = {"updated_at": time.time(), "providers": providers}
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(prefix="quota-cache-", suffix=".tmp", dir=str(path.parent))
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            json.dump(payload, handle, indent=2)
-        os.replace(tmp, path)
-    except Exception:
+    with _upsert_lock:
+        current = load(root)
+        providers = dict(current.get("providers") or {})
+        providers[pid] = snapshot
+        payload = {"updated_at": time.time(), "providers": providers}
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(prefix="quota-cache-", suffix=".tmp", dir=str(path.parent))
         try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-        raise
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                json.dump(payload, handle, indent=2)
+            os.replace(tmp, path)
+        except Exception:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
 
 
 def for_provider(root: Path, provider: str | None) -> dict[str, Any] | None:

@@ -5,6 +5,20 @@
 - **sidebar-manager:** Rail and section reordering is now a pointer-driven lift: the grabbed row rises with a soft shadow and follows the pointer, neighboring rows slide into place with a 260ms ease-out, and an accent separator marks the exact landing slot. The portal rail now reorders inside its own core, plugin and foot groups instead of leaving the visible icons untouched, the drop slot uses stable layout positions so the dragged icon does not overshoot before settling, the landing target is captured from the preview slot before React re-renders so release drops straight into the new position, and only the group being reordered draws a separator. A grip press no longer toggles an icon's hidden state, and visible pane tabs can now be reordered by the same drag grip, with their saved order surviving reloads. Escape or cancel restores the previous order, and reduced motion keeps the same state without the lift scale. This replaces the browser's default drag ghost, which offered no legible lift or displacement.
 - **sidebar-manager:** Reverted the dashed drop-slot spacer experiment. Rail reordering returns to the invisible source row with the accent landing line and animated neighbors, which kept the layout stable while the icon followed the pointer.
 
+## [provider-status 1.6.11] - 2026-12-04
+
+### Added
+
+- **provider-status:** The personal edition reads Claude Pro/Max session and weekly quota with no `ANTHROPIC_API_KEY` from Hermes' read-only account usage snapshot. A quota poll starts no process, refreshes no login and stores no token. A missing login is the only case that asks for authentication; a failed read keeps the last-good quota.
+
+### Changed
+
+- **provider-status:** Both editions label the Anthropic chip Claude in the status bar and provider dialog, and map the `claude`, `claude-code`, `claude-subscription` and `claude-subscription-directsdk-experimental` Hermes IDs to it. The listed edition keeps its API-key probe and reports `no key` without one.
+
+### Fixed
+
+- **provider-status:** Parallel quota-cache writes no longer drop another provider's entry. The snapshot read, update and replace now run under one lock.
+
 ## [sidebar-manager 1.1.1] - 2026-12-03
 
 ### Added
