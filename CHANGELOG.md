@@ -3,6 +3,7 @@
 ### Changed
 
 - **sidebar-manager:** Reverted the rail reorder and edit-mode click work back to the last released `sidebar-manager-v1.1.1` tree. The later lift, drop marker, tab reorder and rail protection changes broke hide/show clicks in edit mode, so the released click and hide behavior is restored. The broken tree is kept outside the repository for later investigation.
+- **sidebar-manager:** Restored the single label alias the app rename needs: `Hermes Market` maps to the existing `capabilities` rail id again, so that icon accepts click-to-dim in edit mode. No reorder code was brought back.
 
 ## [provider-status 1.6.11] - 2026-12-04
 

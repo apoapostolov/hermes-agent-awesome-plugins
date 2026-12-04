@@ -32,6 +32,7 @@ const PORTAL_NAV_BY_LABEL = {
   Agents: 'profiles',
   Connections: 'messaging',
   Capabilities: 'capabilities',
+  'Hermes Market': 'capabilities',
   Library: 'artifacts',
   Routines: 'cron',
   Notifications: 'notifications',
