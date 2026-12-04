@@ -332,7 +332,7 @@ const dragArmed = new WeakSet()
 function emptyState() {
   return {
     navOrder: [], navHidden: [], secOrder: [], secHidden: [],
-    deviceHidden: [], deviceOptions: {}, agentOptions: {}, projectHidden: [], agentHidden: [], moreHidden: [], tabHidden: [],
+    deviceHidden: [], deviceOptions: {}, agentOptions: {}, projectHidden: [], agentHidden: [], moreHidden: [], tabHidden: [], tabOrder: [],
   }
 }
 
@@ -353,6 +353,7 @@ function loadState() {
       deviceOptions: data.deviceOptions && typeof data.deviceOptions === 'object' ? data.deviceOptions : {},
       agentOptions: data.agentOptions && typeof data.agentOptions === 'object' ? data.agentOptions : {},
       tabHidden: listOf(data.tabHidden),
+      tabOrder: listOf(data.tabOrder),
     }
   } catch {
     return emptyState()
@@ -671,6 +672,7 @@ function animateRowRects(rects, kind, group = null, draggingId = null) {
 
 function createLiftClone(rowEl, rect) {
   const clone = rowEl.cloneNode(true)
+  clone.removeAttribute('data-slot')
   clone.removeAttribute('data-sbm-id')
   clone.removeAttribute('data-sbm-kind')
   clone.removeAttribute('data-sbm-dragging')
@@ -901,7 +903,7 @@ function hiddenSet(kind) {
 }
 
 function orderFor(kind, live) {
-  const saved = kind === 'nav' ? state.navOrder : state.secOrder
+  const saved = kind === 'nav' ? state.navOrder : kind === 'tab' ? state.tabOrder : state.secOrder
   return mergeOrder(saved, live)
 }
 
@@ -909,6 +911,9 @@ function writeOrder(kind, next) {
   if (kind === 'nav') {
     if (sameList(state.navOrder, next)) return
     state.navOrder = next
+  } else if (kind === 'tab') {
+    if (sameList(state.tabOrder, next)) return
+    state.tabOrder = next
   } else {
     if (sameList(state.secOrder, next)) return
     state.secOrder = next
@@ -1030,6 +1035,7 @@ function currentOrderIds(kind) {
     const rows = collectNav().rows
     return rows.length ? liveIds(rows) : portalNavIds()
   }
+  if (kind === 'tab') return liveIds(collectTabs().rows)
   return liveIds(collectSections().rows)
 }
 
@@ -1421,6 +1427,7 @@ function start(ctx) {
           deviceOptions: saved.deviceOptions && typeof saved.deviceOptions === 'object' ? saved.deviceOptions : {},
           agentOptions: saved.agentOptions && typeof saved.agentOptions === 'object' ? saved.agentOptions : {},
           tabHidden: listOf(saved.tabHidden),
+          tabOrder: listOf(saved.tabOrder),
         }
       }
     } catch { /* fall back to the legacy key */ }
@@ -2101,14 +2108,39 @@ function tabId(tab) {
   return tab.getAttribute('data-pane-tab-id') || tab.getAttribute('aria-label') || ''
 }
 
-function paintTabs() {
-  const hidden = new Set(state.tabHidden)
-  for (const tab of document.querySelectorAll('[data-slot="pane-tab"]')) {
+function collectTabs() {
+  const tabs = [...document.querySelectorAll('[data-slot="pane-tab"]')]
+  const parent = tabs[0]?.parentElement || null
+  const rows = []
+  for (const tab of tabs) {
     const id = tabId(tab)
     if (!id) continue
-    tab.setAttribute('data-sbm-tab', id)
-    setFlag(tab, 'data-sbm-tab-off', hidden.has(id))
+    rows.push({ el: tab, id, kind: 'tab' })
   }
+  return { parent, rows }
+}
+
+function tabGripHost(tab) {
+  return tab
+}
+
+function paintTabs() {
+  const { parent, rows } = collectTabs()
+  if (!parent || !rows.length) return
+  const hidden = new Set(state.tabHidden)
+  const live = liveIds(rows)
+  const ids = drag && drag.kind === 'tab' ? currentDragIds() : orderFor('tab', live)
+  if (!(drag && drag.kind === 'tab') && !sameList(state.tabOrder, ids)) {
+    state.tabOrder = ids
+    saveState()
+  }
+  for (const row of rows) {
+    markRow(row)
+    setFlag(row.el, 'data-sbm-tab-off', hidden.has(row.id))
+    placeGrip(row, tabGripHost(row.el))
+  }
+  applyOrder(parent, orderedEls(rows, ids), null)
+  applyDropIndicator('tab', ids, rows)
 }
 
 function applyPortalNavOrder(buttons) {
