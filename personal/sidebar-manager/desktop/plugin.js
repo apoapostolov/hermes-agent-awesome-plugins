@@ -1862,9 +1862,15 @@ function paintTabs() {
 function paintPortal() {
   const buttons = [...document.querySelectorAll(PORTAL_NAV)]
   const hidden = new Set(state.navHidden)
+  const navIds = drag && drag.kind === 'nav' ? currentDragIds() : orderFor('nav', portalNavIds())
   for (const btn of buttons) {
     const id = portalNavId(btn)
     if (!id) continue
+    // Core anchors the Chat and Agents rows, so a nav-prefs order cannot move
+    // them. CSS order on the button moves the whole visible rail instead; the
+    // display:contents menu wrappers are not flex items, so never order those.
+    const order = navIds.indexOf(id)
+    if (order >= 0) btn.style.order = String(order)
     btn.setAttribute('data-sbm-nav', id)
     setFlag(btn, 'data-sbm-id', true)
     btn.setAttribute('data-sbm-id', id)

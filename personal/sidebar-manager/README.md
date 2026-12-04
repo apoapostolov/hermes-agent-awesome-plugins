@@ -27,7 +27,7 @@
 - In an agent's kebab menu, red **Archive All Sessions** and **Delete All Sessions** act only on sessions still visible for that agent. The confirmation dialog shows the count and states that pinned sessions, hidden channels and rows hidden from the chat list are excluded, while sessions inside closed age brackets are included.
 - Date brackets recalculate when a project folder opens. New sessions join the correct caption, and a closed caption stays closed.
 - Dotted edit borders appear above controls and thicken by one pixel on hover.
-- Drag the grip to reorder with a live gap. A grab that never moves isn't saved. Order and hidden choices persist across reloads.
+- Drag the grip to reorder with a live gap. The Chat and Agents rows can move too: the plugin paints the saved order with CSS `order`, so core's anchors do not pin them and a React re-render cannot reset them. A grab that never moves isn't saved. Dimmed and active states stay with their rows through a reorder, and order and hidden choices persist across reloads.
 ## Install
 
 Requires [Hermes Agent](https://github.com/NousResearch/hermes-agent) **0.21.0 or newer**.
