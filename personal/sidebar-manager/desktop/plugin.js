@@ -612,12 +612,29 @@ function kindRows(kind, group = null) {
   return out
 }
 
+function rowLayoutTop(el) {
+  let top = 0
+  for (let node = el; node; node = node.offsetParent) top += node.offsetTop || 0
+  if (top) return top
+  return el.getBoundingClientRect().top + (window.scrollY || 0)
+}
+
 function dropIndexFromPoint(kind, y, draggingId, group = null) {
   const rest = kindRows(kind, group).filter(row => row.id !== draggingId)
+  const pointerY = y + (window.scrollY || 0)
   for (let i = 0; i < rest.length; i++) {
-    if (y < rest[i].box.top + rest[i].box.height / 2) return i
+    if (pointerY < rowLayoutTop(rest[i].el) + (rest[i].el.offsetHeight || rest[i].box.height) / 2) return i
   }
   return rest.length
+}
+
+function globalDropIndexFor(kind, group, localIndex, draggingId) {
+  const global = orderFor(kind, currentOrderIds(kind))
+  const restGlobal = global.filter(id => id !== draggingId)
+  const restGroup = kindRows(kind, group).map(row => row.id).filter(id => id !== draggingId)
+  if (!restGroup.length) return restGlobal.length
+  if (localIndex >= restGroup.length) return restGlobal.indexOf(restGroup[restGroup.length - 1]) + 1
+  return restGlobal.indexOf(restGroup[localIndex])
 }
 
 function captureRowRects(kind, group = null) {
@@ -927,7 +944,7 @@ function orderedEls(rows, ids) {
 
 function currentDragIds() {
   if (!drag) return null
-  return previewOrder(drag.ids, drag.id, drag.dropIndex)
+  return previewOrder(drag.ids, drag.id, drag.globalDropIndex ?? drag.dropIndex)
 }
 
 function paintNav() {
@@ -1043,7 +1060,9 @@ function liftPending(event) {
   drag = {
     id: p.id, kind: p.kind, ids: p.ids, fromIndex: p.fromIndex,
     group: rowGroup(p.rowEl, p.kind),
-    dropIndex: p.fromIndex, rect: p.rect, el: p.rowEl, clone,
+    dropIndex: p.fromIndex,
+    globalDropIndex: p.fromIndex,
+    rect: p.rect, el: p.rowEl, clone,
     pointerId: p.pointerId, startX: p.startX, startY: p.startY,
     lastDx: 0, lastDy: 0,
   }
@@ -1059,6 +1078,7 @@ function updateReorderFromPoint(y) {
   if (next === null || next === drag.dropIndex) return
   const rects = captureRowRects(drag.kind, drag.group)
   drag.dropIndex = next
+  drag.globalDropIndex = globalDropIndexFor(drag.kind, drag.group, next, drag.id)
   paint()
   animateRowRects(rects, drag.kind, drag.group)
 }
@@ -1079,7 +1099,7 @@ function onReorderPointerMove(event) {
 function finishReorder(commit) {
   if (!drag) { pending = null; return }
   const d = drag
-  if (commit) writeOrder(d.kind, previewOrder(d.ids, d.id, d.dropIndex))
+  if (commit) writeOrder(d.kind, previewOrder(d.ids, d.id, d.globalDropIndex ?? d.dropIndex))
   drag = null
   paint()
   if (didDrag) {
@@ -1102,6 +1122,7 @@ function onReorderPointerCancel(event) {
   if (pending && event.pointerId !== pending.pointerId) return
   if (drag) {
     drag.dropIndex = drag.fromIndex
+    drag.globalDropIndex = drag.fromIndex
     const rects = captureRowRects(drag.kind, drag.group)
     paint()
     animateRowRects(rects, drag.kind, drag.group)
@@ -2101,7 +2122,9 @@ function applyPortalNavOrder(buttons) {
       if (!ordered.includes(row.id)) ordered.push(row.id)
     }
     applyOrder(group, orderedEls(groupRows, ordered), null)
-    applyDropIndicator('nav', ids, groupRows, group)
+    if (!drag || drag.kind !== 'nav' || groupRows.some(row => row.id === drag.id)) {
+      applyDropIndicator('nav', ids, groupRows, group)
+    }
   }
 }
 
