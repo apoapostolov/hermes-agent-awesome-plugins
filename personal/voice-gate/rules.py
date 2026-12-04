@@ -415,10 +415,10 @@ def _present(haystack: str, needles: Iterable[str]) -> List[str]:
 
 
 def _prose_em_dashes(text: str) -> Dict[str, Any]:
-    """Keep a bullet's first spaced separator and standalone empty table cells.
+    """Keep a bullet's first spaced separator; table rows are masked before this scan.
 
-    Further dashes in the item's body count, as do sentences inside table cells.
-    This distinguishes structural punctuation without exempting whole files.
+    Further dashes in the item's body still count. Prose outside tables keeps
+    the explicit house rule without forcing an edit to protected table cells.
     """
     count = 0
     samples: List[str] = []
@@ -538,7 +538,7 @@ def lint(text: str, profile: Optional[Dict[str, Any]] = None, path: Any = None) 
     merged = merge(profile)
     rules = merged["rules"]
     raw = text
-    dash_text = sanitize.prose(raw, keep_tables=True, keep_headings=True)
+    dash_text = sanitize.prose(raw, keep_tables=False, keep_headings=True)
     headings = sanitize.prose(raw, keep_headings=True)
     text = _prose(raw)
     words = len(_WORD.findall(text))
