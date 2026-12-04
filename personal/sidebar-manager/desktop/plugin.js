@@ -5,9 +5,8 @@
  * rail button's right-click menu, enters edit mode.
  * In edit mode, nav rows (Skills, Messaging, plugin pages, …) and session
  * sections (Pinned, Recents, platforms, Cron jobs) can be clicked on/off
- * and reordered from a grip with live HTML5 gap-opening, same idea as
- * provider-status and RSS Reader. Off items stay dim until you leave edit
- * mode, then they hide. Order and hidden ids persist in localStorage.
+ * and reordered from a grip with a drop line and animated neighbor displacement.
+ * Order and hidden ids persist in localStorage.
  */
 
 import { SIDEBAR_NAV_PREFS_AREA } from '@hermes/plugin-sdk'
@@ -111,6 +110,29 @@ html[data-sbm-edit="1"] [data-sbm-grip] { display: inline-flex; }
   opacity: 0.42;
   outline: 1px dashed color-mix(in srgb, var(--ui-accent, currentColor) 70%, transparent);
   outline-offset: -1px;
+}
+html[data-sbm-edit="1"] [data-sbm-id][data-sbm-kind] { position: relative; }
+html[data-sbm-edit="1"] [data-sbm-drop-before="1"]::before,
+html[data-sbm-edit="1"] [data-sbm-drop-after="1"]::after {
+  content: '';
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--ui-accent, var(--theme-primary, currentColor));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ui-accent, currentColor) 28%, transparent),
+              0 0 10px color-mix(in srgb, var(--ui-accent, currentColor) 45%, transparent);
+  z-index: 4;
+  pointer-events: none;
+  transform-origin: center;
+  animation: sbm-drop-line 140ms cubic-bezier(.2, .8, .2, 1);
+}
+html[data-sbm-edit="1"] [data-sbm-drop-before="1"]::before { top: -1px; }
+html[data-sbm-edit="1"] [data-sbm-drop-after="1"]::after { bottom: -1px; }
+@keyframes sbm-drop-line {
+  from { opacity: 0; transform: scaleX(0.55); }
+  to { opacity: 1; transform: scaleX(1); }
 }
 [data-sbm-tab][data-sbm-tab-off="1"] {
   display: none !important;
@@ -523,6 +545,63 @@ function setFlag(el, name, on) {
   }
 }
 
+const reorderTimers = new WeakMap()
+
+function clearDropIndicator() {
+  for (const el of document.querySelectorAll('[data-sbm-drop-before], [data-sbm-drop-after]')) {
+    el.removeAttribute('data-sbm-drop-before')
+    el.removeAttribute('data-sbm-drop-after')
+  }
+}
+
+function applyDropIndicator(kind, ids, rows) {
+  clearDropIndicator()
+  if (!drag || drag.kind !== kind) return
+  const rest = ids.filter(id => id !== drag.id)
+  const markerId = rest.length > drag.dropIndex ? rest[drag.dropIndex] : rest[rest.length - 1]
+  if (!markerId) return
+  const markerEl = rowMap(rows).get(markerId)?.el
+  if (!markerEl) return
+  setFlag(markerEl, rest.length > drag.dropIndex ? 'data-sbm-drop-before' : 'data-sbm-drop-after', true)
+}
+
+function captureRowRects(kind) {
+  const rects = new Map()
+  for (const el of document.querySelectorAll(`[data-sbm-id][data-sbm-kind="${kind}"]`)) {
+    const box = el.getBoundingClientRect()
+    if (!box.width && !box.height) continue
+    rects.set(el.getAttribute('data-sbm-id'), { top: box.top, left: box.left })
+  }
+  return rects
+}
+
+function animateRowRects(rects, kind) {
+  if (!rects || !rects.size) return
+  for (const el of document.querySelectorAll(`[data-sbm-id][data-sbm-kind="${kind}"]`)) {
+    const id = el.getAttribute('data-sbm-id')
+    if (id === drag?.id) continue
+    const before = rects.get(id)
+    if (!before) continue
+    const after = el.getBoundingClientRect()
+    const dx = before.left - after.left
+    const dy = before.top - after.top
+    if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue
+    const timer = reorderTimers.get(el)
+    if (timer) clearTimeout(timer)
+    el.style.transition = 'none'
+    el.style.transform = `translate(${dx}px, ${dy}px)`
+    requestAnimationFrame(() => {
+      el.style.transition = 'transform 180ms cubic-bezier(.2, .8, .2, 1)'
+      el.style.transform = ''
+      reorderTimers.set(el, setTimeout(() => {
+        el.style.transition = ''
+        el.style.transform = ''
+        reorderTimers.delete(el)
+      }, 200))
+    })
+  }
+}
+
 function setEdit(on) {
   edit = Boolean(on)
   const root = document.documentElement
@@ -779,6 +858,7 @@ function paintNav() {
   }
   const newLi = newSessionButton()?.closest('[data-slot="sidebar-menu-item"]') || null
   applyOrder(ul, orderedEls(rows, ids), newLi)
+  applyDropIndicator('nav', ids, rows)
 }
 
 function paintSections() {
@@ -808,6 +888,7 @@ function paintSections() {
     setFlag(row.el, 'data-sbm-dragging', Boolean(drag && drag.kind === 'sec' && drag.id === row.id))
   }
   applyOrder(parent, orderedEls(rows, ids), null)
+  applyDropIndicator('sec', ids, rows)
 }
 
 function paint() {
@@ -867,9 +948,11 @@ function updateDropFromPoint(event, overEl) {
   const after = event.clientY > rect.top + rect.height / 2
   const next = dropIndexAt(drag.ids, drag.id, overId, after)
   if (next === null || next === drag.dropIndex) return
+  const rects = captureRowRects(drag.kind)
   drag.dropIndex = next
   didDrag = true
   paint()
+  animateRowRects(rects, drag.kind)
 }
 
 function onDragOver(event) {
@@ -1252,6 +1335,12 @@ function start(ctx) {
       el.removeAttribute('data-sbm-kind')
       el.removeAttribute('data-sbm-off')
       el.removeAttribute('data-sbm-dragging')
+      el.style.transition = ''
+      el.style.transform = ''
+    })
+    document.querySelectorAll('[data-sbm-drop-before], [data-sbm-drop-after]').forEach(el => {
+      el.removeAttribute('data-sbm-drop-before')
+      el.removeAttribute('data-sbm-drop-after')
     })
     prefsDispose?.()
     prefsDispose = null

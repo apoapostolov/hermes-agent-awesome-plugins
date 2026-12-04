@@ -1,5 +1,9 @@
 ## [Unreleased]
 
+### Changed
+
+- **sidebar-manager:** Rail and section reordering now draws an accent separator at the drop position and animates the other rows into their new places, instead of snapping them into order.
+
 ## [sidebar-manager 1.1.1] - 2026-12-03
 
 ### Added
