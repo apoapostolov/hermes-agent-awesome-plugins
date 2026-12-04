@@ -21,7 +21,7 @@ class EmDashPolicy(unittest.TestCase):
             'The request failed — retry it.': 1,
             '- The server is ready — retry it.': 1,
             '- Status — The request failed — retry it.': 1,
-            '| Item | Value |\n| --- | --- |\n| Status | Failed — retry it. |': 1,
+            '| Item | Value |\n| --- | --- |\n| Status | Failed — retry it. |': 0,
             'Use `left — right` as the example.': 0,
             '```text\nThe request failed — retry it.\n```\n': 0,
         }
@@ -34,6 +34,20 @@ class EmDashPolicy(unittest.TestCase):
                     self.assertEqual(result['tells']['em_dashes']['count'], count)
                     found = gate.rules.gate_findings(result, POLICY, str(file))
                     self.assertEqual(any('em dash' in item for item in found), count > 0)
+
+    def test_table_cells_do_not_block_review(self):
+        before = '| @finance | Geld: Einnahmen, Ausgaben, Preise — bewegt nie Geld |\n'
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'REPORT.md'
+            path.write_text(before, encoding='utf-8')
+            result = gate.rules.lint(gate.extract.read(path) or '', POLICY, str(path))
+            self.assertEqual(result['tells']['em_dashes']['count'], 0)
+            self.assertEqual(gate.rules.gate_findings(result, POLICY, str(path)), [])
+        # The preservation guard stays intact. The scan must stop forcing an edit.
+        after = before.replace(' — ', '; ')
+        self.assertIn('tables', gate.editorial.preservation(before, after)['errors'])
+        prose = 'The request failed — retry it.\n'
+        self.assertEqual(gate.rules.lint(prose, POLICY)['tells']['em_dashes']['count'], 1)
 
     def test_explicit_policy_survives_register_relaxation(self):
         for context in ('docs', 'technical-blog', 'casual', 'linkedin'):
