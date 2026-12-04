@@ -38,7 +38,12 @@ const PORTAL_NAV_BY_LABEL = {
   Routines: 'cron',
   Notifications: 'notifications',
   System: 'system',
+  Settings: 'settings',
 }
+// Chats and the settings foot are fixed UI. Chats may still be reordered, but
+// neither can be dimmed away; the settings foot also keeps its anchored slot.
+const LOCKED_HIDE_NAV = new Set(['new-session', 'settings', 'system'])
+const LOCKED_ORDER_NAV = new Set(['settings', 'system'])
 // The rail's ids changed with the redesign: Connections took Messaging's job,
 // and core nav rows are declared in simplified-global-nav.tsx. Keep the user's
 // old ids in storage; translate only at the contribution boundary.
@@ -1045,7 +1050,7 @@ function onGripPointerDown(event, rowEl) {
   if (event.button !== 0 || !edit || drag) return
   const id = rowEl.getAttribute('data-sbm-id')
   const kind = rowEl.getAttribute('data-sbm-kind')
-  if (!id || !kind) return
+  if (!id || !kind || (kind === 'nav' && LOCKED_ORDER_NAV.has(id))) return
   event.preventDefault()
   event.stopPropagation()
   gripClickGuard = true
@@ -1200,7 +1205,7 @@ function onClickCapture(event) {
   const portalNav = event.target.closest('[data-sbm-nav]')
   if (portalNav) {
     const id = portalNav.getAttribute('data-sbm-nav')
-    if (id && !event.target.closest('[data-sbm-grip]')) {
+    if (id && !LOCKED_HIDE_NAV.has(id) && !event.target.closest('[data-sbm-grip]')) {
       event.preventDefault()
       event.stopPropagation()
       toggleHidden('nav', id)
@@ -1268,6 +1273,7 @@ function onClickCapture(event) {
   const kind = row.getAttribute('data-sbm-kind')
   const id = row.getAttribute('data-sbm-id')
   if (!kind || !id) return
+  if (kind === 'nav' && LOCKED_HIDE_NAV.has(id)) return
   if (kind === 'sec') {
     const header = row.firstElementChild
     if (!header || !header.contains(event.target)) return
@@ -2164,7 +2170,12 @@ function applyPortalNavOrder(buttons) {
     for (const row of groupRows) {
       if (!ordered.includes(row.id)) ordered.push(row.id)
     }
-    applyOrder(group, orderedEls(groupRows, ordered), null)
+    const movable = ordered.filter(id => !LOCKED_ORDER_NAV.has(id))
+    applyOrder(group, orderedEls(groupRows, movable), null)
+    const pinned = groupRows
+      .filter(row => LOCKED_ORDER_NAV.has(row.id))
+      .map(row => ({ el: row.el, index: [...group.children].indexOf(row.el) }))
+    for (const pin of pinned) group.insertBefore(pin.el, group.children[pin.index] || null)
     if (!drag || drag.kind !== 'nav' || groupRows.some(row => row.id === drag.id)) {
       applyDropIndicator('nav', ids, groupRows, group)
     }
@@ -2181,6 +2192,11 @@ function paintPortal() {
     setFlag(btn, 'data-sbm-id', true)
     btn.setAttribute('data-sbm-id', id)
     btn.setAttribute('data-sbm-kind', 'nav')
+    if (LOCKED_HIDE_NAV.has(id) && state.navHidden.includes(id)) {
+      state.navHidden = state.navHidden.filter(hiddenId => hiddenId !== id)
+      hidden.delete(id)
+      saveState()
+    }
     setFlag(btn, 'data-sbm-off', hidden.has(id))
     setFlag(btn, 'data-sbm-dragging', Boolean(drag && drag.kind === 'nav' && drag.id === id))
     if (edit) {
