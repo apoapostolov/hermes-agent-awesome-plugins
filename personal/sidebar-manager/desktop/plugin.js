@@ -69,6 +69,10 @@ html:not([data-sbm-edit="1"]) [data-sbm-off="1"]:not([data-sbm-alert-shown="1"])
 html[data-sbm-edit="1"] [data-sbm-off="1"] {
   opacity: 0.38;
   filter: grayscale(0.15);
+  color: rgba(242, 242, 242, 0.38) !important;
+}
+html[data-sbm-edit="1"] [data-sbm-nav] {
+  transition: opacity 160ms ease, filter 160ms ease, color 160ms ease;
 }
 [data-sbm-edit-btn] {
   display: inline-flex;
