@@ -79,6 +79,11 @@ html[data-sbm-edit="1"] [data-sbm-nav]:not([data-sbm-off="1"]) {
   filter: none !important;
   color: var(--portal-nav-ink-active, var(--ui-text-primary, rgb(242, 242, 242))) !important;
 }
+html:not([data-sbm-edit="1"]) [data-sbm-off="1"][data-sbm-alert-shown="1"] {
+  opacity: 1 !important;
+  filter: none !important;
+  color: var(--portal-nav-ink-active, var(--ui-text-primary, rgb(242, 242, 242))) !important;
+}
 [data-sbm-edit-btn] {
   display: inline-flex;
   align-items: center;
