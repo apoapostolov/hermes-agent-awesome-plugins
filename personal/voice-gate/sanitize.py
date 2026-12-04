@@ -13,9 +13,46 @@ def blank(text: str) -> str:
     return ''.join('\n' if char == '\n' else ' ' for char in text)
 
 
+_DELIMITER_CELL = re.compile(r':?-{3,}:?')
+_SPLIT_CELLS = re.compile(r'(?<!\\)\|')
+
+
+def _cells(line: str) -> list[str]:
+    stripped = line.strip()
+    if stripped.startswith('|'):
+        stripped = stripped[1:]
+    if stripped.endswith('|'):
+        stripped = stripped[:-1]
+    return [cell.strip() for cell in _SPLIT_CELLS.split(stripped)]
+
+
+def _is_delimiter(line: str) -> bool:
+    cells = _cells(line)
+    return bool(cells) and all(_DELIMITER_CELL.fullmatch(cell) for cell in cells)
+
+
+def _table_lines(lines: list[str]) -> set[int]:
+    """Line numbers of real GFM table rows, with or without outer pipes."""
+    rows: set[int] = set()
+    for index in range(1, len(lines)):
+        delimiter, header = lines[index].strip(), lines[index - 1].strip()
+        if '|' not in delimiter or '|' not in header or not _is_delimiter(delimiter):
+            continue
+        width = len(_cells(delimiter))
+        if len(_cells(header)) != width:
+            continue
+        rows.update((index - 1, index))
+        body = index + 1
+        while body < len(lines) and lines[body].strip() and len(_cells(lines[body])) == width:
+            rows.add(body)
+            body += 1
+    return rows
+
+
 def protected_spans(text: str) -> dict[str, list[str]]:
     groups = {key: [] for key in ('frontmatter', 'fenced_code', 'inline_code', 'blockquotes', 'tables', 'quotes', 'urls', 'paths', 'headings')}
     lines = text.splitlines(keepends=True)
+    tables = _table_lines(lines)
     index = 0
     if lines and lines[0].strip() == '---':
         for end in range(1, len(lines)):
@@ -38,7 +75,7 @@ def protected_spans(text: str) -> dict[str, list[str]]:
             continue
         if line.lstrip().startswith('>'):
             groups['blockquotes'].append(line)
-        elif line.lstrip().startswith('|') and '|' in line.lstrip()[1:]:
+        elif index in tables:
             groups['tables'].append(line)
         elif re.match(r'^ {0,3}#{1,6}\s', line):
             groups['headings'].append(line)
