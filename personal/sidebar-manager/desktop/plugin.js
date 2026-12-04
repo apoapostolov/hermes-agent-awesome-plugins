@@ -643,10 +643,10 @@ function captureRowRects(kind, group = null) {
   return rects
 }
 
-function animateRowRects(rects, kind, group = null) {
+function animateRowRects(rects, kind, group = null, draggingId = null) {
   if (!rects || !rects.size || reducedMotion()) return
   for (const row of kindRows(kind, group)) {
-    if (row.id === drag?.id) continue
+    if (row.id === draggingId) continue
     const before = rects.get(row.id)
     if (!before) continue
     const dx = before.left - row.box.left
@@ -697,7 +697,7 @@ function settleLiftClone(done, d = drag) {
   if (!d?.clone) return done?.()
   const clone = d.clone
   const rowEl = d.el
-  const finalRect = kindRows(d.kind, d.group).find(row => row.id === d.id)?.box
+  const finalRect = d.landingRect || kindRows(d.kind, d.group).find(row => row.id === d.id)?.box
   const targetX = finalRect ? finalRect.left - d.rect.left : d.lastDx
   const targetY = finalRect ? finalRect.top - d.rect.top : d.lastDy
   const finish = () => {
@@ -1080,8 +1080,8 @@ function updateReorderFromPoint(y) {
   drag.dropIndex = next
   drag.globalDropIndex = globalDropIndexFor(drag.kind, drag.group, next, drag.id)
   paint()
-  animateRowRects(rects, drag.kind, drag.group)
-}
+  animateRowRects(rects, drag.kind, drag.group, drag.id)
+  }
 
 function onReorderPointerMove(event) {
   if (pending && event.pointerId === pending.pointerId) {
@@ -1099,9 +1099,18 @@ function onReorderPointerMove(event) {
 function finishReorder(commit) {
   if (!drag) { pending = null; return }
   const d = drag
+  // Capture the preview slot before React can re-render the rail back to its
+  // old order; the clone must land where the separator already pointed.
+  d.landingRect = kindRows(d.kind, d.group).find(row => row.id === d.id)?.box || d.rect
   if (commit) writeOrder(d.kind, previewOrder(d.ids, d.id, d.globalDropIndex ?? d.dropIndex))
   drag = null
   paint()
+  requestAnimationFrame(() => {
+    if (drag) return
+    const rects = captureRowRects(d.kind, d.group)
+    paint()
+    animateRowRects(rects, d.kind, d.group, d.id)
+  })
   if (didDrag) {
     clickGuard = true
     setTimeout(() => { clickGuard = false }, 0)
@@ -1125,8 +1134,8 @@ function onReorderPointerCancel(event) {
     drag.globalDropIndex = drag.fromIndex
     const rects = captureRowRects(drag.kind, drag.group)
     paint()
-    animateRowRects(rects, drag.kind, drag.group)
-  }
+    animateRowRects(rects, drag.kind, drag.group, drag.id)
+    }
   pending = null
   finishReorder(false)
 }
