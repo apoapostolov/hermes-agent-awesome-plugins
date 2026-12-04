@@ -301,6 +301,7 @@ let drag = null
 let pending = null
 let didDrag = false
 let clickGuard = false
+let gripClickGuard = false
 let scheduled = false
 let rest = null
 let sessionSources = {}
@@ -581,45 +582,53 @@ function clearDropIndicator() {
   }
 }
 
-function applyDropIndicator(kind, ids, rows) {
-  clearDropIndicator()
+function applyDropIndicator(kind, ids, rows, group = null) {
+  if (!group) clearDropIndicator()
   if (!drag || drag.kind !== kind) return
-  const rest = ids.filter(id => id !== drag.id)
+  const scopeRows = group ? rows.filter(row => row.group === group) : rows
+  const scopeIds = ids.filter(id => scopeRows.some(row => row.id === id))
+  const rest = scopeIds.filter(id => id !== drag.id)
   const before = rest.length > drag.dropIndex
   const markerId = before ? rest[drag.dropIndex] : rest[rest.length - 1]
   if (!markerId) return
-  const markerEl = rowMap(rows).get(markerId)?.el
+  const markerEl = rowMap(scopeRows).get(markerId)?.el
   if (!markerEl) return
   setFlag(markerEl, before ? 'data-sbm-drop-before' : 'data-sbm-drop-after', true)
 }
 
-function kindRows(kind) {
+function rowGroup(el, kind) {
+  if (kind !== 'nav') return null
+  return el.closest('[data-slot="rail-core"], [data-slot="rail-plugins"], .portal-rail-foot') || el.parentElement
+}
+
+function kindRows(kind, group = null) {
   const out = []
   for (const el of document.querySelectorAll(`[data-sbm-id][data-sbm-kind="${kind}"]`)) {
+    if (group && rowGroup(el, kind) !== group) continue
     const box = el.getBoundingClientRect()
     if (!box.width && !box.height) continue
-    out.push({ el, id: el.getAttribute('data-sbm-id'), box })
+    out.push({ el, id: el.getAttribute('data-sbm-id'), box, group: rowGroup(el, kind) })
   }
   return out
 }
 
-function dropIndexFromPoint(kind, y, draggingId) {
-  const rest = kindRows(kind).filter(row => row.id !== draggingId)
+function dropIndexFromPoint(kind, y, draggingId, group = null) {
+  const rest = kindRows(kind, group).filter(row => row.id !== draggingId)
   for (let i = 0; i < rest.length; i++) {
     if (y < rest[i].box.top + rest[i].box.height / 2) return i
   }
   return rest.length
 }
 
-function captureRowRects(kind) {
+function captureRowRects(kind, group = null) {
   const rects = new Map()
-  for (const row of kindRows(kind)) rects.set(row.id, row.box)
+  for (const row of kindRows(kind, group)) rects.set(row.id, row.box)
   return rects
 }
 
-function animateRowRects(rects, kind) {
+function animateRowRects(rects, kind, group = null) {
   if (!rects || !rects.size || reducedMotion()) return
-  for (const row of kindRows(kind)) {
+  for (const row of kindRows(kind, group)) {
     if (row.id === drag?.id) continue
     const before = rects.get(row.id)
     if (!before) continue
@@ -671,7 +680,7 @@ function settleLiftClone(done, d = drag) {
   if (!d?.clone) return done?.()
   const clone = d.clone
   const rowEl = d.el
-  const finalRect = kindRows(d.kind).find(row => row.id === d.id)?.box
+  const finalRect = kindRows(d.kind, d.group).find(row => row.id === d.id)?.box
   const targetX = finalRect ? finalRect.left - d.rect.left : d.lastDx
   const targetY = finalRect ? finalRect.top - d.rect.top : d.lastDy
   const finish = () => {
@@ -1014,6 +1023,8 @@ function onGripPointerDown(event, rowEl) {
   if (!id || !kind) return
   event.preventDefault()
   event.stopPropagation()
+  gripClickGuard = true
+  setTimeout(() => { gripClickGuard = false }, 500)
   const ids = currentOrderIds(kind)
   const box = rowEl.getBoundingClientRect()
   pending = {
@@ -1031,6 +1042,7 @@ function liftPending(event) {
   const clone = createLiftClone(p.rowEl, p.rect)
   drag = {
     id: p.id, kind: p.kind, ids: p.ids, fromIndex: p.fromIndex,
+    group: rowGroup(p.rowEl, p.kind),
     dropIndex: p.fromIndex, rect: p.rect, el: p.rowEl, clone,
     pointerId: p.pointerId, startX: p.startX, startY: p.startY,
     lastDx: 0, lastDy: 0,
@@ -1043,12 +1055,12 @@ function liftPending(event) {
 
 function updateReorderFromPoint(y) {
   if (!drag) return
-  const next = dropIndexFromPoint(drag.kind, y, drag.id)
+  const next = dropIndexFromPoint(drag.kind, y, drag.id, drag.group)
   if (next === null || next === drag.dropIndex) return
-  const rects = captureRowRects(drag.kind)
+  const rects = captureRowRects(drag.kind, drag.group)
   drag.dropIndex = next
   paint()
-  animateRowRects(rects, drag.kind)
+  animateRowRects(rects, drag.kind, drag.group)
 }
 
 function onReorderPointerMove(event) {
@@ -1070,11 +1082,11 @@ function finishReorder(commit) {
   if (commit) writeOrder(d.kind, previewOrder(d.ids, d.id, d.dropIndex))
   drag = null
   paint()
+  if (didDrag) {
+    clickGuard = true
+    setTimeout(() => { clickGuard = false }, 0)
+  }
   settleLiftClone(() => {
-    if (didDrag) {
-      clickGuard = true
-      setTimeout(() => { clickGuard = false }, 0)
-    }
     didDrag = false
   }, d)
 }
@@ -1090,9 +1102,9 @@ function onReorderPointerCancel(event) {
   if (pending && event.pointerId !== pending.pointerId) return
   if (drag) {
     drag.dropIndex = drag.fromIndex
-    const rects = captureRowRects(drag.kind)
+    const rects = captureRowRects(drag.kind, drag.group)
     paint()
-    animateRowRects(rects, drag.kind)
+    animateRowRects(rects, drag.kind, drag.group)
   }
   pending = null
   finishReorder(false)
@@ -1130,7 +1142,8 @@ function onClickCapture(event) {
     setTimeout(() => document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })), 0)
     return
   }
-  if (clickGuard) {
+  if (gripClickGuard || clickGuard || pending || drag || didDrag) {
+    gripClickGuard = false
     event.preventDefault()
     event.stopPropagation()
     return
@@ -2068,6 +2081,30 @@ function paintTabs() {
   }
 }
 
+function applyPortalNavOrder(buttons) {
+  const rows = []
+  for (const btn of buttons) {
+    const id = portalNavId(btn)
+    if (!id) continue
+    const group = rowGroup(btn, 'nav')
+    if (!group) continue
+    rows.push({ el: btn, id, group })
+  }
+  if (!rows.length) return
+  clearDropIndicator()
+  const ids = drag && drag.kind === 'nav' ? currentDragIds() : orderFor('nav', rows.map(row => row.id))
+  for (const group of new Set(rows.map(row => row.group))) {
+    const groupRows = rows.filter(row => row.group === group)
+    const live = new Set(groupRows.map(row => row.id))
+    const ordered = ids.filter(id => live.has(id))
+    for (const row of groupRows) {
+      if (!ordered.includes(row.id)) ordered.push(row.id)
+    }
+    applyOrder(group, orderedEls(groupRows, ordered), null)
+    applyDropIndicator('nav', ids, groupRows, group)
+  }
+}
+
 function paintPortal() {
   const buttons = [...document.querySelectorAll(PORTAL_NAV)]
   const hidden = new Set(state.navHidden)
@@ -2079,6 +2116,7 @@ function paintPortal() {
     btn.setAttribute('data-sbm-id', id)
     btn.setAttribute('data-sbm-kind', 'nav')
     setFlag(btn, 'data-sbm-off', hidden.has(id))
+    setFlag(btn, 'data-sbm-dragging', Boolean(drag && drag.kind === 'nav' && drag.id === id))
     if (edit) {
       btn.draggable = false
       if (!dragArmed.has(btn)) {
@@ -2089,6 +2127,7 @@ function paintPortal() {
       btn.draggable = false
     }
   }
+  applyPortalNavOrder(buttons)
   const parent = document.querySelector('.portal-sidebar-sections')
   if (!parent) return
   const groups = [...parent.querySelectorAll(PORTAL_SECTION)].filter(group => portalSectionId(group))

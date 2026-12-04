@@ -2,7 +2,7 @@
 
 ### Changed
 
-- **sidebar-manager:** Rail and section reordering is now a pointer-driven lift: the grabbed row rises with a soft shadow and follows the pointer, neighboring rows slide into place with a 260ms ease-out, and an accent separator marks the exact landing slot. Escape or cancel restores the previous order, and reduced motion keeps the same state without the lift scale. This replaces the browser's default drag ghost, which offered no legible lift or displacement.
+- **sidebar-manager:** Rail and section reordering is now a pointer-driven lift: the grabbed row rises with a soft shadow and follows the pointer, neighboring rows slide into place with a 260ms ease-out, and an accent separator marks the exact landing slot. The portal rail now reorders inside its own core, plugin and foot groups instead of leaving the visible icons untouched, and a grip press no longer toggles an icon's hidden state. Escape or cancel restores the previous order, and reduced motion keeps the same state without the lift scale. This replaces the browser's default drag ghost, which offered no legible lift or displacement.
 
 ## [sidebar-manager 1.1.1] - 2026-12-03
 
