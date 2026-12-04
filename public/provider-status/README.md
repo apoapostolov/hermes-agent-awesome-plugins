@@ -55,6 +55,14 @@ The public edition keeps quota chips, provider probes, device login, and plugin-
 
 Desktop plus gateway. Quota numbers come from each provider's API. Discord presence uses the Discord platform plugin already in Hermes; it is observer-only. OAuth availability, reset behavior, and account limits follow the provider. This plugin manages configured credentials; it does not remove billing or usage caps.
 
+## Claude provider IDs
+
+The Hermes IDs `claude`, `claude-code`, `claude-subscription` and
+`claude-subscription-directsdk-experimental` all resolve to the Claude chip.
+This listed edition keeps the API-key probe: without `ANTHROPIC_API_KEY` the
+chip reports `no key`. Claude Pro/Max subscription quota is a personal-edition
+feature, because it reads Hermes' own account usage snapshot.
+
 ## License
 
 [MIT](../../LICENSE)

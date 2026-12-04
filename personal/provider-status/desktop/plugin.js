@@ -675,7 +675,7 @@ const SHORT_NAME = {
   openrouter: 'OR',
   codex: 'Codex',
   openai: 'OA',
-  anthropic: 'AN',
+  anthropic: 'Claude',
   groq: 'GQ',
   cerebras: 'CB',
   moonshot: 'MS',
@@ -1005,7 +1005,7 @@ const FALLBACK_META = {
   opencode: { name: 'OpenCode Go', icon: 'terminal', env: ['OPENCODE_GO_API_KEY'], has_env: false },
   openrouter: { name: 'OpenRouter', icon: 'globe', env: ['OPENROUTER_API_KEY'], has_env: false },
   openai: { name: 'OpenAI', icon: 'cloud', env: ['OPENAI_API_KEY'], has_env: false },
-  anthropic: { name: 'Anthropic', icon: 'comment-discussion', env: ['ANTHROPIC_API_KEY'], has_env: false },
+  anthropic: { name: 'Claude (Anthropic)', icon: 'comment-discussion', env: ['ANTHROPIC_API_KEY'], has_env: false },
   groq: { name: 'Groq', icon: 'zap', env: ['GROQ_API_KEY'], has_env: false },
   cerebras: { name: 'Cerebras', icon: 'chip', env: ['CEREBRAS_API_KEY'], has_env: false },
   moonshot: { name: 'Moonshot Kimi', icon: 'moon', env: ['KIMI_API_KEY', 'KIMI_CODING_API_KEY', 'MOONSHOT_API_KEY'], has_env: false },
@@ -1430,7 +1430,9 @@ function ProviderRow({ pid, pmeta, pc, st, onSave, probe, probeAge, onCheck, var
     }
   }
 
-  const ph = pmeta.has_env ? 'Key used from Hermes secrets.' : ''
+  const ph = pid === 'anthropic' && !pmeta.has_env
+    ? 'Leave blank to use Claude subscription'
+    : pmeta.has_env ? 'Key used from Hermes secrets.' : ''
   // Server-side pool size, not the local key inputs: the trash decides on what
   // is actually stored, so the tooltip has to name the same action.
   const storedKeys = (pc.pool || []).filter(k => k).length

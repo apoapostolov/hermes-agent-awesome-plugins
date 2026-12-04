@@ -1690,12 +1690,82 @@ def fetch_openai(cfg: dict) -> dict:
             "pct": None, "detail": f"${max(0.0, float(avail)):.2f}"}
 
 
+def _anthropic_subscription_status() -> dict:
+    """Claude Pro/Max windows from Hermes' read-only account usage snapshot.
+
+    Personal edition only. This reaches into Hermes core; it starts no process,
+    refreshes no login and stores no token. An import or read failure is
+    reported as a temporary failure so get_status() can keep serving the
+    last-good quota. Only a snapshot that reports no login is an auth error.
+    """
+    try:
+        from agent.account_usage import fetch_account_usage
+    except Exception as exc:
+        return {"ok": False, "error": f"temporary failure loading Claude quota: {exc}"[:80]}
+    try:
+        snap = fetch_account_usage("anthropic", read_only=True)
+    except Exception as exc:
+        return {"ok": False, "error": f"temporary failure reading Claude quota: {exc}"[:80]}
+    if snap is None or not getattr(snap, "available", False):
+        reason = str(getattr(snap, "unavailable_reason", "") or "") if snap else ""
+        return {"ok": False, "error": reason or "no Claude subscription login",
+                "needs_auth": True}
+
+    def _window(label: str):
+        return next((w for w in (getattr(snap, "windows", None) or [])
+                     if str(getattr(w, "label", "")).lower() == label), None)
+
+    def _used(window) -> float | None:
+        try:
+            return max(0.0, min(100.0, float(window.used_percent)))
+        except (TypeError, ValueError, AttributeError):
+            return None
+
+    session, weekly = _window("current session"), _window("current week")
+    session_used, weekly_used = _used(session), _used(weekly)
+    if session_used is None and weekly_used is None:
+        return {"ok": False, "error": "no Claude quota windows"}
+
+    resets = []
+    for window in (session, weekly):
+        try:
+            dt = getattr(window, "reset_at", None)
+            if dt is not None:
+                resets.append(float(dt.timestamp()))
+        except Exception:
+            pass
+    pct = session_used if session_used is not None else weekly_used
+    exhaust = weekly_used if weekly_used is not None else pct
+    segs = []
+    if session_used is not None:
+        segs.append(f"↑{max(0.0, 100.0 - session_used):.0f}%")
+    if weekly_used is not None:
+        segs.append(f"↓{max(0.0, 100.0 - weekly_used):.0f}%")
+    windows = []
+    if session_used is not None:
+        windows.append({"label": "5h", "pct": session_used})
+    if weekly_used is not None:
+        windows.append({"label": "weekly", "pct": weekly_used})
+    resets_at = min(resets) if resets else 0.0
+    return {
+        "ok": True,
+        "percent": pct,
+        "exhaust_percent": exhaust,
+        "resets_at": resets_at,
+        "reset_after": int(resets_at - time.time()) if resets_at else 0,
+        "detail": " ".join(segs),
+        "windows": windows,
+        "source": str(getattr(snap, "source", "") or "claude-oauth-usage"),
+        "plan": str(getattr(snap, "plan", "") or "Claude"),
+    }
+
+
 def fetch_anthropic(cfg: dict) -> dict:
-    """Anthropic exposes no wallet balance; surface the per-minute request
-    rate-limit as a bounded wall from the /v1/models probe headers."""
+    """Claude subscription windows without an API key; otherwise the API
+    key's per-minute rate limit from the /v1/models probe headers."""
     key = resolve_key(["ANTHROPIC_API_KEY"], cfg.get("pool"), cfg.get("pool_index", 0))
     if not key:
-        return {"ok": False, "error": "no key", "label": "ANTHROPIC_API_KEY"}
+        return _anthropic_subscription_status()
     try:
         req = __import__("urllib.request", fromlist=["Request"]).Request(
             "https://api.anthropic.com/v1/models",
@@ -1924,7 +1994,7 @@ PROVIDER_META = {
     "opencode": {"name": "OpenCode Go", "short": "Go", "icon": "terminal", "env": ["OPENCODE_GO_API_KEY"]},
     "openrouter": {"name": "OpenRouter", "short": "OR", "icon": "globe", "env": ["OPENROUTER_API_KEY"]},
     "openai": {"name": "OpenAI", "short": "OA", "icon": "cloud", "env": ["OPENAI_API_KEY"]},
-    "anthropic": {"name": "Anthropic", "short": "AN", "icon": "comment-discussion", "env": ["ANTHROPIC_API_KEY"]},
+    "anthropic": {"name": "Claude (Anthropic)", "short": "AN", "icon": "comment-discussion", "env": ["ANTHROPIC_API_KEY"]},
     "groq": {"name": "Groq", "short": "GQ", "icon": "zap", "env": ["GROQ_API_KEY"]},
     "cerebras": {"name": "Cerebras", "short": "CB", "icon": "chip", "env": ["CEREBRAS_API_KEY"]},
     "moonshot": {"name": "Moonshot Kimi", "short": "MS", "icon": "moon", "env": ["KIMI_API_KEY", "KIMI_CODING_API_KEY", "MOONSHOT_API_KEY"]},
@@ -2098,6 +2168,9 @@ _HERMES_TO_PID = {
     "openrouter": "openrouter",
     "tavily": "tavily",
     "anthropic": "anthropic",
+    "claude": "anthropic", "claude-code": "anthropic",
+    "claude-subscription": "anthropic",
+    "claude-subscription-directsdk-experimental": "anthropic",
     "groq": "groq",
     "cerebras": "cerebras",
     "moonshot": "moonshot", "kimi": "moonshot", "kimi-coding": "moonshot",

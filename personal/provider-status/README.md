@@ -51,6 +51,18 @@ Enable **Provider Quota Status** under **Capabilities → Plugins**. Open the st
 
 Desktop plus gateway. Quota numbers come from each provider's API. Discord presence uses the Discord platform plugin already in Hermes; it is observer-only. OAuth availability, reset behavior, and account limits follow the provider. This plugin manages configured credentials; it does not remove billing or usage caps.
 
+## Claude subscription quota
+
+The Anthropic chip needs no `ANTHROPIC_API_KEY` to show Claude Pro/Max limits.
+With no key it reads the session and weekly windows from Hermes'
+`agent.account_usage.fetch_account_usage("anthropic", read_only=True)`.
+That read is read-only: a quota poll starts no process, refreshes no login and
+stores no token. An API key, when present, keeps the original `/v1/models` RPM
+probe. The Hermes IDs `claude`, `claude-code`, `claude-subscription` and
+`claude-subscription-directsdk-experimental` all map to this chip. A failed read
+keeps the last-good quota; only a snapshot that reports no login asks for
+authentication.
+
 ## License
 
 [MIT](../../LICENSE)
