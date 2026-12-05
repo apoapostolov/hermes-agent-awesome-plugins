@@ -1907,43 +1907,91 @@ function grillSegmentState(current, idx, answers) {
   return 'unseen'
 }
 
-/* One dim scale for all five states. The brightest value is 58% of a muted
-   warning tone, so a revisited segment reads as brighter without becoming a
-   loud accent beside the app's own controls. */
+/* One dim scale for all five states. Every tint is mixed into an OPAQUE card
+   base, so the connector line behind the circles never shows through a segment.
+   Answered stays at 22% of the success tone: no bright green. State is carried
+   by fill, stroke and decoration, never by a state-specific number colour. */
+const GRILL_BASE = 'var(--theme-neutral-card, #161618)'
+const GRILL_BRIGHT_INK = 'var(--ui-text-primary, #e6e9ef)'
+const GRILL_DIM_INK = 'color-mix(in srgb, var(--ui-text-secondary, #94a3b8) 45%, ' + GRILL_BASE + ')'
 const GRILL_TONES = {
-  unseen: { fill: 14, stroke: 26, ink: 'var(--ui-text-secondary, #64748b)', label: 'Unseen' },
-  answered: { fill: 22, stroke: 38, ink: 'var(--ui-success, #4ade80)', label: 'Answered' },
-  skipped: { fill: 8, stroke: 18, ink: 'var(--ui-text-secondary, #64748b)', label: 'Skipped' },
-  current: { fill: 24, stroke: 42, ink: 'var(--ui-warning, #b45309)', label: 'Current' },
-  revisited: { fill: 38, stroke: 58, ink: 'var(--ui-warning, #b45309)', label: 'Revisited' },
+  unseen: { fill: 14, stroke: 26, tint: 'var(--ui-text-secondary, #6d788c)', label: 'Unseen' },
+  answered: { fill: 22, stroke: 38, tint: 'var(--ui-success, #5b9b78)', label: 'Answered' },
+  skipped: { fill: 8, stroke: 18, tint: 'var(--ui-text-secondary, #9aa4b5)', label: 'Skipped' },
+  current: { fill: 24, stroke: 42, tint: 'var(--ui-warning, #c58a3a)', label: 'Current' },
+  revisited: { fill: 38, stroke: 58, tint: 'var(--ui-warning, #c58a3a)', label: 'Revisited' },
 }
 
+/* Unseen numbers are dim; every seen state shares one normal bright value. */
+function grillNumberColor(state) {
+  return state === 'unseen' ? GRILL_DIM_INK : GRILL_BRIGHT_INK
+}
+
+/* A 26px opaque circle. The opaque base plus the 1px ring masks the track. */
 function grillSegmentStyle(state) {
   const tone = GRILL_TONES[state] || GRILL_TONES.unseen
   return {
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    minWidth: '24px',
-    height: '22px',
-    padding: '0 4px',
-    borderRadius: '6px',
-    border: '1px solid color-mix(in srgb, ' + tone.ink + ' ' + tone.stroke + '%, transparent)',
-    background: 'color-mix(in srgb, ' + tone.ink + ' ' + tone.fill + '%, transparent)',
-    color: tone.ink,
-    opacity: state === 'skipped' ? 0.7 : 1,
+    display: 'grid',
+    placeItems: 'center',
+    width: '26px',
+    height: '26px',
+    flex: '0 0 26px',
+    padding: '0',
+    justifySelf: 'center',
+    position: 'relative',
+    zIndex: 2,
+    borderRadius: '50%',
+    border: '1px solid color-mix(in srgb, ' + tone.tint + ' ' + tone.stroke + '%, ' + GRILL_BASE + ')',
+    backgroundColor: 'color-mix(in srgb, ' + tone.tint + ' ' + tone.fill + '%, ' + GRILL_BASE + ')',
+    backgroundImage: 'none',
+    boxShadow: '0 0 0 1px ' + GRILL_BASE,
+    color: grillNumberColor(state),
     font: 'inherit',
-    fontSize: '0.72em',
+    fontSize: '10px',
+    fontWeight: state === 'unseen' ? 400 : 600,
+    fontVariantNumeric: 'tabular-nums',
     lineHeight: 1,
     cursor: 'pointer',
-    transition: 'background 160ms ease, border-color 160ms ease',
+    transition: 'background-color 160ms ease, border-color 160ms ease, color 160ms ease',
   }
 }
 
+
+/* The connector runs behind the circles. The fill scales from the left, so its
+   animation is one composited transform, never a width or layout change. */
 function GrillRail(props) {
   const children = []
   for (let i = 0; i < props.count; i += 1) {
     const state = grillSegmentState(props.current, i, props.answers)
+    const kids = [String(i + 1)]
+    if (state === 'current') {
+      kids.push(jsx('span', {
+        key: 'halo', className: 'fg-halo',
+        style: {
+          position: 'absolute', inset: '-4px', borderRadius: '50%',
+          border: '1px solid color-mix(in srgb, var(--ui-warning, #c58a3a) 55%, transparent)',
+          opacity: 0, animation: 'fgHalo 2400ms ease-out infinite',
+        },
+      }, 'halo'))
+    } else if (state === 'revisited') {
+      kids.push(jsx('span', {
+        key: 'dot', className: 'fg-seg-dot',
+        style: {
+          position: 'absolute', right: '3px', bottom: '3px',
+          width: '3px', height: '3px', borderRadius: '50%',
+          background: 'color-mix(in srgb, var(--ui-warning, #c58a3a) 92%, ' + GRILL_BASE + ')',
+        },
+      }, 'dot'))
+    } else if (state === 'skipped') {
+      kids.push(jsx('span', {
+        key: 'slash', className: 'fg-seg-slash',
+        style: {
+          position: 'absolute', left: '5px', right: '5px', top: '50%', height: '1px',
+          background: 'color-mix(in srgb, var(--ui-text-secondary, #9aa4b5) 80%, ' + GRILL_BASE + ')',
+          transform: 'translateY(-50%)',
+        },
+      }, 'slash'))
+    }
     children.push(
       jsx('button', {
         key: 'seg' + i,
@@ -1953,16 +2001,68 @@ function GrillRail(props) {
         title: 'Question ' + (i + 1) + ': ' + GRILL_TONES[state].label,
         onClick: function () { props.onJump(i) },
         style: grillSegmentStyle(state),
-        children: String(i + 1),
+        children: kids,
       }, 'seg' + i)
     )
   }
+  let reached = props.current
+  Object.keys(props.answers).forEach(function (k) {
+    if (props.answers[k]) reached = Math.max(reached, Number(k))
+  })
+  const progress = props.count > 1 ? Math.max(0, reached) / (props.count - 1) : 0
+  const arrowStyle = {
+    width: '30px', height: '28px', flex: '0 0 30px',
+    display: 'grid', placeItems: 'center',
+    fontSize: '15px', color: 'var(--ui-text-secondary, var(--foreground))',
+  }
   return jsx('div', {
-    className: 'fg-rail',
-    style: { display: 'flex', flexWrap: 'wrap', gap: '4px', margin: '6px 0 2px 0' },
-    children: children,
-  }, 'rail')
+    className: 'fg-rail-row',
+    style: { display: 'flex', alignItems: 'center', gap: '8px', margin: '8px 0 14px 0' },
+    children: [
+      jsx(GrillButton, {
+        key: 'back', className: 'fg-arrow', label: 'Back', glyph: '‹',
+        extraStyle: arrowStyle, disabled: props.backDisabled, onClick: props.onBack,
+      }, 'back'),
+      jsx('div', {
+        key: 'track', className: 'fg-rail-track',
+        style: { position: 'relative', flex: '1 1 0', minWidth: 0, padding: '8px 0 4px' },
+        children: [
+          jsx('div', {
+            key: 'line', className: 'fg-rail-line',
+            style: {
+              position: 'absolute', left: '5%', right: '5%', top: '21px', height: '6px',
+              transform: 'translateY(-50%)', borderRadius: '999px', zIndex: 0,
+              background: 'color-mix(in srgb, var(--ui-text-secondary, #6d788c) 16%, transparent)',
+            },
+            children: jsx('div', {
+              key: 'fill', className: 'fg-rail-fill',
+              style: {
+                position: 'absolute', inset: '0', borderRadius: 'inherit',
+                transformOrigin: 'left center', transform: 'scaleX(' + progress + ')',
+                transition: 'transform 260ms ease-in-out',
+                background: 'linear-gradient(90deg, color-mix(in srgb, var(--ui-warning, #c58a3a) 90%, transparent), color-mix(in srgb, var(--ui-success, #5b9b78) 90%, transparent))',
+                boxShadow: '0 0 18px color-mix(in srgb, var(--ui-warning, #c58a3a) 24%, transparent)',
+              },
+            }, 'fill'),
+          }, 'line'),
+          jsx('div', {
+            key: 'segments', className: 'fg-segments',
+            style: {
+              position: 'relative', zIndex: 1, display: 'grid',
+              gridTemplateColumns: 'repeat(' + props.count + ', minmax(0, 1fr))', gap: '9px',
+            },
+            children: children,
+          }, 'segments'),
+        ],
+      }, 'track'),
+      jsx(GrillButton, {
+        key: 'next', className: 'fg-arrow', label: 'Next', glyph: '›',
+        extraStyle: arrowStyle, disabled: props.nextDisabled, onClick: props.onNext,
+      }, 'next'),
+    ],
+  }, 'rail-row')
 }
+
 
 function GrillPill(props) {
   return jsx('span', {
@@ -1979,30 +2079,62 @@ function GrillPill(props) {
 
 function GrillButton(props) {
   const disabled = Boolean(props.disabled)
+  const arrow = props.className === 'fg-arrow'
   return jsx('button', {
     key: props.key,
     type: 'button',
-    className: 'fg-control',
+    className: arrow ? 'fg-control fg-arrow' : 'fg-control' + (props.className ? ' ' + props.className : ''),
     disabled: disabled,
     'aria-label': props.label,
     title: props.title || props.label,
     onClick: function () { if (!disabled) props.onClick() },
-    style: {
+    style: Object.assign({
       cursor: disabled ? 'default' : 'pointer',
       border: '1px solid color-mix(in srgb, var(--ui-stroke-secondary, var(--border)) 70%, transparent)',
-      borderRadius: '10px',
+      borderRadius: arrow ? '9px' : '10px',
       background: 'transparent',
       color: disabled
         ? 'var(--ui-text-secondary, var(--foreground))'
         : 'var(--ui-text-primary, var(--foreground))',
-      opacity: disabled ? 0.5 : 0.9,
-      padding: '4px 10px',
+      opacity: disabled ? 0.5 : 1,
+      padding: arrow ? '0' : '4px 10px',
       font: 'inherit',
-      fontSize: '0.82em',
+      fontSize: arrow ? '15px' : '0.82em',
       lineHeight: 1.35,
-    },
-    children: props.label,
+    }, arrow ? {
+      width: '30px', height: '28px', flex: '0 0 30px',
+      display: 'grid', placeItems: 'center',
+      color: 'var(--ui-text-secondary, var(--foreground))',
+    } : null, props.extraStyle || null),
+    children: arrow ? props.glyph : props.label,
   }, props.key)
+}
+
+
+/* Decorative motion is scoped to this block and plugin-owned: a rendered style
+   element, never a reach into the app's DOM. Transform and opacity only, and the
+   reduced-motion rule turns every decorative animation off. */
+function GrillStyle() {
+  return jsx('style', {
+    key: 'style', className: 'fg-style',
+    children: [
+      '@keyframes fgHalo{0%{transform:scale(.9);opacity:.55}70%{transform:scale(1.35);opacity:0}100%{transform:scale(1.35);opacity:0}}',
+      '@keyframes fgSwap{from{opacity:0;transform:translateY(6px) scale(.985)}to{opacity:1;transform:none}}',
+      '@media (max-width: 560px){',
+      '.fg-grill{width:100%!important}',
+      '.fg-segment{width:22px!important;height:22px!important;font-size:9px!important}',
+      '.fg-segments{gap:5px!important}',
+      '.fg-rail-line{top:19px!important}',
+      '.fg-arrow{width:26px!important;flex-basis:26px!important}',
+      '.fg-question-card{padding:13px 12px 15px!important}',
+      '}',
+      '@media (prefers-reduced-motion: reduce){',
+      '.fg-rail-fill{transition:opacity 160ms ease!important}',
+      '.fg-question-card{animation:none!important}',
+      '.fg-halo{animation:none!important;opacity:.35;transform:scale(1)!important}',
+      '}',
+    ].join(''),
+  }, 'style')
 }
 
 /* One final message: every question, numbered, with its answer or an explicit
@@ -2059,11 +2191,22 @@ function Grill(props) {
     jump(found === -1 ? -1 : found)
   }
 
+  /* Back follows the visited answers, wraps from the first question and also
+     works after skips; it never touches the fixed rail geometry. */
   function back() {
+    if (state.sent) return
+    const current = state.current
     const visited = state.visited
-    if (!visited.length) return
-    const at = visited.indexOf(state.current)
-    jump(at > 0 ? visited[at - 1] : visited[visited.length - 1])
+    if (current < 0) {
+      jump(visited.length ? visited[visited.length - 1] : questions.length - 1)
+      return
+    }
+    const at = visited.indexOf(current)
+    if (at > 0) jump(visited[at - 1])
+    else if (at === 0 && visited.length > 1) jump(visited[visited.length - 1])
+    else if (at === -1 && visited.length) jump(visited[visited.length - 1])
+    else if (current > 0) jump(current - 1)
+    else jump(questions.length - 1)
   }
 
   function send() {
@@ -2079,10 +2222,10 @@ function Grill(props) {
   if (questions.length === 0) return null
   const idx = state.current
   const question = idx >= 0 && idx < questions.length ? questions[idx] : null
-  const body = []
+  const card = []
   if (question) {
     const answer = grillAnswer(state.answers, idx)
-    body.push(
+    card.push(
       jsx('div', {
         key: 'head',
         style: { display: 'flex', alignItems: 'baseline', gap: '6px', flexWrap: 'wrap' },
@@ -2101,19 +2244,18 @@ function Grill(props) {
         ],
       }, 'head')
     )
-    body.push(
+    card.push(
       jsx('div', {
         key: 'question',
-        style: { fontSize: '0.95em', lineHeight: 1.4, margin: '2px 0 4px 0' },
+        style: { fontSize: '0.95em', lineHeight: 1.4, margin: '2px 0 12px 0' },
         children: question.text,
       }, 'question')
     )
     if (question.kind === 'c') {
-      body.push(
+      card.push(
         jsx('div', {
-          key: 'choices',
-          className: 'fg-choices',
-          style: { display: 'grid', gridTemplateColumns: 'minmax(0, max-content)', gap: '4px' },
+          key: 'choices', className: 'fg-choices',
+          style: { display: 'grid', gap: '6px', width: '100%' },
           children: question.choices.map(function (choice, ci) {
             const picked = Boolean(answer) && !answer.skipped && answer.value === choice
             return jsx('button', {
@@ -2127,23 +2269,23 @@ function Grill(props) {
                 jump(found === -1 ? -1 : found)
               },
               style: {
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '4px',
-                justifySelf: 'start',
+                display: 'flex', alignItems: 'center', gap: '7px',
+                width: '100%', maxWidth: '100%', justifyContent: 'space-between',
                 cursor: 'pointer',
                 border: '1px solid color-mix(in srgb, var(--ui-stroke-secondary, var(--border)) ' + (picked ? '65%' : '35%') + ', transparent)',
                 borderRadius: '10px',
                 background: picked ? 'color-mix(in srgb, var(--ui-text-primary, var(--foreground)) 8%, transparent)' : 'transparent',
                 color: 'var(--ui-text-primary, var(--foreground))',
-                padding: '4px 10px',
+                padding: '6px 10px',
                 font: 'inherit',
                 fontSize: '0.88em',
                 lineHeight: 1.35,
                 textAlign: 'left',
               },
               children: [
-                jsx('span', { key: 'label', children: choice }, 'label'),
+                jsx('span', {
+                  key: 'label', style: { flex: '1 1 0', minWidth: 0 }, children: choice,
+                }, 'label'),
                 question.recommended.indexOf(ci) !== -1
                   ? jsx(GrillPill, { key: 'rec', children: 'Recommended' }, 'rec')
                   : null,
@@ -2156,7 +2298,7 @@ function Grill(props) {
         }, 'choices')
       )
     } else {
-      body.push(
+      card.push(
         jsx(Input, {
           key: 'field',
           value: answer && !answer.skipped ? answer.value : '',
@@ -2168,9 +2310,26 @@ function Grill(props) {
           },
         }, 'field')
       )
+      card.push(
+        jsx('div', {
+          key: 'answer-row', className: 'fg-answer-row',
+          style: { display: 'flex', justifyContent: 'flex-end', marginTop: '6px' },
+          children: jsx(GrillButton, {
+            key: 'done', className: 'fg-done-btn', label: 'Done',
+            disabled: state.sent,
+            onClick: function () {
+              const current = grillState(key)
+              const a = grillAnswer(current.answers, idx)
+              save(idx, a && !a.skipped ? a.value : '', false)
+              const found = nextUnanswered(questions.length, idx, grillState(key).answers)
+              jump(found === -1 ? -1 : found)
+            },
+          }, 'done'),
+        }, 'answer-row')
+      )
     }
   } else {
-    body.push(
+    card.push(
       jsx('div', {
         key: 'done',
         style: { fontSize: '0.9em', color: 'var(--ui-text-secondary, var(--foreground))' },
@@ -2179,52 +2338,51 @@ function Grill(props) {
     )
   }
 
-  const controls = [
-    jsx(GrillButton, {
-      key: 'back',
-      label: 'Back',
-      disabled: state.visited.length === 0,
-      onClick: back,
-    }, 'back'),
-  ]
-  if (question) {
-    controls.push(
-      jsx(GrillButton, { key: 'skip', label: 'Skip', onClick: skip }, 'skip'),
-      jsx(GrillButton, { key: 'next', label: 'Next', onClick: next }, 'next')
-    )
-  }
-  controls.push(
-    jsx(GrillButton, {
-      key: 'send',
-      label: state.sent ? 'Sent' : 'Send',
-      title: 'Send every question with its answer or skipped marker as one message',
-      disabled: state.sent || Object.keys(state.answers).length < questions.length,
-      onClick: send,
-    }, 'send')
-  )
-  body.push(
-    jsx('div', {
-      key: 'controls',
-      className: 'fg-controls',
-      style: { display: 'flex', alignItems: 'center', gap: '6px', marginTop: '4px' },
-      children: controls,
-    }, 'controls')
-  )
-
   return jsx('div', {
     className: 'fg-grill',
-    style: { margin: '6px 0 2px 0', maxWidth: '520px' },
+    style: {
+      margin: '6px 0 2px 0', width: '460px', maxWidth: '100%',
+      color: 'var(--ui-text-primary, var(--foreground))',
+    },
     children: [
+      jsx(GrillStyle, { key: 'style' }, 'style'),
       jsx(GrillRail, {
         key: 'rail',
-        count: questions.length,
-        current: state.current,
-        answers: state.answers,
-        onJump: jump,
+        count: questions.length, current: idx, answers: state.answers,
+        onJump: jump, onBack: back, onNext: next,
+        backDisabled: state.sent, nextDisabled: state.sent || idx < 0,
       }, 'rail'),
-    ].concat(body),
+      jsx('div', {
+        key: 'card', className: 'fg-question-card',
+        style: {
+          height: '400px', overflowY: 'auto', padding: '14px 15px',
+          border: '1px solid color-mix(in srgb, var(--ui-stroke-secondary, var(--border)) 35%, transparent)',
+          borderRadius: '11px',
+          background: 'color-mix(in srgb, var(--ui-text-secondary, #94a3b8) 4%, ' + GRILL_BASE + ')',
+          animation: 'fgSwap 220ms ease-out',
+        },
+        children: card,
+      }, 'card-' + idx),
+      jsx('div', {
+        key: 'controls', className: 'fg-controls',
+        style: { display: 'flex', alignItems: 'center', gap: '7px', marginTop: '12px' },
+        children: [
+          jsx(GrillButton, {
+            key: 'skip', label: 'Skip', disabled: state.sent || idx < 0, onClick: skip,
+          }, 'skip'),
+          jsx('span', { key: 'spacer', style: { flex: '1 1 0' } }, 'spacer'),
+          jsx(GrillButton, {
+            key: 'send', label: state.sent ? 'Sent' : 'Send',
+            title: 'Send every question with its answer or skipped marker as one message',
+            disabled: state.sent || Object.keys(state.answers).length < questions.length,
+            onClick: send,
+          }, 'send'),
+        ],
+      }, 'controls'),
+    ],
   }, 'grill')
 }
+
 
 const plugin = {
   id: 'hermes-next-steps',

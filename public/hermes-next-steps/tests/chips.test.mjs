@@ -1469,7 +1469,7 @@ function choiceText(el) {
 }
 
 function fillPercent(style) {
-  const match = /(\d+)%/.exec(style.background || '')
+  const match = /(\d+)%/.exec(style.backgroundColor || style.background || '')
   return match ? parseInt(match[1], 10) : -1
 }
 
@@ -1600,6 +1600,197 @@ test('eight alternate groups still take effect on the last pair', () => {
   chips(el)[0].props.onClick()
   el = render(register(opts))
   assert.equal(chips(el)[7].props.style.opacity, 0.72, 'the eighth group greys its partner')
+})
+
+/* ---- approved v12 rail design ---------------------------------------- */
+
+function tenQuestionAttrs() {
+  const attrs = {}
+  for (let i = 1; i <= 10; i += 1) {
+    attrs['q' + i] = 'Question ' + i
+    attrs['k' + i] = 'o'
+  }
+  attrs.q2 = 'Eight options?'
+  attrs.k2 = 'c'
+  attrs.o2 = Array.from({ length: 8 }, (_, i) => 'Option ' + (i + 1)).join('|')
+  attrs.y2 = '1'
+  attrs.r2 = '8'
+  return attrs
+}
+
+function railParts(el) {
+  return {
+    row: byClass(el, 'fg-rail-row')[0],
+    track: byClass(el, 'fg-rail-track')[0],
+    line: byClass(el, 'fg-rail-line')[0],
+    fill: byClass(el, 'fg-rail-fill')[0],
+    segments: byClass(el, 'fg-segments')[0],
+  }
+}
+
+function geometry(style) {
+  return JSON.stringify(
+    Object.keys(style).filter((k) => k !== 'transform' && k !== 'animation')
+      .sort().map((k) => [k, style[k]])
+  )
+}
+
+test('v12: ten opaque circles fit the fixed 460px block over a connector', () => {
+  const el = render(grillRegister({ attrs: tenQuestionAttrs(), sessionId: 'g-v12-1', source: 'g-v12-1' }))
+  const segs = byClass(el, 'fg-segment')
+  assert.equal(segs.length, 10, 'all ten circles draw')
+  assert.equal(byClass(el, 'fg-grill')[0].props.style.width, '460px')
+  for (const seg of segs) {
+    assert.equal(seg.props.style.width, '26px')
+    assert.equal(seg.props.style.height, '26px')
+    assert.equal(seg.props.style.borderRadius, '50%')
+    assert.equal(seg.props.style.backgroundImage, 'none')
+    assert.ok(!/transparent/.test(seg.props.style.backgroundColor), 'circle must be opaque')
+  }
+  const parts = railParts(el)
+  assert.ok(parts.line && parts.fill && parts.segments, 'line, fill and segment grid exist')
+  assert.equal(parts.line.props.style.height, '6px')
+  assert.equal(parts.line.props.style.left, '5%')
+  assert.equal(parts.line.props.style.right, '5%')
+  assert.equal(parts.segments.props.style.gap, '9px')
+  assert.equal(parts.segments.props.style.gridTemplateColumns, 'repeat(10, minmax(0, 1fr))')
+})
+
+test('v12: the fill glides on one transform, with no layout animation', () => {
+  const opts = { attrs: tenQuestionAttrs(), sessionId: 'g-v12-2', source: 'g-v12-2' }
+  let el = render(grillRegister(opts))
+  const first = railParts(el).fill.props.style
+  assert.match(first.transform, /^scaleX\(/)
+  assert.match(first.transition, /transform 260ms/)
+  assert.equal(first.width, undefined)
+  byClass(el, 'fg-segment')[9].props.onClick()
+  el = render(grillRegister(opts))
+  const later = railParts(el).fill.props.style
+  assert.notEqual(later.transform, first.transform, 'the fill advances after a jump')
+  assert.deepEqual(Object.keys(later).sort(), Object.keys(first).sort(), 'no width property appears')
+})
+
+test('v12: unseen numbers are dim; every seen state shares one bright number', () => {
+  const opts = { attrs: tenQuestionAttrs(), sessionId: 'g-v12-3', source: 'g-v12-3' }
+  let el = render(grillRegister(opts))
+  walkNodes(el, []).find((n) => n.type === 'Input').props.onChange({ target: { value: 'first answer' } })
+  el = render(grillRegister(opts))
+  byClass(el, 'fg-done-btn')[0].props.onClick()
+  el = render(grillRegister(opts))
+  byClass(el, 'fg-choice')[0].props.onClick()
+  el = render(grillRegister(opts))
+  control(el, 'Skip').props.onClick()
+  el = render(grillRegister(opts))
+  let states = segmentStates(el)
+  let colors = byClass(el, 'fg-segment').map((n) => n.props.style.color)
+  const seen = colors.filter((_, i) => states[i] !== 'fg-unseen')
+  const unseen = colors.filter((_, i) => states[i] === 'fg-unseen')
+  assert.ok(seen.length >= 3 && unseen.length >= 6, 'answered, skipped, current and unseen are on screen')
+  assert.equal(new Set(seen).size, 1, 'answered, skipped and current share one bright number')
+  assert.equal(new Set(unseen).size, 1, 'unseen numbers share one dim value')
+  assert.notEqual(seen[0], unseen[0])
+  assert.match(unseen[0], /color-mix/, 'the dim value is theme-derived')
+  byClass(el, 'fg-segment')[1].props.onClick()
+  el = render(grillRegister(opts))
+  states = segmentStates(el)
+  colors = byClass(el, 'fg-segment').map((n) => n.props.style.color)
+  const revisitColor = colors[states.indexOf('fg-revisited')]
+  assert.equal(revisitColor, seen[0], 'revisited uses the same normal bright number')
+  assert.ok(byClass(el, 'fg-seg-slash').length === 1, 'skipped draws a slash child')
+  assert.ok(byClass(el, 'fg-seg-dot').length === 1, 'revisited draws a dot child')
+})
+
+test('v12: Back and Next flank the rail and hold their geometry', () => {
+  const opts = { attrs: tenQuestionAttrs(), sessionId: 'g-v12-4', source: 'g-v12-4' }
+  let el = render(grillRegister(opts))
+  const row = railParts(el).row.props.children
+  assert.equal(row[0].props['aria-label'], 'Back')
+  assert.equal(row[2].props['aria-label'], 'Next')
+  assert.equal(row[0].props.className, 'fg-control fg-arrow')
+  const backStyle = JSON.stringify(row[0].props.style)
+  const nextStyle = JSON.stringify(row[2].props.style)
+  control(el, 'Back').props.onClick()
+  el = render(grillRegister(opts))
+  assert.equal(segmentStates(el)[9], 'fg-current', 'Back works from the first question')
+  assert.equal(JSON.stringify(railParts(el).row.props.children[0].props.style), backStyle)
+  control(el, 'Next').props.onClick()
+  el = render(grillRegister(opts))
+  assert.equal(segmentStates(el)[0], 'fg-current', 'Next wraps back to the first question')
+  assert.equal(JSON.stringify(railParts(el).row.props.children[2].props.style), nextStyle)
+})
+
+test('v12: Done sits under a freeform answer, saves it and advances', () => {
+  const opts = { attrs: tenQuestionAttrs(), sessionId: 'g-v12-5', source: 'g-v12-5' }
+  let el = render(grillRegister(opts))
+  assert.ok(byClass(el, 'fg-done-btn')[0], 'open questions draw a Done button')
+  const row = byClass(el, 'fg-answer-row')[0]
+  assert.equal(row.props.style.justifyContent, 'flex-end')
+  assert.equal(row.props.style.marginTop, '6px')
+  walkNodes(el, []).find((n) => n.type === 'Input').props.onChange({ target: { value: 'persisted text' } })
+  el = render(grillRegister(opts))
+  byClass(el, 'fg-done-btn')[0].props.onClick()
+  el = render(grillRegister(opts))
+  assert.equal(segmentStates(el)[1], 'fg-current', 'Done moves to the next question')
+  const saved = store.get('grills')
+  const key = Object.keys(saved).find((k) => k.indexOf('g-v12-5') !== -1)
+  assert.equal(saved[key].answers['0'].value, 'persisted text')
+})
+
+test('v12: every choice is full width with its pills at the right', () => {
+  const opts = { attrs: tenQuestionAttrs(), sessionId: 'g-v12-6', source: 'g-v12-6' }
+  byClass(render(grillRegister(opts)), 'fg-segment')[1].props.onClick()
+  const el = render(grillRegister(opts))
+  const choices = byClass(el, 'fg-choice')
+  assert.equal(choices.length, 8, 'the eight-option question draws all eight')
+  for (const choice of choices) {
+    assert.equal(choice.props.style.width, '100%')
+    assert.equal(choice.props.style.maxWidth, '100%')
+    assert.equal(choice.props.style.justifyContent, 'space-between')
+    assert.equal(choice.props.style.justifySelf, undefined)
+    const kids = choice.props.children.filter(Boolean)
+    assert.equal(kids[0].props.style.flex, '1 1 0', 'the label takes the free space')
+    assert.equal(kids[0].props.style.minWidth, 0, 'a long label can shrink')
+  }
+  assert.equal(choices[0].props.children.filter(Boolean).slice(1)[0].props.children, 'Recommended')
+  assert.equal(choices[7].props.children.filter(Boolean).slice(1)[0].props.children, 'Risky')
+  assert.equal(byClass(el, 'fg-choices')[0].props.style.width, '100%')
+})
+
+test('v12: a fixed-height card carries scoped keyframes and a reduced-motion off switch', () => {
+  const el = render(grillRegister({ attrs: tenQuestionAttrs(), sessionId: 'g-v12-7', source: 'g-v12-7' }))
+  const card = byClass(el, 'fg-question-card')[0]
+  assert.equal(card.props.style.height, '400px')
+  assert.match(card.props.style.animation, /fgSwap 220ms/)
+  const css = walkNodes(el, []).find((n) => n.type === 'style')
+  assert.ok(css, 'a plugin-owned style element carries the keyframes')
+  assert.match(css.props.children, /@keyframes fgHalo/)
+  assert.match(css.props.children, /@keyframes fgSwap/)
+  assert.match(css.props.children, /@media \(prefers-reduced-motion: reduce\)/)
+  assert.match(css.props.children, /\.fg-halo\{animation:none/)
+  const halo = byClass(el, 'fg-halo')[0]
+  assert.match(halo.props.style.animation, /fgHalo 2400ms/)
+})
+
+test('v12: geometry stays fixed on Q1, eight options, Q10 and after Back', () => {
+  const opts = { attrs: tenQuestionAttrs(), sessionId: 'g-v12-8', source: 'g-v12-8' }
+  const snap = () => {
+    const el = render(grillRegister(opts))
+    const parts = railParts(el)
+    return [
+      byClass(el, 'fg-grill')[0].props.style,
+      parts.row.props.style, parts.track.props.style,
+      parts.line.props.style, parts.segments.props.style,
+      byClass(el, 'fg-question-card')[0].props.style,
+      byClass(el, 'fg-controls')[0].props.style,
+    ].map(geometry).join('|')
+  }
+  const q1 = snap()
+  byClass(render(grillRegister(opts)), 'fg-segment')[1].props.onClick()
+  assert.equal(snap(), q1, 'the eight-option question keeps the same geometry')
+  byClass(render(grillRegister(opts)), 'fg-segment')[9].props.onClick()
+  assert.equal(snap(), q1, 'Q10 keeps the same geometry')
+  control(render(grillRegister(opts)), 'Back').props.onClick()
+  assert.equal(snap(), q1, 'Back leaves the geometry unchanged')
 })
 
 for (const [name, fn] of cases) {
