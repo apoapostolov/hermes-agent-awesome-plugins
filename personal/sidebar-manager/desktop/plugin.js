@@ -74,7 +74,8 @@ html[data-sbm-edit="1"] [data-sbm-off="1"] {
 html[data-sbm-edit="1"] [data-sbm-nav] {
   transition: opacity 160ms ease, filter 160ms ease, color 160ms ease;
 }
-html[data-sbm-edit="1"] [data-sbm-nav]:not([data-sbm-off="1"]) {
+html[data-sbm-edit="1"] [data-sbm-nav]:not([data-sbm-off="1"]),
+html:not([data-sbm-edit="1"]) [data-sbm-nav]:not([data-sbm-off="1"]) {
   opacity: 1 !important;
   filter: none !important;
   color: var(--portal-nav-ink-active, var(--ui-text-primary, rgb(242, 242, 242))) !important;
@@ -1407,6 +1408,7 @@ function sessionTargetsForAgent(agentId) {
     const group = row.closest('[data-slot="agent-group"]')
     if (!group || (group.getAttribute('aria-label') || '') !== agentId) continue
     if (row.closest('[hidden]') || row.closest('[data-sbm-off="1"], [data-sbm-source-off="1"]')) continue
+    if (row.closest('[data-slot="pinned-shelf"], .portal-pinned-shelf')) continue
     const section = row.closest('[data-slot="sidebar-group"], .portal-section, [data-sbm-sec-portal]')
     if (section && PINNED_LABELS.has(sectionLabel(section))) continue
     let key = null
@@ -1798,6 +1800,15 @@ function paintAgeDividers() {
       item.parent.insertBefore(divider, item.row)
     }
     document.documentElement.setAttribute('data-sbm-age-signature', signature)
+  }
+  for (const [parent] of containers) {
+    const firstDivider = parent.querySelector('[data-sbm-age-divider]')
+    if (!firstDivider) continue
+    for (const { row, key } of flags) {
+      if (key === '__recent__' && row.parentElement === parent && (row.compareDocumentPosition(firstDivider) & Node.DOCUMENT_POSITION_PRECEDING)) {
+        parent.insertBefore(row, firstDivider)
+      }
+    }
   }
   if (launchMinimizePending && desired.length) {
     for (const item of desired) collapsedAge.add(`${item.scope}:${item.key}`)
