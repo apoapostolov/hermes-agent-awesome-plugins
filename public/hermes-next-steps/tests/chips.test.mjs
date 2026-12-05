@@ -136,7 +136,11 @@ function send(el) {
 }
 
 function steer(el) {
-  return roots(el).find((c) => c && c.props.className && c.props.className.indexOf('fu-steer') !== -1)
+  return roots(el).find((c) => c && c.props && c.props.className && c.props.className.indexOf('fu-steer') !== -1)
+}
+
+function quiet(el) {
+  return roots(el).find((c) => c && c.props && c.props.className && c.props.className.indexOf('fu-quiet') !== -1)
 }
 
 /* Single select is two clicks now: a chip marks the choice, and the Confirm
@@ -1405,6 +1409,26 @@ test('the answer form caps its width so it cannot grow to the window edge', () =
   const form = el.props.children[0]
   assert.equal(form.props.style.maxWidth, '520px')
   assert.equal(form.props.style.gridTemplateColumns, 'auto minmax(0, 1fr)')
+})
+
+test('proceed: confirmation and alternative send different turns', () => {
+  const s = 'proceed-one'
+  const el = render(register({ attrs: { proceed: '1', q1: 'Proceed', sid: s }, sessionId: s, source: 'p1' }))
+  const primary = send(el)
+  const alternative = quiet(el)
+  assert.ok(primary, 'the primary confirmation button draws')
+  assert.ok(alternative, 'the smaller alternative button draws beside it')
+  assert.equal(label(primary), 'Proceed')
+  assert.equal(label(alternative), 'Request Alternative')
+  assert.ok(parseFloat(alternative.props.style.fontSize) < parseFloat(primary.props.style.fontSize), 'the alternative is visibly smaller')
+  submits.length = 0
+  primary.props.onClick()
+  assert.equal(submits.length, 1)
+  assert.match(submits[0][1], /proceed/i)
+  submits.length = 0
+  alternative.props.onClick()
+  assert.equal(submits.length, 1)
+  assert.match(submits[0][1], /alternatives/i)
 })
 
 for (const [name, fn] of cases) {

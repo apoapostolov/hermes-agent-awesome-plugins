@@ -17,6 +17,8 @@ from __future__ import annotations
 
 from .chips import NEXT_STEPS_SCHEMA, PENDING, attach, handler as chips_handler
 from .offers import (
+    DIRECTIVE_RE,
+    directive,
     directive_options,
     rewrite,
     stamp_accent,
@@ -29,8 +31,9 @@ from .offers import (
     strip_recommend_attribute,
     strip_risky,
 )
-from .prompt_section import MAX_CHARS, chips_rule
+from .prompt_section import DRAWS, MAX_CHARS, chips_rule
 from .stray import strip_call
+from .proceed import wants_proceed
 from .recommend import (
     NEXT_STEPS_RECOMMEND_SCHEMA,
     alternate_groups,
@@ -51,6 +54,7 @@ ACCENT_SETTING = "accent_recommended"
 CARRY_SETTING = "carry_over"
 STEER_SETTING = "send_as_steer"
 RISK_SETTING = "flag_risky"
+PROCEED_SETTING = "auto_proceed"
 # Plugins that register the decision classifier (`nerve_assess`, or the older
 # `jev_assess` name of the same contract).
 RANKER_PLUGINS = ("nerve", "jev")
@@ -85,9 +89,11 @@ def _config(ctx, key: str, default):
         return default
 
 
-def section_text(session: dict, recommends: bool = False, risk: bool = False) -> str:
+def section_text(
+    session: dict, recommends: bool = False, risk: bool = False, proceed: bool = False
+) -> str:
     """The prompt section for one session (the section is a callable, so this runs per session)."""
-    return chips_rule(session, recommends=recommends, risk=risk)
+    return chips_rule(session, recommends=recommends, risk=risk, proceed=proceed)
 
 
 def register(ctx) -> None:
@@ -98,7 +104,8 @@ def register(ctx) -> None:
     def section(session):
         recommends = bool(_config(ctx, RECOMMEND_SETTING, True)) and has_ranker(ctx)
         risk = bool(_config(ctx, RISK_SETTING, False))
-        return section_text(session, recommends=recommends, risk=risk)
+        proceed = bool(_config(ctx, PROCEED_SETTING, True)) and has_ranker(ctx)
+        return section_text(session, recommends=recommends, risk=risk, proceed=proceed)
 
     ctx.register_system_prompt_section(NAME, section, max_chars=MAX_CHARS)
 
@@ -152,7 +159,7 @@ def register(ctx) -> None:
     def transform(
         response_text: str = "", platform: str = "", session_id: str = "", **kwargs
     ) -> str | None:
-        """Six jobs: five gated by their own rule and read per call, one repair that always runs.
+        """Seven jobs: six gated by their own rule and read per call, one repair that always runs.
 
         - next_steps: a registration from the tool becomes the reply's directive.
         - auto_offers: a closing offer written in prose becomes a directive.
@@ -162,6 +169,9 @@ def register(ctx) -> None:
           gets one empty block so its message still shows the unanswered ones.
         - always: pickability for two or more chips, and the chat fingerprint, so a
           chat only ever carries its own proposals.
+        - auto_proceed: a reply that leaves a confirmable action, but offers no
+          chips, gets one Proceed chip and a smaller Request Alternative; a yes
+          from the classifier is required, so a plain statement draws nothing.
         - always: a classifier call a model printed as a JSON block, and the tool's
           argument name written into the directive as `recommend=`, are removed
           (see stray.py): neither is text to show, and neither is the classifier's
@@ -192,6 +202,10 @@ def register(ctx) -> None:
             steer = bool(ctx.get_config(STEER_SETTING, False))
         except Exception:
             steer = False
+        try:
+            proceed = bool(ctx.get_config(PROCEED_SETTING, True)) and has_ranker(ctx)
+        except Exception:
+            proceed = False
         # Model noise first, so everything below reads a clean directive.
         changed = strip_recommend_attribute(strip_call(response_text))
         if auto_offers:
@@ -221,10 +235,19 @@ def register(ctx) -> None:
             changed = reorder_alternates(changed, deferrals)
         if steer:
             changed = stamp_steer(changed)
-        if not accent:
-            changed = stamp_accent(changed, "0")
         if carry:
             changed = stamp_carry(changed, platform=platform)
+        # No written or registered chips means the reply may still be waiting on a
+        # bare yes. The classifier is asked only on the drawing surfaces, and a
+        # failure is silent: a broken probe must never hold up the reply.
+        if proceed and str(platform or "").strip().lower() in DRAWS and not DIRECTIVE_RE.search(changed):
+            try:
+                if wants_proceed(ctx.dispatch_tool, changed):
+                    changed = changed.rstrip() + "\n\n" + directive(["Proceed"], multi=False, proceed=True)
+            except Exception:
+                pass
+        if not accent:
+            changed = stamp_accent(changed, "0")
         # The chat id goes in last, so the empty block carry may have added is
         # named as well: a block without a session is how proposals leaked.
         changed = stamp_session(changed, session_id)

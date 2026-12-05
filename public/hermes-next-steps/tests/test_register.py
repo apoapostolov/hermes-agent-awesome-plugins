@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import pathlib
 import sys
 import unittest
@@ -389,6 +390,59 @@ class RiskyRuleTest(unittest.TestCase):
         ctx = FakeCtx(settings={"flag_risky": True})
         plugin.register(ctx)
         self.assertNotIn("RISKY", ctx.sections[0][1]({"platform": "telegram"}))
+
+class ProceedRegistrationTest(unittest.TestCase):
+    REPLY = "I can push the branch and open the PR once you're ready."
+
+    def ctx_with_yes(self, settings=None, plugins=("nerve",)):
+        ctx = FakeCtx(settings=settings, plugins=plugins)
+        ctx.dispatch_tool = lambda name, args, **kw: json.dumps({
+            "ok": True,
+            "answers": {"q1": {"type": "choice", "probabilities": {"yes": 0.91, "no": 0.06}}},
+        })
+        return ctx
+
+    def test_a_reply_needs_a_classifier_for_a_proceed_chip(self):
+        ctx = FakeCtx()
+        plugin.register(ctx)
+        hook = ctx.hooks["transform_llm_output"]
+        self.assertIsNone(hook(response_text=self.REPLY, platform="local", session_id="s1"))
+
+    def test_a_clear_yes_adds_one_proceed_block(self):
+        ctx = self.ctx_with_yes()
+        plugin.register(ctx)
+        out = ctx.hooks["transform_llm_output"](response_text=self.REPLY, platform="local", session_id="s1")
+        self.assertIn('proceed="1"', out)
+        self.assertIn('q1="Proceed"', out)
+        self.assertIn('sid="', out)
+        self.assertNotIn('multi="1"', out)
+
+    def test_the_owner_can_turn_proceed_off(self):
+        ctx = self.ctx_with_yes(settings={"auto_proceed": False})
+        plugin.register(ctx)
+        self.assertIsNone(ctx.hooks["transform_llm_output"](response_text=self.REPLY, platform="local"))
+
+    def test_a_written_choice_stays_the_choice(self):
+        ctx = self.ctx_with_yes()
+        plugin.register(ctx)
+        text = 'Done.\\n\\n::nextsteps{q1="Push it" q2="Tag it"}'
+        out = ctx.hooks["transform_llm_output"](response_text=text, platform="local", session_id="s1")
+        self.assertNotIn("proceed", out)
+        self.assertIn('q2="Tag it"', out)
+
+    def test_other_surfaces_never_draw_the_chip(self):
+        ctx = self.ctx_with_yes()
+        plugin.register(ctx)
+        self.assertIsNone(ctx.hooks["transform_llm_output"](response_text=self.REPLY, platform="telegram"))
+
+    def test_the_prompt_rule_mentions_proceed_only_with_a_classifier(self):
+        without = FakeCtx()
+        plugin.register(without)
+        self.assertNotIn("Proceed chip", without.sections[0][1]({"platform": "local"}))
+        with_ranker = self.ctx_with_yes()
+        plugin.register(with_ranker)
+        self.assertIn("Proceed chip", with_ranker.sections[0][1]({"platform": "local"}))
+
 
 if __name__ == "__main__":
     unittest.main()

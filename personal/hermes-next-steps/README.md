@@ -4,7 +4,7 @@
   <strong>End a reply with options instead of a promise.</strong>
   <p>Clickable next steps under every reply. Tick several and one send delivers them together.</p>
   <p>
-    <a href="plugin.yaml"><img src="https://img.shields.io/badge/version-1.1.6-2ea44f" alt="Version 1.1.6" /></a>
+    <a href="plugin.yaml"><img src="https://img.shields.io/badge/version-1.2.0-2ea44f" alt="Version 1.2.0" /></a>
     <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license" /></a>
   </p>
 </div>
@@ -25,6 +25,7 @@
 - Tick several and finish with two buttons. With two or more options the row is multi-select: **Send** carries a count, so three picks become one message with three lines rather than three queued turns, and the small **Steer** button beside it sends the same picks into the turn already running. A block registered with `multi="0"` closes with its own **Confirm** button, so both kinds of row read the same way: mark the choice, then send it.
 - Answer several points in one turn. When the reply asks questions rather than offers actions, the `::nextsteps{answer="1" ...}` directive draws a checkbox and a reply field for each option; typing selects that row, and one send delivers `1. <question>: <answer>` lines. A ticked row left blank sends just its numbered question. The `next_steps` tool always draws chips.
 - See which options are worth taking now. A decision classifier tags them **Recommended** in the accent tint and they start ticked; several can carry the tag when they belong together, never all of them, and never beside "leave it as it is".
+- Continue without typing confirmation. When a reply leaves a next action waiting on a bare yes, a decision classifier can draw one **Proceed** chip and a smaller **Request Alternative** that asks for different options instead. Completed reports, plain answers and replies that already offer chips are left alone.
 - See which options could cost you something. An option the classifier reads as able to damage files, a build or money carries an amber **RISKY** pill. Off by default.
 - Read a label that would otherwise mislead. The agent can attach a dim second line to any chip, clipped at two wrapped lines with the full text on hover.
 - Let two options exclude each other. Alternating options are drawn next to each other and picking one greys the other; the option that means leaving things alone closes the row.
@@ -40,13 +41,14 @@ Open Settings, Plugins, Next Steps.
 | Setting | Default | What it does |
 | --- | --- | --- |
 | Ask the decision classifier which steps to pick | on | Asks for recommendations before the options are written, one classifier call per reply that offers a choice. |
+| Offer Proceed when a reply leaves work to confirm | on | Draws Proceed and Request Alternative when a classifier reads the reply as an unfinished action waiting on a yes. One classifier call per reply with no chips. |
 | Accent the recommended options | on | Keeps the accent tint on a recommended chip that is not ticked. |
 | Mark risky options | off | Adds the amber RISKY pill to options that could damage something. |
 | Carry unanswered options forward | off | Lists earlier replies' unanswered options under every reply, youngest first. |
 | Send a chip result as a steer | off | Makes **Send** try the live turn first when the chat is busy, with the queue as its fallback. The separate **Steer** button is always available and never falls back. |
 | Turn a written offer into options | off | Rewrites a closing offer written in prose into the same row before the reply is stored. |
 
-Recommendations and the RISKY pill need a decision classifier plugin loaded, nerve or jev. Without one the chips work exactly the same and are simply never marked.
+Recommendations, Proceed and the RISKY pill need a decision classifier plugin loaded, nerve or jev. Without one the chips work exactly the same, Proceed is never drawn, and existing chips are simply never marked.
 
 ## What the agent writes
 
@@ -56,7 +58,7 @@ The tool takes `options`, `multi`, `answer`, `recommend`, `alternates`, `risky` 
 ::nextsteps{multi="1" rec="1" risky="2" q1="Push the branch and open the PR" q2="Force-push over the review commit" q3="Write the release note first" d2="Rewrites origin, discarding the commit already there"}
 ```
 
-`q` attributes are the labels, `dN` a subtitle for option N, `rec` the recommended indexes, `alt` pairs that exclude each other, `risky` the indexes that carry the pill, `carry="1"` records the reply's options for later ones, and `steer="1"` changes what **Send** does on a busy chat. The **Steer** button needs no directive flag; it appears beside Send whenever a block has a finalisation row. `answer="1"` replaces the chip row with a checkbox and reply field per option; `kind="answer"`, the spelling used by Follow-up Chips, works too. `next_steps_recommend` returns the classifier's pick without drawing anything; its numbers go in `rec`, and a call or a `recommend=` attribute printed into the reply instead is removed before the reply is stored.
+`q` attributes are the labels, `dN` a subtitle for option N, `rec` the recommended indexes, `alt` pairs that exclude each other, `risky` the indexes that carry the pill, `proceed="1"` marks a single confirmation block and draws Proceed with Request Alternative, `carry="1"` records the reply's options for later ones, and `steer="1"` changes what **Send** does on a busy chat. The **Steer** button needs no directive flag; it appears beside Send whenever a block has a finalisation row. `answer="1"` replaces the chip row with a checkbox and reply field per option; `kind="answer"`, the spelling used by Follow-up Chips, works too. `next_steps_recommend` returns the classifier's pick without drawing anything; its numbers go in `rec`, and a call or a `recommend=` attribute printed into the reply instead is removed before the reply is stored.
 
 Answer mode is for a reply that asks several questions, not for choosing between actions:
 

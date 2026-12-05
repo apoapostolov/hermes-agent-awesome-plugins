@@ -1,6 +1,6 @@
 name: hermes-next-steps
 label: Next Steps
-version: 1.1.6
+version: 1.2.0
 author: Apostol Apostolov
 license: MIT
 manifest_version: 2
@@ -30,6 +30,7 @@ description: >
   how many replies back it was offered and an X to drop it. With send_as_steer on,
   a chip clicked mid-turn steers the live turn instead of queueing behind it.
   Per-block state persists across reloads.
+  With auto_proceed on, a reply that leaves a next action waiting on a bare yes gets a Proceed chip and a smaller Request Alternative, but only when the decision classifier agrees; a reply that already offers chips is untouched.
 tags: [desktop, ux, chat]
 provides_tools: [next_steps, next_steps_recommend]
 provides_hooks: [transform_llm_output]
@@ -55,6 +56,16 @@ config_schema:
       so the steps worth taking now arrive tagged and pre-picked. Costs one
       classifier call per reply that offers a choice, roughly 200 ms. Turn it off
       to leave every chip unmarked; the tool stays available if asked for.
+  auto_proceed:
+    type: bool
+    default: true
+    label: Offer Proceed when a reply leaves work to confirm
+    description: >
+      When a decision classifier plugin is loaded (nerve, or jev), a reply that
+      leaves a next action waiting on a bare yes gets a Proceed chip and a smaller
+      Request Alternative. Plain statements, completed work and replies that
+      already offer chips are untouched. Costs one classifier call per reply with
+      no chips; turn it off to leave those replies as they are.
   accent_recommended:
     type: bool
     default: true

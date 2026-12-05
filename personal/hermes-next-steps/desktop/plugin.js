@@ -1053,6 +1053,46 @@ function SteerButton(props) {
   )
 }
 
+/* The second chip in a Proceed block. It asks for different options instead of
+   committing to this one, so it is deliberately smaller and quieter than Proceed,
+   the way Steer is smaller than Send. */
+function QuietButton(props) {
+  const sent = props.sent
+  const onClick = props.onClick
+  const disabled = Boolean(sent)
+  const primary = 'var(--dt-primary, var(--accent, var(--foreground)))'
+  return jsx(
+    'button',
+    {
+      type: 'button',
+      className: 'fu-chip fu-quiet',
+      disabled: disabled,
+      onClick: function () {
+        if (!disabled) onClick()
+      },
+      title: props.title || 'Ask for alternatives',
+      'aria-label': props.label,
+      style: {
+        cursor: disabled ? 'default' : 'pointer',
+        justifySelf: 'start',
+        border: '1px solid color-mix(in srgb, ' + primary + ' 30%, transparent)',
+        borderRadius: '12px',
+        background: 'transparent',
+        color: disabled ? 'var(--ui-text-secondary, var(--foreground))' : primary,
+        opacity: disabled ? 0.5 : 0.82,
+        padding: '4px 9px',
+        marginTop: '2px',
+        fontSize: '0.72em',
+        fontWeight: 500,
+        lineHeight: 1.35,
+        transition: 'border-color 160ms ease, color 160ms ease, opacity 160ms ease',
+      },
+      children: props.label,
+    },
+    'quiet'
+  )
+}
+
 /* Re-render hook: subscribes the component to its session's chip state. */
 function useGroupState(key) {
   const [, force] = useState(0)
@@ -1183,6 +1223,7 @@ function Chips(props) {
      per option. It replaces pickable chips: a form and a chip row sharing one
      footer would send two different shapes of turn from the same block. */
   const answerOn = isOn(attrs.answer) || attrs.kind === 'answer'
+  const proceedOn = isOn(attrs.proceed)
   /* Two or more chips are pickable unless the directive says otherwise. A block
      that defaulted to one-click-sends made picking two next steps send two turns
      and queue them; multi="0" is the opt-out for genuinely exclusive options. */
@@ -1500,7 +1541,39 @@ function normalizeSubtitle(text) {
   }
 
   let rows
-  if (answerOn) {
+  if (proceedOn) {
+    /* No choice to mark: one confirmation and one escape hatch, both in the same
+       footer row. Each sends its own plain sentence, so the model hears the user
+       agree or ask for alternatives without having to reconstruct a chip label. */
+    rows = [
+      jsx(
+        'div',
+        {
+          key: 'proceed',
+          className: 'fu-footer',
+          style: { display: 'flex', alignItems: 'center', gap: '8px', minWidth: '0' },
+          children: [
+            jsx(Send, {
+              sessionKey: groupKey,
+              count: 1,
+              sent: sent,
+              label: 'Proceed',
+              title: 'Continue with the action this reply left unfinished',
+              onSend: function () { sendTurn('Yes, proceed.') },
+            }),
+            jsx(QuietButton, {
+              key: 'alternative',
+              label: 'Request Alternative',
+              title: 'Ask for different options instead of proceeding',
+              sent: sent,
+              onClick: function () { sendTurn('Propose alternatives to your recommendation instead.') },
+            }),
+          ],
+        },
+        'proceed'
+      ),
+    ]
+  } else if (answerOn) {
     rows = [
       jsx(AnswerRows, {
         qs: qs,

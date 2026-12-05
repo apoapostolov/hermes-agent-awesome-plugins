@@ -13,10 +13,11 @@ import prompt_section as ps
 
 class FitsTheHostCap(unittest.TestCase):
     def test_every_combination_stays_inside_the_declared_cap(self):
-        for recommends in (False, True):
-            for risk in (False, True):
-                text = ps.chips_rule({"platform": "local"}, recommends, risk)
-                self.assertLessEqual(len(text), ps.MAX_CHARS, (recommends, risk, len(text)))
+        for proceed in (False, True):
+            for recommends in (False, True):
+                for risk in (False, True):
+                    text = ps.chips_rule({"platform": "local"}, recommends, risk, proceed)
+                    self.assertLessEqual(len(text), ps.MAX_CHARS, (proceed, recommends, risk, len(text)))
 
     def test_the_cap_sits_under_the_host_limit(self):
         self.assertLess(ps.MAX_CHARS, 2200)
@@ -45,8 +46,8 @@ class FitsTheHostCap(unittest.TestCase):
 class PublishesItsSizes(unittest.TestCase):
     def test_prompt_texts_covers_every_shape_and_stays_under_the_cap(self):
         variants = ps.prompt_texts()
-        self.assertEqual(len(variants), 5)
-        self.assertEqual(len({label for label, _ in variants}), 5)
+        self.assertEqual(len(variants), 9)
+        self.assertEqual(len({label for label, _ in variants}), 9)
         for label, text in variants:
             self.assertLessEqual(len(text), ps.MAX_CHARS, (label, len(text)))
             self.assertTrue(text.strip(), label)

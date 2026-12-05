@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+## [hermes-next-steps 1.2.0] - 2026-12-05
+
+### Added
+
+- **hermes-next-steps:** A reply that leaves a next action waiting on a bare yes can now draw one **Proceed** chip and a smaller **Request Alternative**. A decision classifier decides whether the reply really proposes unfinished work; plain statements, completed reports and replies that already offer chips are untouched. Proceed sends "Yes, proceed." and the smaller chip asks for alternatives to the recommendation.
+
 ## [sidebar-manager 1.1.2] - 2026-12-05
 
 ### Changed

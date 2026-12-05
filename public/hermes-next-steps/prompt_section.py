@@ -59,6 +59,11 @@ RECOMMEND = (
     " When the chips are a real choice, pass recommend=true so the classifier marks the options worth taking now: they start picked, so recommend only what you would send as it stands. On the directive path call next_steps_recommend and write its numbers as rec=\"1,3\"; never a recommend attribute or a JSON block."
 )
 
+PROCEED = (
+    "\n"
+    " If you end without a choice but name a next action you could take on the user's yes, write it as unfinished work and stop; the Proceed chip under the reply carries that confirmation. Do not ask the user to say yes, proceed, go ahead or say the word in prose."
+)
+
 
 def _fit(parts: list[str]) -> str:
     """Join the paragraphs, dropping optional ones until the section fits MAX_CHARS.
@@ -71,16 +76,20 @@ def _fit(parts: list[str]) -> str:
     return "".join(parts)
 
 
-def chips_rule(session: dict, recommends: bool = False, risk: bool = False) -> str:
+def chips_rule(
+    session: dict, recommends: bool = False, risk: bool = False, proceed: bool = False
+) -> str:
     """The section's text for one session: the chip rule on the app, text-only elsewhere.
 
-    {"platform": "local"} -> DESKTOP;  with a classifier -> DESKTOP + RECOMMEND;
-    {"platform": "telegram"} -> OTHER;  {} -> OTHER
+    {"platform": "local"} -> DESKTOP; with a classifier, the optional paragraphs
+    add Proceed, recommendation and risk guidance; other surfaces get OTHER.
     """
     session = session or {}
     if session.get("platform") not in DRAWS:
         return OTHER
     parts = [DESKTOP, SUBTITLE]
+    if proceed:
+        parts.append(PROCEED)
     if recommends:
         parts.append(RECOMMEND)
     if risk:
@@ -95,10 +104,17 @@ def prompt_texts() -> list[tuple[str, str]]:
     of truncating it, so a size that grows past the cap costs the whole rule. Publishing
     the variants lets scripts/admission_check.py fail a release instead of a session.
     """
-    return [
-        ("desktop", chips_rule({"platform": "local"}, False, False)),
-        ("desktop+recommend", chips_rule({"platform": "local"}, True, False)),
-        ("desktop+risk", chips_rule({"platform": "local"}, False, True)),
-        ("desktop+recommend+risk", chips_rule({"platform": "local"}, True, True)),
-        ("other surfaces", chips_rule({"platform": "telegram"}, False, False)),
-    ]
+    out = []
+    for proceed in (False, True):
+        for recommends in (False, True):
+            for risk in (False, True):
+                label = "desktop"
+                if proceed:
+                    label += "+proceed"
+                if recommends:
+                    label += "+recommend"
+                if risk:
+                    label += "+risk"
+                out.append((label, chips_rule({"platform": "local"}, recommends, risk, proceed)))
+    out.append(("other surfaces", chips_rule({"platform": "telegram"}, False, False)))
+    return out

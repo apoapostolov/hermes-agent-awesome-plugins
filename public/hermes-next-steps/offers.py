@@ -348,6 +348,7 @@ def directive(
     alt: str = "",
     risky: str = "",
     subs: object = (),
+    proceed: bool = False,
     answer: bool = False,
 ) -> str:
     """The paragraph the renderer reads.
@@ -364,6 +365,9 @@ def directive(
 
     ``answer=True`` draws labelled reply fields instead of chips and sends the
     typed answers back as numbered ``item: answer`` lines.
+
+    ``proceed=True`` marks the block as a single confirmation. The renderer
+    draws a Proceed chip and a smaller Request Alternative instead of a chip row.
 
     ["Push it", "Open the PR"] -> '::nextsteps{multi="1" q1="Push it" q2="Open the PR"}'
     """
@@ -387,6 +391,8 @@ def directive(
         head += 'alt="{}" '.format(alt)
     if risky:
         head += 'risky="{}" '.format(risky)
+    if proceed:
+        head += 'proceed="1" '
     detail = subtitle_attribute(_clean_subs(subs))
     if detail:
         attrs += " " + detail
