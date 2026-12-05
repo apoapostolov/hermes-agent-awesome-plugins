@@ -14,7 +14,8 @@ plugin uses. Dependency-free: only Python 3.10+ standard library is required.
 
 - First public release. Four tools: `solver_get`, `solver_cookies`, `solver_load` and `solver_status`.
 - The stdio server is dependency-free Python 3.10+ and reads its solver address from `BYPAAR_BASE_URL`, forwarded from the Settings page.
-- No machine-specific address is baked in, and cookie values stay hidden unless `showValues` is true.
+- No machine-specific address is baked in, and cookie values stay hidden unless `showValues` is true, including inside the `cdp` payload.
+- Every target is checked before the solver sees it: only public http(s) URLs pass, and loopback, private, link-local and cloud-metadata addresses are refused.
 
 ## Setup
 
@@ -41,9 +42,10 @@ plugin uses. Dependency-free: only Python 3.10+ standard library is required.
 - `solver_get(url, maxTimeout, blockMedia, returnHtml, maxChars)`: solved HTML
   and wall detection for one URL.
 - `solver_cookies(url, maxTimeout, showValues)`: challenge cookies plus a CDP
-  payload and the exact user agent. Values stay hidden unless asked.
+  payload and the exact user agent. Values are stripped from the summary and from
+  `cdp.cookies` unless `showValues` is true.
 - `solver_load(urls, maxChars)`: batch clean text for RAG. Needs the solver's
-  `/load` endpoint.
+  `/load` endpoint. The call is refused when any entry fails the host policy.
 - `solver_status()`: health, version and the configured solver URL.
 
 ## Direct use with mcporter
@@ -59,7 +61,8 @@ BYPAAR_BASE_URL=http://127.0.0.1:8191 \
 
 - GET-only. No inbound cookies, sessions or login flows.
 - No local address is baked in: the solver URL is always configurable.
-- Cookie values are never printed unless `showValues` is true.
+- Cookie values are never printed unless `showValues` is true, in the summary and in `cdp.cookies` alike.
+- Only public http(s) targets are fetched. A host that resolves to a loopback, private, link-local, reserved or cloud-metadata address is refused, and a name that does not resolve is refused rather than retried.
 
 ## License
 
