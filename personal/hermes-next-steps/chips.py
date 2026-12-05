@@ -40,8 +40,9 @@ except ImportError:
     parse_subtitles,
 )
 
-# The prompt asks for 2 to 8; the classifier payload takes up to 8. A chip row past
-# eight is a menu, and a menu under every reply is noise.
+# The prompt asks for 2 to 6, with 8 available when a grilling question needs it;
+# the classifier payload takes up to 8. A chip row past eight is a menu, and a menu
+# under every reply is noise.
 MAX_OPTIONS = 8
 # One chip label. The renderer wraps long labels inside the pill, so this is a
 # readability limit rather than a layout one: past 120 characters nobody reads it.
@@ -209,9 +210,9 @@ NEXT_STEPS_SCHEMA = {
     "description": (
         "Register the Next Steps for the reply you are about to write. The chips "
         "attach to that reply automatically, so write the prose and do not also write a "
-        "::nextsteps directive. Pass 2 to 8 imperative options under 120 characters each, "
-        "most likely first: the user picks one, confirms it, and it becomes their next "
-        "message. Set "
+        "::nextsteps directive. Pass 2 to 6 imperative options under 120 characters each, "
+        "most likely first; up to 8 only when a grilling question genuinely needs the room. "
+        "The user picks one, confirms it, and it becomes their next message. Set "
         "multi=true when several can be done together; leave it false when choosing one "
         "rules out the others, and pass alternates for the pairs that exclude each other "
         "while the rest can still be combined. With recommend=true the decision classifier marks the "

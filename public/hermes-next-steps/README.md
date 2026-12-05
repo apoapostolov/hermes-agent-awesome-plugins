@@ -21,7 +21,7 @@
 
 ## What You Can Do
 
-- End a reply with up to eight steps instead of "say the word and I'll push it". A click marks that step, and **Confirm** under the list sends it back as a normal user turn, so the next message is already written and a stray click cannot start one.
+- End a reply with two to six steps instead of "say the word and I'll push it"; a grilling question can need up to eight. A click marks that step, and **Confirm** under the list sends it back as a normal user turn, so the next message is already written and a stray click cannot start one.
 - Tick several and finish with two buttons. With two or more options the row is multi-select: **Send** carries a count, so three picks become one message with three lines rather than three queued turns, and the small **Steer** button beside it sends the same picks into the turn already running. A block registered with `multi="0"` closes with its own **Confirm** button, so both kinds of row read the same way: mark the choice, then send it.
 - Answer several points in one turn. When the reply asks questions rather than offers actions, the `::nextsteps{answer="1" ...}` directive draws a checkbox and a reply field for each option; typing selects that row, and one send delivers `1. <question>: <answer>` lines. A ticked row left blank sends just its numbered question. The `next_steps` tool always draws chips.
 - See which options are worth taking now. A decision classifier tags them **Recommended** in the accent tint and they start ticked; several can carry the tag when they belong together, never all of them, and never beside "leave it as it is".

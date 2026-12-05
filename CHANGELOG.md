@@ -8,7 +8,7 @@
 
 - **hermes-next-steps:** A vague request or a plan with open decisions can now be grilled instead of guessed. Up to ten choice or open questions sit behind a ten-segment rail with Back, Next and Skip; Next rotates to the next unanswered question with wrap. Recommended and RISKY pills mark the answers that matter, and one Send carries every question with its answer or skipped marker. The separate `::grill` directive and `next_steps_grill` tool work in both editions, and interview state survives a reload.
 
-- **hermes-next-steps:** Type `/grill-me` to load a bundled, plugin-scoped interview skill and start `next_steps_grill` immediately, with no separate install. Chip rows and grill choice questions now carry up to eight options, and up to eight alternate groups can exclude options.
+- **hermes-next-steps:** Type `/grill-me` to load a bundled, plugin-scoped interview skill and start `next_steps_grill` immediately, with no separate install. Chip rows normally carry two to six options, grill choice questions up to eight, and up to eight alternate groups can exclude options.
 
 ## [sidebar-manager 1.1.2] - 2026-12-05
 

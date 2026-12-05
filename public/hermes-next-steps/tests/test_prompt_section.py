@@ -59,5 +59,29 @@ class PublishesItsSizes(unittest.TestCase):
         self.assertNotIn("::nextsteps\(q1", by_label["other surfaces"].replace("{", "("))
 
 
+class NormalRange(unittest.TestCase):
+    def test_prompt_asks_for_two_to_six_while_schemas_keep_eight(self):
+        self.assertIn("Call next_steps with 2 to 6 imperative options", ps.DESKTOP)
+        self.assertNotIn("2 to 8", ps.DESKTOP)
+
+        from chips import MAX_OPTIONS, NEXT_STEPS_SCHEMA
+        from grill import MAX_CHOICES, NEXT_STEPS_GRILL_SCHEMA
+        from offers import _MAX_ALT_GROUPS
+
+        self.assertEqual(MAX_OPTIONS, 8)
+        self.assertEqual(MAX_CHOICES, 8)
+        self.assertEqual(_MAX_ALT_GROUPS, 8)
+        props = NEXT_STEPS_SCHEMA["parameters"]["properties"]
+        self.assertEqual(props["options"]["maxItems"], 8)
+        self.assertEqual(props["alternates"]["maxItems"], 8)
+        desc = NEXT_STEPS_SCHEMA["description"]
+        self.assertIn("Pass 2 to 6 imperative options", desc)
+        self.assertIn("up to 8 only when a grilling question", desc)
+
+        choice = NEXT_STEPS_GRILL_SCHEMA["parameters"]["properties"]["questions"]["items"]["properties"]["choices"]
+        self.assertEqual(choice["maxItems"], 8)
+        self.assertIn("Two to eight", choice["description"])
+
+
 if __name__ == "__main__":
     unittest.main()
