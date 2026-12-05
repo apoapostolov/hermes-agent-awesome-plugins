@@ -1,10 +1,17 @@
 ## [Unreleased]
 
+## [sidebar-manager 1.1.2] - 2026-12-05
+
 ### Changed
 
-- **sidebar-manager:** Shown rail rows keep the bright active ink after leaving edit mode, so a restored icon does not fall back to the dimmer default. Bulk archive and delete now exclude the portal pinned shelf as well as labelled pinned sections. New sessions move above age-bracket dividers instead of appearing underneath them.
-- **sidebar-manager:** Reverted the rail reorder and edit-mode click work back to the last released `sidebar-manager-v1.1.1` tree. The later lift, drop marker, tab reorder and rail protection changes broke hide/show clicks in edit mode, so the released click and hide behavior is restored. The broken tree is kept outside the repository for later investigation.
-- **sidebar-manager:** Kept the released `sidebar-manager-v1.1.1` rail reorder behavior unchanged. The later lift, drop separator, CSS-order anchoring and tab reorder work was removed again. The retained changes are narrow: `Hermes Market` maps to `capabilities` so that row accepts click-to-dim, the Agents row can be hidden and shown in edit mode, Settings is explicitly protected from being hidden, dimmed rail buttons get a muted colour with a short transition, and shown rail rows use the app's bright active ink, so a restored Kanban icon matches the other destinations, and a hidden row surfaced outside edit mode by a notification keeps that bright ink instead of falling back to the 0.72 default. The broken tree is kept outside the repository for later investigation.
+- **sidebar-manager:** Kept the `Hermes Market` alias, the Agents hide/show toggle, the explicit Settings lock, the muted dim colour and bright ink for shown rail rows, with the released rail reorder unchanged.
+
+### Fixed
+
+- **sidebar-manager:** Shown rail rows keep the bright active ink after leaving edit mode, so a restored icon does not go dim.
+- **sidebar-manager:** Bulk archive and delete exclude the portal pinned shelf, not only labelled pinned sections.
+- **sidebar-manager:** New sessions move above age-bracket dividers instead of appearing under them.
+
 
 ## [voice-gate 1.4.6] - 2026-12-04
 
