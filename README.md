@@ -15,8 +15,8 @@
   <p>
     <a href="#readme"><img src="https://img.shields.io/badge/Type-Plugin%20pack-555" alt="Type: Plugin pack"></a>
     <a href="https://github.com/apoapostolov/hermes-agent-awesome-plugins"><img src="https://img.shields.io/badge/Language-Python%20%2B%20JavaScript-555" alt="Language: Python and JavaScript"></a>
-    <a href="https://github.com/apoapostolov/hermes-agent-awesome-plugins/releases"><img src="https://img.shields.io/badge/Pack-1.27.48-blue" alt="Pack: 1.27.48"></a>
-    <a href="https://github.com/apoapostolov/hermes-agent-awesome-plugins/releases"><img src="https://img.shields.io/badge/Last%20release-2026--12--03-blue" alt="Last release: 2026-12-03"></a>
+    <a href="https://github.com/apoapostolov/hermes-agent-awesome-plugins/releases"><img src="https://img.shields.io/badge/Pack-1.27.49-blue" alt="Pack: 1.27.49"></a>
+    <a href="https://github.com/apoapostolov/hermes-agent-awesome-plugins/releases"><img src="https://img.shields.io/badge/Last%20release-2026--12--06-blue" alt="Last release: 2026-12-06"></a>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-green" alt="License: MIT"></a>
   </p>
 
@@ -27,7 +27,7 @@
 </div>
 
 ## Latest plugin update
-**Next Steps 1.2.0** (**UPDATED TO HERMES AGENT DESKTOP DEC-2026 RELEASE**) can draw a **Proceed** chip when a reply leaves work waiting on a bare yes, with a smaller **Request Alternative** beside it. A decision classifier makes the call, so a completed report or a reply that already offers chips stays as it was. Install the pack for personal, or install `public/hermes-next-steps` by URL, then reload the window. It also grills a vague request or a plan with open decisions: up to ten questions on a dim ten-segment rail, with Back, Next and Skip, and one Send that carries every answer or skipped marker. Choice questions carry up to eight answers, and `/grill-me` loads a bundled interview skill and starts the rail at once.
+**Next Steps 1.2.0** (**UPDATED TO HERMES AGENT DESKTOP DEC-2026 RELEASE**) can draw a **Proceed** chip when a reply leaves work waiting on a bare yes, with a smaller **Request Alternative** beside it. A decision classifier makes the call, so a completed report or a reply that already offers chips stays as it was. Install the pack for personal, or install `public/hermes-next-steps` by URL, then reload the window. It also grills a vague request or a plan with open decisions: up to ten questions on a dim ten-segment rail, with Back, Next and Skip, and one Send that carries every answer or skipped marker. The rail now uses ten opaque numbered circles on a fixed block with a transform-driven connector and arrows on both sides. Choice questions carry up to eight answers, and `/grill-me` loads a bundled interview skill and starts the rail at once.
 
 **Voice Gate 1.4.6** (**UPDATED TO HERMES AGENT DESKTOP DEC-2026 RELEASE**) protects only real Markdown tables from the em-dash scan. A table needs its delimiter row, with or without outer pipes, before its cells are masked; a lone line with pipes stays prose and still gets a finding. Install `public/voice-gate` by URL, or the personal edition from your own source, then reload the window.
 
@@ -97,7 +97,7 @@ Agent rules for these trees live in [AGENTS.md](AGENTS.md). Catalog blockers for
 
 Each row links the personal edition you get from the pack, plus the public catalog edition where one exists.
 
-Twenty-one plugins are pinned in `hermes-pack.yaml` (pack version 1.27.48). Six plugins in the repo are not in the pack: **better-capabilities**, **byparr-mcp**, **byparr-tools**, **prompt-enhance**, **queue-container-fix**, and **voice-gate**. Install any of them separately. The pack pins the personal tree for those twenty-one.
+Twenty-one plugins are pinned in `hermes-pack.yaml` (pack version 1.27.49). Six plugins in the repo are not in the pack: **better-capabilities**, **byparr-mcp**, **byparr-tools**, **prompt-enhance**, **queue-container-fix**, and **voice-gate**. Install any of them separately. The pack pins the personal tree for those twenty-one.
 
 ### Status Bar
 
