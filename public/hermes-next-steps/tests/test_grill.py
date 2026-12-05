@@ -94,6 +94,17 @@ class DirectiveTest(unittest.TestCase):
         self.assertIn('r2="1"', text)
         self.assertNotIn("\n", text)
 
+    def test_eight_choice_questions_are_trimmed_whole_not_mid_choice(self):
+        choices = [chr(ord("a") + i) * 40 for i in range(9)]
+        questions = clean(
+            [question("Q%d %s" % (i, "x" * 60), choices=choices) for i in range(10)]
+        )
+        text = directive(questions)
+        self.assertLessEqual(len(text) - len("::grill{}"), MAX_BODY_CHARS)
+        self.assertIn("|".join(choices[:8]), text, "the first question keeps all eight choices")
+        self.assertNotIn("|".join(choices[:9]), text, "the ninth choice never reaches the directive")
+        self.assertNotIn('q10="', text, "a question that does not fit is dropped whole")
+
     def test_ten_full_questions_stay_under_cores_brace_cap(self):
         import grill
 
