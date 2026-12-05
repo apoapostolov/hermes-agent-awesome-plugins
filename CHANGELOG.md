@@ -6,6 +6,8 @@
 
 - **hermes-next-steps:** A reply that leaves a next action waiting on a bare yes can now draw one **Proceed** chip and a smaller **Request Alternative**. A decision classifier decides whether the reply really proposes unfinished work; plain statements, completed reports and replies that already offer chips are untouched. Proceed sends "Yes, proceed." and the smaller chip asks for alternatives to the recommendation.
 
+- **hermes-next-steps:** A vague request or a plan with open decisions can now be grilled instead of guessed. Up to ten choice or open questions sit behind a ten-segment rail with Back, Next and Skip; Next rotates to the next unanswered question with wrap. Recommended and RISKY pills mark the answers that matter, and one Send carries every question with its answer or skipped marker. The separate `::grill` directive and `next_steps_grill` tool work in both editions, and interview state survives a reload.
+
 ## [sidebar-manager 1.1.2] - 2026-12-05
 
 ### Changed

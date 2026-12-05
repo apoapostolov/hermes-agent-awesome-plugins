@@ -247,7 +247,9 @@ class RegistrationTest(unittest.TestCase):
 
         ctx = Ctx()
         module.register(ctx)
-        self.assertEqual(sorted(ctx.tools), ["next_steps", "next_steps_recommend"])
+        self.assertEqual(
+            sorted(ctx.tools), ["next_steps", "next_steps_grill", "next_steps_recommend"]
+        )
         self.assertIn("transform_llm_output", ctx.hooks)
         self.assertEqual(ctx.tools["next_steps"]["parameters"]["required"], ["options"])
 

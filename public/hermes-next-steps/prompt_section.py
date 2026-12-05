@@ -41,7 +41,8 @@ DESKTOP = (
 OTHER = (
     "This surface cannot draw Next Steps, so never write a ::nextsteps directive "
     "and never call next_steps here. When offering next steps, end with a short "
-    "numbered list of concrete options instead of an open question."
+    "numbered list of concrete options instead of an open question. Never write a "
+    "::grill directive or call next_steps_grill here; ask the sharp questions in prose."
 )
 
 SUBTITLE = (
@@ -57,6 +58,10 @@ RISK = (
 RECOMMEND = (
     "\n"
     " When the chips are a real choice, pass recommend=true so the classifier marks the options worth taking now: they start picked, so recommend only what you would send as it stands. On the directive path call next_steps_recommend and write its numbers as rec=\"1,3\"; never a recommend attribute or a JSON block."
+)
+
+GRILL = (
+    "\n For a vague idea or a plan with real open decisions, call next_steps_grill: up to 10 questions, each with your recommended answer; mark a damaging answer risky. Without tool calls, write ::grill{q1=\"...\"}. Never grill a simple task."
 )
 
 PROCEED = (
@@ -94,6 +99,7 @@ def chips_rule(
         parts.append(RECOMMEND)
     if risk:
         parts.append(RISK)
+    parts.append(GRILL)
     return _fit(parts)
 
 

@@ -219,7 +219,7 @@ sdk.host.notify = (n) => submits.push(['notify', n])
 
 const store = new Map()
 const events = {}
-let directive = null
+const directives = {}
 plugin.register({
   storage: {
     get: (key, fallback) => (store.has(key) ? structuredClone(store.get(key)) : fallback),
@@ -229,13 +229,16 @@ plugin.register({
     ;(events[name] = events[name] || []).push(fn)
   },
   register: (contribution) => {
-    directive = contribution
+    directives[contribution.id] = contribution
   },
 })
 
-assert.equal(directive.id, 'nextsteps', 'registers the nextsteps directive')
-assert.equal(directive.area, 'transcript.directives', 'registers into the transcript area')
-const register = directive.data.render
+assert.equal(directives.nextsteps.id, 'nextsteps', 'registers the nextsteps directive')
+assert.equal(directives.nextsteps.area, 'transcript.directives', 'registers into the transcript area')
+assert.equal(directives.grill.id, 'grill', 'registers the grill directive')
+assert.equal(directives.grill.area, 'transcript.directives', 'registers the interview into the transcript area')
+const register = directives.nextsteps.data.render
+const grillRegister = directives.grill.data.render
 
 const results = []
 const cases = []
@@ -1469,6 +1472,150 @@ test('proceed: confirmation and alternative send different turns', () => {
   alternative.props.onClick()
   assert.equal(submits.length, 1)
   assert.match(submits[0][1], /alternatives/i)
+})
+
+/* ---- grill interview tests ------------------------------------------- */
+
+function walkNodes(el, out) {
+  if (el == null || typeof el !== 'object') return out
+  if (Array.isArray(el)) {
+    el.forEach((n) => walkNodes(n, out))
+    return out
+  }
+  out.push(el)
+  if (el.props && el.props.children != null) walkNodes(el.props.children, out)
+  return out
+}
+
+function byClass(el, cls) {
+  return walkNodes(el, []).filter(
+    (n) => n.props && typeof n.props.className === 'string' && n.props.className.split(' ').includes(cls)
+  )
+}
+
+function control(el, name) {
+  return byClass(el, 'fg-control').find((n) => n.props['aria-label'] === name)
+}
+
+function segmentStates(el) {
+  return byClass(el, 'fg-segment').map((n) =>
+    n.props.className.split(' ').find((c) => c.indexOf('fg-') === 0 && c !== 'fg-segment')
+  )
+}
+
+function choiceText(el) {
+  const first = el.props.children[0]
+  return first && first.props ? first.props.children : ''
+}
+
+function fillPercent(style) {
+  const match = /(\d+)%/.exec(style.background || '')
+  return match ? parseInt(match[1], 10) : -1
+}
+
+const grillAttrs = {
+  q1: 'Keep or rewrite?', k1: 'c', o1: 'Keep|Rewrite', y1: '1', r1: '2',
+  q2: 'What breaks?', k2: 'c', o2: 'Nothing|The build',
+  q3: 'Why?', k3: 'o',
+}
+
+test('the interview draws one dim segment per question with a current marker', () => {
+  const el = render(grillRegister({ attrs: grillAttrs, sessionId: 'g1', source: 'g-src-1' }))
+  assert.equal(segmentStates(el).length, 3)
+  assert.deepEqual(segmentStates(el), ['fg-current', 'fg-unseen', 'fg-unseen'])
+  const fills = byClass(el, 'fg-segment').map((n) => fillPercent(n.props.style))
+  assert.deepEqual(fills, [24, 14, 14], 'current is dim amber, unseen dim slate')
+})
+
+test('choice answers, Skip and Back move through the dim state machine', () => {
+  const opts = { attrs: grillAttrs, sessionId: 'g2', source: 'g-src-2' }
+  let el = render(grillRegister(opts))
+  const choiceButtons = byClass(el, 'fg-choice')
+  assert.equal(choiceButtons.length, 2)
+  choiceButtons[0].props.onClick()
+  el = render(grillRegister(opts))
+  assert.deepEqual(segmentStates(el), ['fg-answered', 'fg-current', 'fg-unseen'])
+  control(el, 'Skip').props.onClick()
+  el = render(grillRegister(opts))
+  assert.deepEqual(segmentStates(el), ['fg-answered', 'fg-skipped', 'fg-current'])
+  control(el, 'Back').props.onClick()
+  el = render(grillRegister(opts))
+  assert.equal(segmentStates(el)[0], 'fg-revisited', 'a revisited answer is brighter than an unseen one')
+  const byState = {}
+  byClass(el, 'fg-segment').forEach((n) => {
+    byState[n.props.className.split(' ')[1]] = fillPercent(n.props.style)
+  })
+  assert.deepEqual(byState, {
+    'fg-revisited': 38,
+    'fg-skipped': 8,
+    'fg-unseen': 14,
+  })
+  Object.keys(byState).forEach((state) => {
+    assert.ok(byState[state] <= 58, state + ' must stay dim')
+  })
+})
+
+test('Next rotates to the next unanswered question and wraps at the end', () => {
+  const opts = { attrs: grillAttrs, sessionId: 'g3', source: 'g-src-3' }
+  let el = render(grillRegister(opts))
+  control(el, 'Skip').props.onClick()
+  el = render(grillRegister(opts))
+  byClass(el, 'fg-segment')[2].props.onClick()
+  el = render(grillRegister(opts))
+  const openField = walkNodes(el, []).find((n) => n.type === 'Input')
+  openField.props.onChange({ target: { value: 'tests' } })
+  el = render(grillRegister(opts))
+  assert.ok(control(el, 'Next'), 'Next draws on the open question')
+  control(el, 'Next').props.onClick()
+  el = render(grillRegister(opts))
+  assert.equal(segmentStates(el)[1], 'fg-current', 'Next wrapped past the last segment to the unanswered middle one')
+})
+
+test('recommendation and RISKY pills sit on the choices they describe', () => {
+  const el = render(grillRegister({ attrs: grillAttrs, sessionId: 'g4', source: 'g-src-4' }))
+  const choices = byClass(el, 'fg-choice')
+  const first = walkNodes(choices[0], []).map((n) => n.props && n.props.children)
+  const second = walkNodes(choices[1], []).map((n) => n.props && n.props.children)
+  assert.ok(first.includes('Recommended'))
+  assert.ok(second.includes('Risky'))
+})
+
+test('one final message carries every question with its answer or skipped marker', () => {
+  const opts = { attrs: grillAttrs, sessionId: 'g5', source: 'g-src-5' }
+  let el = render(grillRegister(opts))
+  assert.equal(byClass(el, 'fg-choice').length, 2, 'the first question is a choice')
+  byClass(el, 'fg-choice')[1].props.onClick()
+  el = render(grillRegister(opts))
+  assert.ok(control(el, 'Skip'), 'the skip control draws on the second question')
+  control(el, 'Skip').props.onClick()
+  el = render(grillRegister(opts))
+  const field = walkNodes(el, []).find((n) => n.type === 'Input')
+  assert.ok(field, 'the third question is open and shows an input')
+  field.props.onChange({ target: { value: 'because tests' } })
+  el = render(grillRegister(opts))
+  const sendButton = control(el, 'Send')
+  assert.ok(sendButton, 'Send appears once every question is resolved. States: ' + segmentStates(el).join(','))
+  assert.equal(sendButton.props.disabled, false)
+  submits.length = 0
+  sendButton.props.onClick()
+  assert.equal(submits.length, 1, 'all answers go in one turn, not one per question')
+  assert.equal(
+    submits[0][1],
+    '1. Keep or rewrite?: Rewrite\n2. What breaks?: skipped\n3. Why?: because tests'
+  )
+  el = render(grillRegister(opts))
+  assert.equal(label(control(el, 'Sent')), 'Sent')
+})
+
+test('answers persist in storage keyed by the session and the directive source', () => {
+  const opts = { attrs: grillAttrs, sessionId: 'g6', source: 'g-src-6' }
+  const el = render(grillRegister(opts))
+  byClass(el, 'fg-choice')[0].props.onClick()
+  const saved = store.get('grills')
+  const key = Object.keys(saved).find((k) => k.indexOf('g-src-6') !== -1)
+  assert.ok(key)
+  assert.equal(saved[key].answers['0'].value, 'Keep')
+  assert.equal(saved[key].answers['0'].skipped, false)
 })
 
 for (const [name, fn] of cases) {

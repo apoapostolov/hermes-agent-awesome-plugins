@@ -7,7 +7,8 @@ which needs no escaping and cannot be malformed, while the bundled prompt rule k
 the text directive as the fallback for a model that cannot call tools. It also
 converts a closing offer written in prose anyway (opt-in), and exposes
 `next_steps_recommend`, which asks the decision classifier which of the options are
-worth taking now so the chips arrive pre-picked.
+worth taking now so the chips arrive pre-picked. `next_steps_grill` registers a
+separate ::grill interview for requests that need adversarial questions.
 
 Both halves are optional: the plugin works as a single file dropped into
 desktop-plugins/, where the model emits the directive on its own.
@@ -16,6 +17,13 @@ desktop-plugins/, where the model emits the directive on its own.
 from __future__ import annotations
 
 from .chips import NEXT_STEPS_SCHEMA, PENDING, attach, handler as chips_handler
+from .grill import (
+    NEXT_STEPS_GRILL_SCHEMA,
+    PENDING as GRILL_PENDING,
+    attach as grill_attach,
+    handler as grill_handler,
+    stamp_session as grill_stamp_session,
+)
 from .offers import (
     DIRECTIVE_RE,
     directive,
@@ -139,6 +147,20 @@ def register(ctx) -> None:
         return risky_picks(ctx.dispatch_tool, options, context_line)
 
     ctx.register_tool(
+        name="next_steps_grill",
+        toolset=TOOLSET,
+        schema=NEXT_STEPS_GRILL_SCHEMA,
+        handler=grill_handler(GRILL_PENDING),
+        description=(
+            "Interview the user with up to 10 adversarial questions when a request is "
+            "vague or a plan has unresolved decisions. Each question is a choice or an "
+            "open question; give your recommended answer and mark risky ones. The rail "
+            "under the reply collects every answer into one final message."
+        ),
+        emoji="🔥",
+    )
+
+    ctx.register_tool(
         name="next_steps",
         toolset=TOOLSET,
         schema=NEXT_STEPS_SCHEMA,
@@ -182,6 +204,7 @@ def register(ctx) -> None:
         del kwargs
         if not isinstance(response_text, str) or not response_text:
             PENDING.forget(session_id)
+            GRILL_PENDING.forget(session_id)
             return None
         try:
             auto_offers = bool(ctx.get_config(SETTING, False))
@@ -212,6 +235,9 @@ def register(ctx) -> None:
         attached = attach(changed, session_id, platform=platform, pending=PENDING)
         if attached:
             changed = attached
+        grill = grill_attach(changed, session_id, platform=platform, pending=GRILL_PENDING)
+        if grill:
+            changed = grill
         # Pickability is the default for two or more chips: writing it into the
         # directive means a renderer from before this rule agrees with a new one.
         # Unconditional, so it cannot sit behind an early return for the settings.
@@ -248,6 +274,7 @@ def register(ctx) -> None:
         # The chat id goes in last, so the empty block carry may have added is
         # named as well: a block without a session is how proposals leaked.
         changed = stamp_session(changed, session_id)
+        changed = grill_stamp_session(changed, session_id)
         return changed if changed != response_text else None
 
     ctx.register_hook("transform_llm_output", transform)

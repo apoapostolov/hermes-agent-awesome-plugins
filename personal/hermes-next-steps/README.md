@@ -32,7 +32,11 @@
 - Pick up what earlier replies left unanswered. With carry on, every reply lists those options youngest reply first, each with how many replies back it was offered and an X to drop it, and the queue caps at thirty. A carried label jumps back to the reply that offered it.
 - Answer mid-turn. A step clicked while a turn is working joins the queue as the next turn; with steer on it also reaches the live turn so the text lands mid-request, and a refused steer still becomes that queued turn. **Steer** makes that choice per click: on a busy chat it addresses the live turn and never falls back to the queue, warning you instead if the turn refuses it so the block stays unsent and can be retried. On an idle chat it starts a normal turn.
 
+- Grill a decision instead of guessing it. On a vague request or a plan with real open decisions, the agent can put up to ten questions behind a ten-segment rail. Each is a choice or an open answer, with **Recommended** and **RISKY** pills where they apply. **Back**, **Next** and **Skip** walk the questions, Next rotating to the next unanswered one with wrap, and one **Send** delivers every question with its answer or skipped marker.
+
 The plugin has two halves. The agent half registers the options through the `next_steps` tool, or writes a `::nextsteps` directive when tool calling is off, and a bundled prompt rule asks it to end a choice that way. The renderer half draws the row under the reply and sends the text back as a normal user turn. Every chip in a block shares one width, set by the longest option, and per-block state survives a reload.
+
+The grilling interview uses the same two halves. `next_steps_grill` registers up to ten questions, or the agent writes a `::grill` directive when tool calling is off; the renderer draws the rail and sends one final message with every answer.
 
 ## Settings
 
@@ -65,6 +69,14 @@ Answer mode is for a reply that asks several questions, not for choosing between
 ```
 ::nextsteps{answer="1" q1="Deploy at 16:00?" q2="Tag v1.3.0?"}
 ```
+
+A grilling interview is a second directive. `next_steps_grill` takes a `questions` array; without tool calls the same interview is written as:
+
+```
+::grill{q1="Keep or rewrite?" k1="c" o1="Keep|Rewrite" y1="1" r1="2" q2="Why?" k2="o"}
+```
+
+`qN` is the question, `kN` is `c` for choice and `o` for open, `oN` holds the pipe-separated choices, `yN` and `rN` mark recommended and risky choices (or the whole open question with `1`), and `sid` names the chat. The rail holds up to ten segments.
 
 ## Install
 

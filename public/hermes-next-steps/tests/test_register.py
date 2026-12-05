@@ -129,7 +129,9 @@ class RecommendRegistrationTest(unittest.TestCase):
     def test_the_recommend_tool_is_always_registered(self):
         ctx = FakeCtx()
         plugin.register(ctx)
-        self.assertEqual(sorted(ctx.tools), ["next_steps", "next_steps_recommend"])
+        self.assertEqual(
+            sorted(ctx.tools), ["next_steps", "next_steps_grill", "next_steps_recommend"]
+        )
         tool = ctx.tools["next_steps_recommend"]
         self.assertEqual(tool["toolset"], "hermes_next_steps")
         self.assertEqual(tool["schema"]["name"], "next_steps_recommend")
@@ -442,6 +444,53 @@ class ProceedRegistrationTest(unittest.TestCase):
         with_ranker = self.ctx_with_yes()
         plugin.register(with_ranker)
         self.assertIn("Proceed chip", with_ranker.sections[0][1]({"platform": "local"}))
+
+
+class GrillRegistrationTest(unittest.TestCase):
+    def test_the_grill_tool_is_always_registered(self):
+        ctx = FakeCtx()
+        plugin.register(ctx)
+        tool = ctx.tools["next_steps_grill"]
+        self.assertEqual(tool["toolset"], "hermes_next_steps")
+        self.assertEqual(tool["schema"]["name"], "next_steps_grill")
+        self.assertEqual(
+            tool["schema"]["parameters"]["properties"]["questions"]["maxItems"], 10
+        )
+
+    def test_the_prompt_rule_says_when_to_grill(self):
+        ctx = FakeCtx()
+        plugin.register(ctx)
+        rule = ctx.sections[0][1]({"platform": "local"})
+        self.assertIn("next_steps_grill", rule)
+        self.assertIn("vague idea", rule)
+        self.assertIn("Never grill a simple task", rule)
+        self.assertIn("call next_steps_grill here", ctx.sections[0][1]({"platform": "telegram"}))
+
+    def test_the_hook_appends_and_stamps_a_registered_interview(self):
+        ctx = FakeCtx()
+        plugin.register(ctx)
+        ctx.tools["next_steps_grill"]["handler"](
+            {"questions": [{"text": "Keep or rewrite?", "choices": ["Keep", "Rewrite"]}]},
+            session_id="s1",
+        )
+        out = ctx.hooks["transform_llm_output"](
+            response_text="This needs a decision.", platform="local", session_id="s1"
+        )
+        self.assertIn("::grill{", out)
+        self.assertIn('q1="Keep or rewrite?"', out)
+        self.assertIn('sid="', out)
+        self.assertNotIn("s1", out)
+
+    def test_an_interview_registration_dies_with_an_empty_reply(self):
+        ctx = FakeCtx()
+        plugin.register(ctx)
+        ctx.tools["next_steps_grill"]["handler"]({"questions": [{"text": "Q"}]}, session_id="s2")
+        ctx.hooks["transform_llm_output"](response_text="", platform="local", session_id="s2")
+        self.assertIsNone(
+            ctx.hooks["transform_llm_output"](
+                response_text="Later.", platform="local", session_id="s2"
+            )
+        )
 
 
 if __name__ == "__main__":

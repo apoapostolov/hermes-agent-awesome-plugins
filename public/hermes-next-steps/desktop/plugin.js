@@ -1122,6 +1122,105 @@ function AnswerRows(props) {
   )
 }
 
+/* Shared submission path for both directives. An idle chat starts a turn; a busy
+   chat is admitted to the gateway FIFO, and the explicit Steer path asks the
+   running turn first. Kept at module scope so the interview cannot drift from
+   the chip rules. */
+function deliverTurn(sessionId, steerOn, text, done, forceSteer) {
+
+    var submit = host && host.composer && host.composer.submit
+    function ordinary() {
+      var ok = typeof submit === 'function' ? submit(sessionId != null ? sessionId : null, text) : false
+      if (ok) done()
+      else if (host && host.notify) host.notify({ kind: 'warning', message: 'Open that chat to continue' })
+    }
+    function warnSteer() {
+      if (host && host.notify) {
+        host.notify({ kind: 'warning', message: 'That turn would not take a steer; use Send to queue it' })
+      }
+    }
+    var request = host && host.request
+    var sid = sessionId != null && sessionId !== '' ? sessionId : null
+    if (sid === null) {
+      ordinary()
+      return
+    }
+    var busy = false
+    try {
+      var busyAtom = host && host.state && host.state.busyBySession
+      busy = Boolean(busyAtom && typeof busyAtom.get === 'function' && busyAtom.get()[sid])
+    } catch (e) {
+      busy = false
+    }
+    if (!busy) {
+      ordinary()
+      return
+    }
+    /* The Steer button is explicit: it never degrades into a queue admission.
+       A refused steer leaves the block unsent so the click can be retried. */
+    if (forceSteer) {
+      if (typeof request !== 'function') {
+        warnSteer()
+        return
+      }
+      try {
+        Promise.resolve(request('session.steer', { session_id: sid, text: text }))
+          .then(function (res) {
+            if (res && res.status === 'queued' && res.delivered !== false) done()
+            else warnSteer()
+          })
+          .catch(function () {
+            warnSteer()
+          })
+      } catch (e) {
+        warnSteer()
+      }
+      return
+    }
+    var settled = false
+    function finish(ok) {
+      if (settled) return
+      settled = true
+      if (ok) done()
+      else ordinary()
+    }
+    function queue() {
+      if (typeof request !== 'function') {
+        finish(false)
+        return
+      }
+      var id = 'hermes-next-steps-' + Date.now().toString(36) + '-' + Math.random().toString(16).slice(2, 8)
+      try {
+        Promise.resolve(request('prompt.submit', { session_id: sid, text: text, submission_id: id }))
+          .then(function (res) {
+            var failed = res && (res.ok === false || res.status === 'error' || res.status === 'rejected')
+            finish(!failed)
+          })
+          .catch(function () {
+            finish(false)
+          })
+      } catch (e) {
+        finish(false)
+      }
+    }
+    if (!steerOn) {
+      queue()
+      return
+    }
+    try {
+      Promise.resolve(request('session.steer', { session_id: sid, text: text }))
+        .then(function (res) {
+          if (res && res.status === 'queued' && res.delivered !== false) finish(true)
+          else queue()
+        })
+        .catch(function () {
+          queue()
+        })
+    } catch (e) {
+      queue()
+    }
+  }
+
 function Chips(props) {
   const attrs = (props && props.attrs) || {}
   const sessionId = props && props.sessionId
@@ -1256,97 +1355,7 @@ function normalizeSubtitle(text) {
      means the same thing, so the queue admission is the floor: a click is never
      left as text that triggers nothing. */
   function deliver(text, done, forceSteer) {
-    var submit = host && host.composer && host.composer.submit
-    function ordinary() {
-      var ok = typeof submit === 'function' ? submit(sessionId != null ? sessionId : null, text) : false
-      if (ok) done()
-      else if (host && host.notify) host.notify({ kind: 'warning', message: 'Open that chat to continue' })
-    }
-    function warnSteer() {
-      if (host && host.notify) {
-        host.notify({ kind: 'warning', message: 'That turn would not take a steer; use Send to queue it' })
-      }
-    }
-    var request = host && host.request
-    var sid = sessionId != null && sessionId !== '' ? sessionId : null
-    if (sid === null) {
-      ordinary()
-      return
-    }
-    var busy = false
-    try {
-      var busyAtom = host && host.state && host.state.busyBySession
-      busy = Boolean(busyAtom && typeof busyAtom.get === 'function' && busyAtom.get()[sid])
-    } catch (e) {
-      busy = false
-    }
-    if (!busy) {
-      ordinary()
-      return
-    }
-    /* The Steer button is explicit: it never degrades into a queue admission.
-       A refused steer leaves the block unsent so the click can be retried. */
-    if (forceSteer) {
-      if (typeof request !== 'function') {
-        warnSteer()
-        return
-      }
-      try {
-        Promise.resolve(request('session.steer', { session_id: sid, text: text }))
-          .then(function (res) {
-            if (res && res.status === 'queued' && res.delivered !== false) done()
-            else warnSteer()
-          })
-          .catch(function () {
-            warnSteer()
-          })
-      } catch (e) {
-        warnSteer()
-      }
-      return
-    }
-    var settled = false
-    function finish(ok) {
-      if (settled) return
-      settled = true
-      if (ok) done()
-      else ordinary()
-    }
-    function queue() {
-      if (typeof request !== 'function') {
-        finish(false)
-        return
-      }
-      var id = 'hermes-next-steps-' + Date.now().toString(36) + '-' + Math.random().toString(16).slice(2, 8)
-      try {
-        Promise.resolve(request('prompt.submit', { session_id: sid, text: text, submission_id: id }))
-          .then(function (res) {
-            var failed = res && (res.ok === false || res.status === 'error' || res.status === 'rejected')
-            finish(!failed)
-          })
-          .catch(function () {
-            finish(false)
-          })
-      } catch (e) {
-        finish(false)
-      }
-    }
-    if (!steerOn) {
-      queue()
-      return
-    }
-    try {
-      Promise.resolve(request('session.steer', { session_id: sid, text: text }))
-        .then(function (res) {
-          if (res && res.status === 'queued' && res.delivered !== false) finish(true)
-          else queue()
-        })
-        .catch(function () {
-          queue()
-        })
-    } catch (e) {
-      queue()
-    }
+    return deliverTurn(sessionId, steerOn, text, done, forceSteer)
   }
 
   /* A single-select chip only marks itself. Nothing leaves the chat until the
@@ -1654,6 +1663,485 @@ function normalizeSubtitle(text) {
   })
 }
 
+// Grilling interview renderer. Added to desktop/plugin.js by the build script.
+/* A grilling interview is a second directive beside ::nextsteps. The agent emits
+   ::grill{q1="..." k1="c" o1="A|B" y1="1" r1="2" ...} and this block draws a rail
+   of up to ten segments. Each segment is one question; Back, Next and Skip walk
+   them, Next rotating to the next unanswered question with wrap, and one final
+   message carries every question with its answer or skipped marker.
+
+   State is append-only and persisted in ctx.storage under `grills`, keyed by the
+   chat fingerprint and the directive source. A reload re-registers the block, so
+   answers have to come back from storage rather than being rebuilt from the
+   directive. Colours are deliberately dim: every state is a low-percentage
+   colour-mix, never a bright accent. */
+
+const GRILL_STORAGE = 'grills'
+const GRILL_LIMIT = 10
+const grillStates = new Map()
+const grillListeners = new Map()
+
+function grillListenersFor(key) {
+  let set = grillListeners.get(key)
+  if (!set) {
+    set = new Set()
+    grillListeners.set(key, set)
+  }
+  return set
+}
+
+function subscribeGrill(key, fn) {
+  grillListenersFor(key).add(fn)
+  return function () {
+    grillListenersFor(key).delete(fn)
+  }
+}
+
+function emitGrill(key) {
+  grillListenersFor(key).forEach(function (fn) { fn() })
+}
+
+function emptyGrillState() {
+  return { v: 1, current: 0, answers: {}, visited: [0], sent: false }
+}
+
+/* Stored state is untrusted: a stale version, a wrong type or an out-of-range
+   index must fall back to a clean interview rather than throw during render. */
+function migrateGrill(raw) {
+  const state = emptyGrillState()
+  if (!raw || typeof raw !== 'object') return state
+  if (typeof raw.current === 'number' && raw.current >= -1 && raw.current < GRILL_LIMIT) {
+    state.current = raw.current
+  }
+  if (raw.answers && typeof raw.answers === 'object') {
+    Object.keys(raw.answers).forEach(function (key) {
+      if (!/^\d+$/.test(key)) return
+      const n = parseInt(key, 10)
+      if (n < 0 || n >= GRILL_LIMIT) return
+      const entry = raw.answers[key]
+      if (!entry || typeof entry !== 'object') return
+      state.answers[key] = {
+        kind: entry.kind === 'c' ? 'c' : 'o',
+        value: normalizeAnswer(entry.value),
+        skipped: entry.skipped === true,
+      }
+    })
+  }
+  if (Array.isArray(raw.visited)) {
+    state.visited = raw.visited.filter(function (n) {
+      return typeof n === 'number' && n >= 0 && n < GRILL_LIMIT
+    }).slice(0, GRILL_LIMIT)
+  }
+  state.sent = raw.sent === true
+  return state
+}
+
+function grillState(key) {
+  if (grillStates.has(key)) return grillStates.get(key)
+  let state = emptyGrillState()
+  if (storage) {
+    try {
+      const all = storage.get(GRILL_STORAGE, null)
+      state = migrateGrill(all && typeof all === 'object' ? all[key] : null)
+    } catch (e) {
+      state = emptyGrillState()
+    }
+  }
+  grillStates.set(key, state)
+  return state
+}
+
+function persistGrill(key, state) {
+  grillStates.set(key, state)
+  if (storage) {
+    try {
+      const all = storage.get(GRILL_STORAGE, {}) || {}
+      all[key] = state
+      storage.set(GRILL_STORAGE, all)
+    } catch (e) {
+      /* persistence is best-effort */
+    }
+  }
+  emitGrill(key)
+}
+
+function useGrillState(key) {
+  const [, force] = useState(0)
+  useEffect(
+    function () {
+      return subscribeGrill(key, function () {
+        force(function (n) { return n + 1 })
+      })
+    },
+    [key]
+  )
+  return grillState(key)
+}
+
+function parseGrillQuestions(attrs, count) {
+  const out = []
+  for (let i = 1; i <= count; i += 1) {
+    const text = attrs['q' + i]
+    if (typeof text !== 'string' || !text) continue
+    const kind = /^c$/i.test(String(attrs['k' + i] || '')) ? 'c' : 'o'
+    const choices = kind === 'c'
+      ? String(attrs['o' + i] || '').split('|').filter(function (c) { return c }).slice(0, 5)
+      : []
+    const slots = kind === 'c' ? choices.length : 1
+    out.push({
+      text: text,
+      kind: kind,
+      choices: choices,
+      recommended: parseRec(attrs['y' + i], slots),
+      risky: parseRec(attrs['r' + i], slots),
+    })
+  }
+  return out
+}
+
+function grillAnswer(answers, idx) {
+  const entry = answers[String(idx)]
+  return entry && typeof entry === 'object' ? entry : null
+}
+
+/* Next unanswered, wrapping past the end. Returns -1 when every question is
+   answered or skipped, which is the only path into the final message. */
+function nextUnanswered(count, from, answers) {
+  if (count <= 0) return -1
+  for (let step = 1; step <= count; step += 1) {
+    const idx = (from + step) % count
+    if (!grillAnswer(answers, idx)) return idx
+  }
+  return -1
+}
+
+function grillSegmentState(current, idx, answers) {
+  const answer = grillAnswer(answers, idx)
+  if (current === idx) return answer ? 'revisited' : 'current'
+  if (answer && answer.skipped) return 'skipped'
+  if (answer) return 'answered'
+  return 'unseen'
+}
+
+/* One dim scale for all five states. The brightest value is 58% of a muted
+   warning tone, so a revisited segment reads as brighter without becoming a
+   loud accent beside the app's own controls. */
+const GRILL_TONES = {
+  unseen: { fill: 14, stroke: 26, ink: 'var(--ui-text-secondary, #64748b)', label: 'Unseen' },
+  answered: { fill: 22, stroke: 38, ink: 'var(--ui-success, #4ade80)', label: 'Answered' },
+  skipped: { fill: 8, stroke: 18, ink: 'var(--ui-text-secondary, #64748b)', label: 'Skipped' },
+  current: { fill: 24, stroke: 42, ink: 'var(--ui-warning, #b45309)', label: 'Current' },
+  revisited: { fill: 38, stroke: 58, ink: 'var(--ui-warning, #b45309)', label: 'Revisited' },
+}
+
+function grillSegmentStyle(state) {
+  const tone = GRILL_TONES[state] || GRILL_TONES.unseen
+  return {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: '24px',
+    height: '22px',
+    padding: '0 4px',
+    borderRadius: '6px',
+    border: '1px solid color-mix(in srgb, ' + tone.ink + ' ' + tone.stroke + '%, transparent)',
+    background: 'color-mix(in srgb, ' + tone.ink + ' ' + tone.fill + '%, transparent)',
+    color: tone.ink,
+    opacity: state === 'skipped' ? 0.7 : 1,
+    font: 'inherit',
+    fontSize: '0.72em',
+    lineHeight: 1,
+    cursor: 'pointer',
+    transition: 'background 160ms ease, border-color 160ms ease',
+  }
+}
+
+function GrillRail(props) {
+  const children = []
+  for (let i = 0; i < props.count; i += 1) {
+    const state = grillSegmentState(props.current, i, props.answers)
+    children.push(
+      jsx('button', {
+        key: 'seg' + i,
+        type: 'button',
+        className: 'fg-segment fg-' + state,
+        'aria-label': 'Question ' + (i + 1) + ', ' + GRILL_TONES[state].label,
+        title: 'Question ' + (i + 1) + ': ' + GRILL_TONES[state].label,
+        onClick: function () { props.onJump(i) },
+        style: grillSegmentStyle(state),
+        children: String(i + 1),
+      }, 'seg' + i)
+    )
+  }
+  return jsx('div', {
+    className: 'fg-rail',
+    style: { display: 'flex', flexWrap: 'wrap', gap: '4px', margin: '6px 0 2px 0' },
+    children: children,
+  }, 'rail')
+}
+
+function GrillPill(props) {
+  return jsx('span', {
+    className: 'fg-pill',
+    style: Object.assign({}, REC_MARK, {
+      marginLeft: '6px',
+      color: props.risky ? RISK_TONE : 'var(--ui-text-secondary, var(--foreground))',
+      background: 'color-mix(in srgb, ' + (props.risky ? RISK_TONE : 'var(--ui-stroke-secondary, var(--border))') + ' 12%, transparent)',
+      border: '1px solid color-mix(in srgb, ' + (props.risky ? RISK_TONE : 'var(--ui-stroke-secondary, var(--border))') + ' 35%, transparent)',
+    }),
+    children: props.risky ? 'Risky' : 'Recommended',
+  }, 'pill')
+}
+
+function GrillButton(props) {
+  const disabled = Boolean(props.disabled)
+  return jsx('button', {
+    key: props.key,
+    type: 'button',
+    className: 'fg-control',
+    disabled: disabled,
+    'aria-label': props.label,
+    title: props.title || props.label,
+    onClick: function () { if (!disabled) props.onClick() },
+    style: {
+      cursor: disabled ? 'default' : 'pointer',
+      border: '1px solid color-mix(in srgb, var(--ui-stroke-secondary, var(--border)) 70%, transparent)',
+      borderRadius: '10px',
+      background: 'transparent',
+      color: disabled
+        ? 'var(--ui-text-secondary, var(--foreground))'
+        : 'var(--ui-text-primary, var(--foreground))',
+      opacity: disabled ? 0.5 : 0.9,
+      padding: '4px 10px',
+      font: 'inherit',
+      fontSize: '0.82em',
+      lineHeight: 1.35,
+    },
+    children: props.label,
+  }, props.key)
+}
+
+/* One final message: every question, numbered, with its answer or an explicit
+   skipped marker. Nothing is sent until Send is pressed, so Back can revisit a
+   question and change the answer right up to that point. */
+function composeGrillPost(questions, answers) {
+  return questions.map(function (q, i) {
+    const answer = grillAnswer(answers, i)
+    const value = answer && typeof answer.value === 'string' ? answer.value.trim() : ''
+    const skipped = !answer || answer.skipped === true || !value
+    return (i + 1) + '. ' + q.text + ': ' + (skipped ? 'skipped' : value)
+  }).join('\n')
+}
+
+function Grill(props) {
+  const attrs = (props && props.attrs) || {}
+  const sessionId = props && props.sessionId
+  const source = (props && props.source) || ''
+  const sid = typeof attrs.sid === 'string' && attrs.sid ? attrs.sid : ''
+  const key = (sid || (typeof sessionId === 'string' && sessionId ? sessionId : 'current')) + '::grill::' + source
+  const questions = parseGrillQuestions(attrs, GRILL_LIMIT)
+  const state = useGrillState(key)
+
+  function save(idx, value, skipped) {
+    const g = grillState(key)
+    const answers = Object.assign({}, g.answers)
+    answers[String(idx)] = {
+      kind: questions[idx].kind,
+      value: normalizeAnswer(value),
+      skipped: skipped === true,
+    }
+    g.answers = answers
+    if (skipped !== true && g.visited.indexOf(idx) === -1) {
+      g.visited = g.visited.concat([idx])
+    }
+    persistGrill(key, g)
+  }
+
+  function jump(idx) {
+    const g = grillState(key)
+    g.current = idx
+    persistGrill(key, g)
+  }
+
+  function next() {
+    const found = nextUnanswered(questions.length, state.current, state.answers)
+    jump(found === -1 ? -1 : found)
+  }
+
+  function skip() {
+    if (state.current < 0) return
+    save(state.current, '', true)
+    const found = nextUnanswered(questions.length, state.current, state.answers)
+    jump(found === -1 ? -1 : found)
+  }
+
+  function back() {
+    const visited = state.visited
+    if (!visited.length) return
+    const at = visited.indexOf(state.current)
+    jump(at > 0 ? visited[at - 1] : visited[visited.length - 1])
+  }
+
+  function send() {
+    const text = composeGrillPost(questions, state.answers)
+    if (!text) return
+    deliverTurn(sessionId, false, text, function () {
+      const g = grillState(key)
+      g.sent = true
+      persistGrill(key, g)
+    }, false)
+  }
+
+  if (questions.length === 0) return null
+  const idx = state.current
+  const question = idx >= 0 && idx < questions.length ? questions[idx] : null
+  const body = []
+  if (question) {
+    const answer = grillAnswer(state.answers, idx)
+    body.push(
+      jsx('div', {
+        key: 'head',
+        style: { display: 'flex', alignItems: 'baseline', gap: '6px', flexWrap: 'wrap' },
+        children: [
+          jsx('span', {
+            key: 'count',
+            style: { fontSize: '0.72em', letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--ui-text-secondary, var(--foreground))' },
+            children: 'Question ' + (idx + 1) + ' of ' + questions.length,
+          }),
+          question.kind === 'o' && question.recommended.indexOf(0) !== -1
+            ? jsx(GrillPill, { key: 'rec', children: 'Recommended' }, 'rec')
+            : null,
+          question.kind === 'o' && question.risky.indexOf(0) !== -1
+            ? jsx(GrillPill, { key: 'risk', risky: true, children: 'Risky' }, 'risk')
+            : null,
+        ],
+      }, 'head')
+    )
+    body.push(
+      jsx('div', {
+        key: 'question',
+        style: { fontSize: '0.95em', lineHeight: 1.4, margin: '2px 0 4px 0' },
+        children: question.text,
+      }, 'question')
+    )
+    if (question.kind === 'c') {
+      body.push(
+        jsx('div', {
+          key: 'choices',
+          className: 'fg-choices',
+          style: { display: 'grid', gridTemplateColumns: 'minmax(0, max-content)', gap: '4px' },
+          children: question.choices.map(function (choice, ci) {
+            const picked = Boolean(answer) && !answer.skipped && answer.value === choice
+            return jsx('button', {
+              key: 'choice' + ci,
+              type: 'button',
+              className: 'fg-choice',
+              'aria-pressed': picked,
+              onClick: function () {
+                save(idx, choice, false)
+                const found = nextUnanswered(questions.length, idx, grillState(key).answers)
+                jump(found === -1 ? -1 : found)
+              },
+              style: {
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px',
+                justifySelf: 'start',
+                cursor: 'pointer',
+                border: '1px solid color-mix(in srgb, var(--ui-stroke-secondary, var(--border)) ' + (picked ? '65%' : '35%') + ', transparent)',
+                borderRadius: '10px',
+                background: picked ? 'color-mix(in srgb, var(--ui-text-primary, var(--foreground)) 8%, transparent)' : 'transparent',
+                color: 'var(--ui-text-primary, var(--foreground))',
+                padding: '4px 10px',
+                font: 'inherit',
+                fontSize: '0.88em',
+                lineHeight: 1.35,
+                textAlign: 'left',
+              },
+              children: [
+                jsx('span', { key: 'label', children: choice }, 'label'),
+                question.recommended.indexOf(ci) !== -1
+                  ? jsx(GrillPill, { key: 'rec', children: 'Recommended' }, 'rec')
+                  : null,
+                question.risky.indexOf(ci) !== -1
+                  ? jsx(GrillPill, { key: 'risk', risky: true, children: 'Risky' }, 'risk')
+                  : null,
+              ],
+            }, 'choice' + ci)
+          }),
+        }, 'choices')
+      )
+    } else {
+      body.push(
+        jsx(Input, {
+          key: 'field',
+          value: answer && !answer.skipped ? answer.value : '',
+          disabled: state.sent,
+          placeholder: 'Your answer',
+          'aria-label': 'Answer question ' + (idx + 1) + ': ' + question.text,
+          onChange: function (event) {
+            save(idx, event && event.target ? event.target.value : '', false)
+          },
+        }, 'field')
+      )
+    }
+  } else {
+    body.push(
+      jsx('div', {
+        key: 'done',
+        style: { fontSize: '0.9em', color: 'var(--ui-text-secondary, var(--foreground))' },
+        children: 'All ' + questions.length + ' questions answered. Send them as one message.',
+      }, 'done')
+    )
+  }
+
+  const controls = [
+    jsx(GrillButton, {
+      key: 'back',
+      label: 'Back',
+      disabled: state.visited.length === 0,
+      onClick: back,
+    }, 'back'),
+  ]
+  if (question) {
+    controls.push(
+      jsx(GrillButton, { key: 'skip', label: 'Skip', onClick: skip }, 'skip'),
+      jsx(GrillButton, { key: 'next', label: 'Next', onClick: next }, 'next')
+    )
+  }
+  controls.push(
+    jsx(GrillButton, {
+      key: 'send',
+      label: state.sent ? 'Sent' : 'Send',
+      title: 'Send every question with its answer or skipped marker as one message',
+      disabled: state.sent || Object.keys(state.answers).length < questions.length,
+      onClick: send,
+    }, 'send')
+  )
+  body.push(
+    jsx('div', {
+      key: 'controls',
+      className: 'fg-controls',
+      style: { display: 'flex', alignItems: 'center', gap: '6px', marginTop: '4px' },
+      children: controls,
+    }, 'controls')
+  )
+
+  return jsx('div', {
+    className: 'fg-grill',
+    style: { margin: '6px 0 2px 0', maxWidth: '520px' },
+    children: [
+      jsx(GrillRail, {
+        key: 'rail',
+        count: questions.length,
+        current: state.current,
+        answers: state.answers,
+        onJump: jump,
+      }, 'rail'),
+    ].concat(body),
+  }, 'grill')
+}
+
 const plugin = {
   id: 'hermes-next-steps',
   name: 'Next Steps',
@@ -1690,6 +2178,20 @@ const plugin = {
         name: 'nextsteps',
         render: function render(args) {
           return jsx(Chips, {
+            attrs: args && args.attrs,
+            sessionId: args && args.sessionId,
+            source: args && args.source,
+          })
+        },
+      },
+    })
+    ctx.register({
+      id: 'grill',
+      area: area,
+      data: {
+        name: 'grill',
+        render: function render(args) {
+          return jsx(Grill, {
             attrs: args && args.attrs,
             sessionId: args && args.sessionId,
             source: args && args.source,

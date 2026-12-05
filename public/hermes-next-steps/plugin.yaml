@@ -31,8 +31,12 @@ description: >
   a chip clicked mid-turn steers the live turn instead of queueing behind it.
   Per-block state persists across reloads.
   With auto_proceed on, a reply that leaves a next action waiting on a bare yes gets a Proceed chip and a smaller Request Alternative, but only when the decision classifier agrees; a reply that already offers chips is untouched.
+  When a request needs adversarial questioning the agent calls next_steps_grill, or writes a
+  ::grill directive, to put up to ten choice or open questions behind a ten-segment rail.
+  Recommended and RISKY pills mark answers, Back and Next and Skip walk the rail, and one
+  final message carries every question with its answer or skipped marker.
 tags: [desktop, ux, chat]
-provides_tools: [next_steps, next_steps_recommend]
+provides_tools: [next_steps, next_steps_grill, next_steps_recommend]
 provides_hooks: [transform_llm_output]
 requires_hermes: ">=0.22.0"
 config_schema:
