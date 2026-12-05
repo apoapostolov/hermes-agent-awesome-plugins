@@ -32,7 +32,7 @@ except ImportError:
     from offers import DRAWS, session_fingerprint
 
 MAX_QUESTIONS = 10
-MAX_CHOICES = 5
+MAX_CHOICES = 8
 MAX_QUESTION_CHARS = 100
 MAX_CHOICE_CHARS = 40
 # Core's DIRECTIVE_BODY_MAX is 2048; leave room for the trailing sid attribute.
@@ -283,7 +283,7 @@ NEXT_STEPS_GRILL_SCHEMA = {
                             "items": {"type": "string"},
                             "maxItems": MAX_CHOICES,
                             "description": (
-                                "Two to five short answers for a choice question. Leave it out for an "
+                                "Two to eight short answers for a choice question. Leave it out for an "
                                 "open question that needs typed text."
                             ),
                         },

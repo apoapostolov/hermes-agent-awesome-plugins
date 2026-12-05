@@ -34,7 +34,9 @@ description: >
   When a request needs adversarial questioning the agent calls next_steps_grill, or writes a
   ::grill directive, to put up to ten choice or open questions behind a ten-segment rail.
   Recommended and RISKY pills mark answers, Back and Next and Skip walk the rail, and one
-  final message carries every question with its answer or skipped marker.
+  final message carries every question with its answer or skipped marker. A choice
+  question carries up to eight answers, and /grill-me loads a bundled interview
+  skill and starts next_steps_grill at once.
 tags: [desktop, ux, chat]
 provides_tools: [next_steps, next_steps_grill, next_steps_recommend]
 provides_hooks: [transform_llm_output]

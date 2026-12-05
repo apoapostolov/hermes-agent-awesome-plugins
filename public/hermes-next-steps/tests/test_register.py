@@ -34,9 +34,17 @@ class FakeCtx:
         self.sections = []
         self.hooks = {}
         self.tools = {}
+        self.skills = {}
+        self.commands = {}
 
     def register_system_prompt_section(self, section_id, content, **kwargs):
         self.sections.append((section_id, content, kwargs))
+
+    def register_skill(self, name, path, **kwargs):
+        self.skills[name] = {"path": path, "kwargs": kwargs}
+
+    def register_command(self, name, handler, **kwargs):
+        self.commands[name] = {"handler": handler, "kwargs": kwargs}
 
     def register_hook(self, name, callback):
         self.hooks[name] = callback
@@ -447,6 +455,20 @@ class ProceedRegistrationTest(unittest.TestCase):
 
 
 class GrillRegistrationTest(unittest.TestCase):
+    def test_the_bundled_skill_and_slash_command_are_registered(self):
+        ctx = FakeCtx()
+        plugin.register(ctx)
+        self.assertEqual(list(ctx.skills), ["grill-me"])
+        path = ctx.skills["grill-me"]["path"]
+        self.assertEqual(path.name, "SKILL.md")
+        self.assertTrue(path.is_file(), "the skill file ships with the plugin")
+        self.assertEqual(list(ctx.commands), ["grill-me"])
+        out = ctx.commands["grill-me"]["handler"]("")
+        self.assertIn("hermes-next-steps:grill-me", out)
+        self.assertIn("skill_view", out)
+        self.assertIn("next_steps_grill", out)
+        self.assertIn("immediately", out)
+
     def test_the_grill_tool_is_always_registered(self):
         ctx = FakeCtx()
         plugin.register(ctx)

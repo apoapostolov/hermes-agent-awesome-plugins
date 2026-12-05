@@ -1869,7 +1869,7 @@ function parseGrillQuestions(attrs, count) {
     if (typeof text !== 'string' || !text) continue
     const kind = /^c$/i.test(String(attrs['k' + i] || '')) ? 'c' : 'o'
     const choices = kind === 'c'
-      ? String(attrs['o' + i] || '').split('|').filter(function (c) { return c }).slice(0, 5)
+      ? String(attrs['o' + i] || '').split('|').filter(function (c) { return c }).slice(0, 8)
       : []
     const slots = kind === 'c' ? choices.length : 1
     out.push({

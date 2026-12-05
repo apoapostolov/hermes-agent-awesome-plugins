@@ -80,7 +80,7 @@ TRAILERS = re.compile(
 BULLET_RE = re.compile(r"^\s*(?:[-*•·]|\d{1,2}[.)])\s+(.+?)\s*$")
 SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+(?=[\"'“(\[]?[A-Z0-9])")
 
-MAX_OPTIONS = 6
+MAX_OPTIONS = 8
 MIN_OPTION_CHARS = 3
 MAX_OPTION_CHARS = 120
 MAX_SENTENCE_CHARS = 220
@@ -284,7 +284,7 @@ def _clean_subs(subs: object) -> list[str]:
 
 
 ALT_GROUP_RE = re.compile(r"alt\s*=\s*\"([^\"]*)\"")
-_MAX_ALT_GROUPS = 6
+_MAX_ALT_GROUPS = 8
 
 
 def parse_alternates(value: object, count: int) -> list[list[int]]:

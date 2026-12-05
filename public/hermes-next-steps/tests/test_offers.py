@@ -66,8 +66,8 @@ class ClosingOfferTest(unittest.TestCase):
         text = "Done.\n\nWant me to:\n" + "\n".join("- Step %d" % i for i in range(1, 10))
         out = rewrite(text)
         self.assertIn('multi="1" q1="Step 1"', out)
-        self.assertIn('q6="Step 6"', out)
-        self.assertNotIn("q7=", out)
+        self.assertIn('q8="Step 8"', out)
+        self.assertNotIn("q9=", out)
 
 
 class LeftAloneTest(unittest.TestCase):

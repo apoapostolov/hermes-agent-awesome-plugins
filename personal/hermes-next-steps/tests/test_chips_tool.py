@@ -11,6 +11,7 @@ import json
 import unittest
 
 from chips import (
+    NEXT_STEPS_SCHEMA,
     MAX_OPTION_CHARS,
     MAX_OPTIONS,
     Pending,
@@ -20,6 +21,14 @@ from chips import (
     rec_attribute,
 )
 from offers import DIRECTIVE_RE, directive
+
+
+class SchemaTest(unittest.TestCase):
+    def test_schema_allows_eight_options_and_eight_alternate_groups(self):
+        props = NEXT_STEPS_SCHEMA["parameters"]["properties"]
+        self.assertEqual(props["options"]["maxItems"], 8)
+        self.assertEqual(props["subtitles"]["maxItems"], 8)
+        self.assertEqual(props["alternates"]["maxItems"], 8)
 
 
 class CleanTest(unittest.TestCase):
@@ -41,8 +50,9 @@ class CleanTest(unittest.TestCase):
         self.assertEqual(len(out[0]), MAX_OPTION_CHARS)
         self.assertTrue(out[0].endswith("\u2026"))
 
-    def test_more_than_six_is_cut_to_six(self):
-        out = clean(["option %d" % i for i in range(9)])
+    def test_more_than_eight_is_cut_to_eight(self):
+        self.assertEqual(MAX_OPTIONS, 8)
+        out = clean(["option %d" % i for i in range(11)])
         self.assertEqual(len(out), MAX_OPTIONS)
 
     def test_one_option_is_refused(self):
@@ -245,6 +255,12 @@ class RegistrationTest(unittest.TestCase):
             def register_system_prompt_section(self, *args, **kwargs):
                 self.sections.append(args)
 
+            def register_skill(self, *args, **kwargs):
+                pass
+
+            def register_command(self, *args, **kwargs):
+                pass
+
         ctx = Ctx()
         module.register(ctx)
         self.assertEqual(
@@ -288,6 +304,12 @@ class RegistrationTest(unittest.TestCase):
                 self.hooks[name] = fn
 
             def register_system_prompt_section(self, *args, **kwargs):
+                pass
+
+            def register_skill(self, *args, **kwargs):
+                pass
+
+            def register_command(self, *args, **kwargs):
                 pass
 
         ctx = Ctx()
@@ -340,6 +362,12 @@ class RegistrationTest(unittest.TestCase):
                 self.hooks[name] = fn
 
             def register_system_prompt_section(self, *args, **kwargs):
+                pass
+
+            def register_skill(self, *args, **kwargs):
+                pass
+
+            def register_command(self, *args, **kwargs):
                 pass
 
         ctx = Ctx()

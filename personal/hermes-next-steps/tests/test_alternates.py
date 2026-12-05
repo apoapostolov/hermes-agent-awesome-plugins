@@ -28,6 +28,12 @@ class ParseTest(unittest.TestCase):
     def test_the_same_group_twice_is_kept_once(self):
         self.assertEqual(offers.parse_alternates("1,2|2,1", 3), [[1, 2]])
 
+    def test_at_most_eight_alternate_groups(self):
+        groups = "1,2|2,3|3,4|4,5|5,6|6,7|7,8|8,1|1,3"
+        parsed = offers.parse_alternates(groups, 8)
+        self.assertEqual(len(parsed), 8)
+        self.assertEqual(parsed[-1], [1, 8], 'the ninth group is cut')
+
     def test_junk_is_ignored(self):
         self.assertEqual(offers.parse_alternates(None, 3), [])
         self.assertEqual(offers.parse_alternates("", 3), [])

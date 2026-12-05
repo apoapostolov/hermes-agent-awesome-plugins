@@ -266,10 +266,11 @@ class HandlerTest(unittest.TestCase):
         handler = recommend.handler(dispatcher(envelope(0.9, 0.9)))
         self.assertIn("options array", handler({}))
 
-    def test_six_options_is_the_ceiling(self):
+    def test_eight_options_is_the_ceiling(self):
+        self.assertEqual(recommend.MAX_OPTIONS, 8)
         log = []
-        handler = recommend.handler(dispatcher(envelope(0.9, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2), log))
-        handler({"options": ["A", "B", "C", "D", "E", "F", "G"]})
+        handler = recommend.handler(dispatcher(envelope(0.9, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2), log))
+        handler({"options": ["A", "B", "C", "D", "E", "F", "G", "H", "I"]})
         self.assertEqual(len(log[0][1]["questions"]), recommend.MAX_OPTIONS)
 
 

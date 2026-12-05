@@ -16,6 +16,8 @@ desktop-plugins/, where the model emits the directive on its own.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from .chips import NEXT_STEPS_SCHEMA, PENDING, attach, handler as chips_handler
 from .grill import (
     NEXT_STEPS_GRILL_SCHEMA,
@@ -52,6 +54,9 @@ from .recommend import (
 )
 
 NAME = "hermes-next-steps"
+GRILL_SKILL_PATH = (
+    Path(__file__).resolve().parent / "skills" / "grill-me" / "SKILL.md"
+)
 # The toolset keeps the old spelling on purpose: platform tool lists and
 # `known_plugin_toolsets` in an existing config already name `next_steps`, and
 # the tools inside it kept their names when the plugin changed its own.
@@ -77,6 +82,17 @@ def offer_hook(response_text: str = "", platform: str = "", auto_offers: bool = 
     if not auto_offers or not isinstance(response_text, str):
         return None
     return rewrite(response_text, platform=platform)
+
+
+def grill_command(raw_args: str = "", **kwargs) -> str:
+    """The /grill-me door: load the bundled skill, then open the interview now."""
+    del raw_args, kwargs
+    return (
+        "Load the bundled skill `hermes-next-steps:grill-me` with skill_view before "
+        "anything else. Then call next_steps_grill immediately with your questions; "
+        "its rail draws under this reply. Do not write a ::grill directive when the "
+        "tool is available."
+    )
 
 
 def has_ranker(ctx) -> bool:
@@ -116,6 +132,17 @@ def register(ctx) -> None:
         return section_text(session, recommends=recommends, risk=risk, proceed=proceed)
 
     ctx.register_system_prompt_section(NAME, section, max_chars=MAX_CHARS)
+
+    ctx.register_skill(
+        "grill-me",
+        GRILL_SKILL_PATH,
+        description="Adversarial plan interview through the Next Steps grill rail.",
+    )
+    ctx.register_command(
+        "grill-me",
+        grill_command,
+        description="Start an adversarial interview through the Next Steps grill rail.",
+    )
 
     ctx.register_tool(
         name="next_steps_recommend",

@@ -43,9 +43,11 @@ class CleanTest(unittest.TestCase):
         self.assertEqual(out[0]["text"], "What 'broke' (here)?")
         self.assertEqual(out[0]["choices"], ["A/B", "C"])
 
-    def test_up_to_ten_questions_and_five_choices(self):
-        out = clean([question("Q%d" % i, choices=["a", "b", "c", "d", "e", "f"]) for i in range(12)])
+    def test_up_to_ten_questions_and_eight_choices(self):
+        letters = ["a", "b", "c", "d", "e", "f", "g", "h", "i"]
+        out = clean([question("Q%d" % i, choices=letters) for i in range(12)])
         self.assertEqual(len(out), MAX_QUESTIONS)
+        self.assertEqual(MAX_CHOICES, 8)
         self.assertEqual(len(out[0]["choices"]), MAX_CHOICES)
 
     def test_one_choice_is_not_a_choice_question(self):
@@ -170,6 +172,11 @@ class HandlerTest(unittest.TestCase):
         out = handler(store)({"questions": []}, session_id="s1")
         self.assertIn("not registered", out)
         self.assertIsNone(store.take("s1"))
+
+    def test_schema_caps_each_question_at_eight_choices(self):
+        choices = NEXT_STEPS_GRILL_SCHEMA["parameters"]["properties"]["questions"]
+        choices = choices["items"]["properties"]["choices"]
+        self.assertEqual(choices["maxItems"], 8)
 
     def test_schema_caps_the_interview_at_ten_questions(self):
         self.assertEqual(NEXT_STEPS_GRILL_SCHEMA["name"], "next_steps_grill")

@@ -51,7 +51,7 @@ SKIP = "skip"
 MIN_TAKE_NOW = 0.5
 # Three marked chips is a recommendation; five marked chips is a wall of orange.
 MAX_RECOMMENDED = 3
-MAX_OPTIONS = 6
+MAX_OPTIONS = 8
 
 DEFAULT_STATE = "The assistant just finished a reply and is offering the user a few next steps."
 

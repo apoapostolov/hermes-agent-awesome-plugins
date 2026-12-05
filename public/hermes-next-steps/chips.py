@@ -40,9 +40,9 @@ except ImportError:
     parse_subtitles,
 )
 
-# The prompt asks for 2 to 5; the classifier payload takes up to 6. A chip row past
-# six is a menu, and a menu under every reply is noise.
-MAX_OPTIONS = 6
+# The prompt asks for 2 to 8; the classifier payload takes up to 8. A chip row past
+# eight is a menu, and a menu under every reply is noise.
+MAX_OPTIONS = 8
 # One chip label. The renderer wraps long labels inside the pill, so this is a
 # readability limit rather than a layout one: past 120 characters nobody reads it.
 MAX_OPTION_CHARS = 120
@@ -64,7 +64,7 @@ def clean(options: object) -> list[str]:
     if isinstance(options, str):
         options = options.splitlines()
     if not isinstance(options, (list, tuple)):
-        raise ValueError("options must be an array of 2 to 6 strings")
+        raise ValueError("options must be an array of 2 to 8 strings")
     cleaned: list[str] = []
     seen: set[str] = set()
     for raw in options:
@@ -209,7 +209,7 @@ NEXT_STEPS_SCHEMA = {
     "description": (
         "Register the Next Steps for the reply you are about to write. The chips "
         "attach to that reply automatically, so write the prose and do not also write a "
-        "::nextsteps directive. Pass 2 to 6 imperative options under 120 characters each, "
+        "::nextsteps directive. Pass 2 to 8 imperative options under 120 characters each, "
         "most likely first: the user picks one, confirms it, and it becomes their next "
         "message. Set "
         "multi=true when several can be done together; leave it false when choosing one "
@@ -259,7 +259,7 @@ NEXT_STEPS_SCHEMA = {
                     "when this is omitted."
                 ),
                 "items": {"type": "array", "items": {"type": "integer"}, "minItems": 2},
-                "maxItems": 6,
+                "maxItems": 8,
             },
             "risky": {
                 "type": "boolean",

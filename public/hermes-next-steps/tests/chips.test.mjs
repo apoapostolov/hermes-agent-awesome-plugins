@@ -1578,6 +1578,30 @@ test('answers persist in storage keyed by the session and the directive source',
   assert.equal(saved[key].answers['0'].skipped, false)
 })
 
+test('the rail draws eight choices, cutting a ninth', () => {
+  const attrs = {
+    q1: 'Pick one',
+    k1: 'c',
+    o1: Array.from({ length: 9 }, (_, i) => 'Choice ' + (i + 1)).join('|'),
+  }
+  const el = render(grillRegister({ attrs, sessionId: 'g7', source: 'g-src-7' }))
+  assert.equal(byClass(el, 'fg-choice').length, 8)
+})
+
+test('eight alternate groups still take effect on the last pair', () => {
+  const attrs = {
+    multi: '1', alt: '1,2|2,3|3,4|4,5|5,6|6,7|7,8|1,8',
+    q1: 'A', q2: 'B', q3: 'C', q4: 'D',
+    q5: 'E', q6: 'F', q7: 'G', q8: 'H',
+  }
+  const opts = { attrs, sessionId: 'alt-8', source: 'alt-h' }
+  render(register(opts))
+  let el = render(register(opts))
+  chips(el)[0].props.onClick()
+  el = render(register(opts))
+  assert.equal(chips(el)[7].props.style.opacity, 0.72, 'the eighth group greys its partner')
+})
+
 for (const [name, fn] of cases) {
   try {
     await fn()
