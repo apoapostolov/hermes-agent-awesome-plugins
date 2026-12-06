@@ -176,6 +176,25 @@ def stamp_session(text: str, session: str = "") -> str:
         return text
 
 
+def strip_directive(text: str) -> str:
+    """Remove a written ::grill directive when the multi-step gate is off.
+
+    The renderer cannot read plugin settings, so a directive left in a reply would
+    still draw the rail after the tool, command and skill have been withdrawn.
+    Prose around it stays; only the directive and the blank lines it leaves go.
+    """
+    if not isinstance(text, str) or "::grill" not in text:
+        return text
+    try:
+        out = _BODY_RE.sub("", text)
+        out = re.sub(r"[ \t]+\n", "\n", out)
+        out = re.sub(r"\n{3,}", "\n\n", out)
+        out = re.sub(r"[ \t]{2,}", " ", out)
+        return out.strip()
+    except Exception:  # a hook must never break a reply
+        return text
+
+
 class PendingGrill:
     """One interview registration per session, consumed by the reply it belongs to."""
 

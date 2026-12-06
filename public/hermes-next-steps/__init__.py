@@ -8,7 +8,11 @@ the text directive as the fallback for a model that cannot call tools. It also
 converts a closing offer written in prose anyway (opt-in), and exposes
 `next_steps_recommend`, which asks the decision classifier which of the options are
 worth taking now so the chips arrive pre-picked. `next_steps_grill` registers a
-separate ::grill interview for requests that need adversarial questions.
+separate ::grill interview for requests that need adversarial questions. That
+part is gated by multi_step_grill_interviews (off by default): with it off the
+tool, the /grill-me command and the bundled skill do not register, the prompt
+rule says nothing about grilling, and a written ::grill directive is stripped
+from the reply.
 
 Both halves are optional: the plugin works as a single file dropped into
 desktop-plugins/, where the model emits the directive on its own.
@@ -25,6 +29,7 @@ from .grill import (
     attach as grill_attach,
     handler as grill_handler,
     stamp_session as grill_stamp_session,
+    strip_directive as strip_grill_directive,
 )
 from .offers import (
     DIRECTIVE_RE,
@@ -65,6 +70,7 @@ CARRY_SETTING = "carry_over"
 STEER_SETTING = "send_as_steer"
 RISK_SETTING = "flag_risky"
 PROCEED_SETTING = "auto_proceed"
+GRILL_SETTING = "multi_step_grill_interviews"
 # Plugins that register the decision classifier (`nerve_assess`, or the older
 # `jev_assess` name of the same contract).
 RANKER_PLUGINS = ("nerve", "jev")
@@ -111,13 +117,20 @@ def _config(ctx, key: str, default):
 
 
 def section_text(
-    session: dict, recommends: bool = False, risk: bool = False, proceed: bool = False
+    session: dict,
+    recommends: bool = False,
+    risk: bool = False,
+    proceed: bool = False,
+    grill: bool = False,
 ) -> str:
     """The prompt section for one session (the section is a callable, so this runs per session)."""
-    return chips_rule(session, recommends=recommends, risk=risk, proceed=proceed)
+    return chips_rule(session, recommends=recommends, risk=risk, proceed=proceed, grill=grill)
 
 
 def register(ctx) -> None:
+    # Tools, the slash command and the skill are registration-time decisions, so the
+    # multi-step gate is read here. A toggle needs a plugin reload to change them.
+    grill_enabled = bool(_config(ctx, GRILL_SETTING, False))
     # The section is rendered when a session starts, not when the plugin loads, so
     # the classifier probe runs there: plugins register in dependency order and
     # `hermes-next-steps` loads before `nerve`, which made an eager probe always False.
@@ -126,20 +139,22 @@ def register(ctx) -> None:
         recommends = bool(_config(ctx, RECOMMEND_SETTING, True)) and has_ranker(ctx)
         risk = bool(_config(ctx, RISK_SETTING, False))
         proceed = bool(_config(ctx, PROCEED_SETTING, True)) and has_ranker(ctx)
-        return section_text(session, recommends=recommends, risk=risk, proceed=proceed)
+        grill = bool(_config(ctx, GRILL_SETTING, False))
+        return section_text(session, recommends=recommends, risk=risk, proceed=proceed, grill=grill)
 
     ctx.register_system_prompt_section(NAME, section, max_chars=MAX_CHARS)
 
-    ctx.register_skill(
-        "grill-me",
-        GRILL_SKILL_PATH,
-        description="Adversarial plan interview through the Next Steps grill rail.",
-    )
-    ctx.register_command(
-        "grill-me",
-        grill_command,
-        description="Start an adversarial interview through the Next Steps grill rail.",
-    )
+    if grill_enabled:
+        ctx.register_skill(
+            "grill-me",
+            GRILL_SKILL_PATH,
+            description="Adversarial plan interview through the Next Steps grill rail.",
+        )
+        ctx.register_command(
+            "grill-me",
+            grill_command,
+            description="Start an adversarial interview through the Next Steps grill rail.",
+        )
 
     ctx.register_tool(
         name="next_steps_recommend",
@@ -173,19 +188,20 @@ def register(ctx) -> None:
     def classify_risk(options, context_line):
         return risky_picks(ctx.dispatch_tool, options, context_line)
 
-    ctx.register_tool(
-        name="next_steps_grill",
-        toolset=TOOLSET,
-        schema=NEXT_STEPS_GRILL_SCHEMA,
-        handler=grill_handler(GRILL_PENDING),
-        description=(
-            "Interview the user with up to 10 adversarial questions when a request is "
-            "vague or a plan has unresolved decisions. Each question is a choice or an "
-            "open question; give your recommended answer and mark risky ones. The rail "
-            "under the reply collects every answer into one final message."
-        ),
-        emoji="🔥",
-    )
+    if grill_enabled:
+        ctx.register_tool(
+            name="next_steps_grill",
+            toolset=TOOLSET,
+            schema=NEXT_STEPS_GRILL_SCHEMA,
+            handler=grill_handler(GRILL_PENDING),
+            description=(
+                "Interview the user with up to 10 adversarial questions when a request is "
+                "vague or a plan has unresolved decisions. Each question is a choice or an "
+                "open question; give your recommended answer and mark risky ones. The rail "
+                "under the reply collects every answer into one final message."
+            ),
+            emoji="🔥",
+        )
 
     ctx.register_tool(
         name="next_steps",
@@ -205,7 +221,7 @@ def register(ctx) -> None:
     def transform(
         response_text: str = "", platform: str = "", session_id: str = "", **kwargs
     ) -> str | None:
-        """Seven jobs: six gated by their own rule and read per call, one repair that always runs.
+        """Eight jobs: seven gated by their own rule and read per call, one repair that always runs.
 
         - next_steps: a registration from the tool becomes the reply's directive.
         - auto_offers: a closing offer written in prose becomes a directive.
@@ -218,6 +234,8 @@ def register(ctx) -> None:
         - auto_proceed: a reply that leaves a confirmable action, but offers no
           chips, gets one Proceed chip and a smaller Request Alternative; a yes
           from the classifier is required, so a plain statement draws nothing.
+        - multi_step_grill_interviews off: a written ::grill directive is removed
+          and no interview is attached or stamped, so the rail is unreachable.
         - always: a classifier call a model printed as a JSON block, and the tool's
           argument name written into the directive as `recommend=`, are removed
           (see stray.py): neither is text to show, and neither is the classifier's
@@ -253,8 +271,16 @@ def register(ctx) -> None:
             proceed = bool(ctx.get_config(PROCEED_SETTING, True)) and has_ranker(ctx)
         except Exception:
             proceed = False
+        try:
+            grill_on = bool(ctx.get_config(GRILL_SETTING, False))
+        except Exception:
+            grill_on = False
+        if not grill_on:
+            GRILL_PENDING.forget(session_id)
         # Model noise first, so everything below reads a clean directive.
         changed = strip_recommend_attribute(strip_call(response_text))
+        if not grill_on:
+            changed = strip_grill_directive(changed)
         if auto_offers:
             converted = offer_hook(response_text=changed, platform=platform, auto_offers=True)
             if converted:
@@ -262,9 +288,10 @@ def register(ctx) -> None:
         attached = attach(changed, session_id, platform=platform, pending=PENDING)
         if attached:
             changed = attached
-        grill = grill_attach(changed, session_id, platform=platform, pending=GRILL_PENDING)
-        if grill:
-            changed = grill
+        if grill_on:
+            attached_grill = grill_attach(changed, session_id, platform=platform, pending=GRILL_PENDING)
+            if attached_grill:
+                changed = attached_grill
         # Pickability is the default for two or more chips: writing it into the
         # directive means a renderer from before this rule agrees with a new one.
         # Unconditional, so it cannot sit behind an early return for the settings.
@@ -301,7 +328,8 @@ def register(ctx) -> None:
         # The chat id goes in last, so the empty block carry may have added is
         # named as well: a block without a session is how proposals leaked.
         changed = stamp_session(changed, session_id)
-        changed = grill_stamp_session(changed, session_id)
+        if grill_on:
+            changed = grill_stamp_session(changed, session_id)
         return changed if changed != response_text else None
 
     ctx.register_hook("transform_llm_output", transform)

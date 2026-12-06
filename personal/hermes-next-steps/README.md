@@ -54,12 +54,13 @@
 ### Grill a decision
 
 - On a vague request or a plan with real open decisions, the agent can put up to ten questions behind a ten-segment rail. Each is a choice or an open answer, with **Recommended** and **RISKY** pills where they apply. **Back**, **Next** and **Skip** walk the questions, Next rotating to the next unanswered one with wrap, and one **Send** delivers every question with its answer or skipped marker.
+- The interview is off by default. Turn on **Multi-Step Grill Interviws** in Settings to register `next_steps_grill`, `/grill-me` and the bundled skill; a written `::grill` directive is removed while it is off.
 
 ## How It Works
 
 The agent half registers the options through the `next_steps` tool, or writes a `::nextsteps` directive when tool calling is off, and a bundled prompt rule asks it to end a choice that way. The renderer half draws the row under the reply and sends the text back as a normal user turn. Every chip in a block shares one width, set by the longest option, and per-block state survives a reload.
 
-The grilling interview uses the same two halves. `next_steps_grill` registers up to ten questions, or the agent writes a `::grill` directive when tool calling is off; the renderer draws the rail and sends one final message with every answer. Type `/grill-me` to load the bundled interview skill and start the rail immediately.
+The grilling interview uses the same two halves, but only when **Multi-Step Grill Interviws** is on. `next_steps_grill` registers up to ten questions, or the agent writes a `::grill` directive when tool calling is off; the renderer draws the rail and sends one final message with every answer. Type `/grill-me` to load the bundled interview skill and start the rail immediately. With the setting off, none of those surfaces register and the agent half removes a written `::grill` directive before the reply is stored.
 
 ## Settings
 
@@ -68,7 +69,8 @@ Open Settings, Plugins, Next Steps.
 | Setting | Default | What it does |
 | --- | --- | --- |
 | Ask the decision classifier which steps to pick | on | Asks for recommendations before the options are written, one classifier call per reply that offers a choice. |
-| Offer Proceed when a reply leaves work to confirm | on | Draws Proceed and Request Alternative when a classifier reads the reply as an unfinished action waiting on a yes. One classifier call per reply with no chips. |
+| Proceed Button on simple next step | on | Draws Proceed and Request Alternative when a classifier reads a simple next-step reply as unfinished work waiting on a yes. One classifier call per reply with no chips. |
+| Multi-Step Grill Interviws | off | Registers the multi-step interview tool, `/grill-me` and the bundled skill; with it off a written `::grill` directive is removed. Needs a plugin reload or a new session. |
 | Accent the recommended options | on | Keeps the accent tint on a recommended chip that is not ticked. |
 | Mark risky options | off | Adds the amber RISKY pill to options that could damage something. |
 | Carry unanswered options forward | off | Lists earlier replies' unanswered options under every reply, youngest first. |
@@ -99,7 +101,7 @@ Answer mode is for a reply that asks several questions, not for choosing between
 
 ### Grill directive
 
-A grilling interview is a second directive. `next_steps_grill` takes a `questions` array; without tool calls the same interview is written as:
+A grilling interview is a second directive, available only while **Multi-Step Grill Interviws** is on. `next_steps_grill` takes a `questions` array; without tool calls the same interview is written as:
 
 ```
 ::grill{q1="Keep or rewrite?" k1="c" o1="Keep|Rewrite" y1="1" r1="2" q2="Why?" k2="o"}
@@ -127,7 +129,7 @@ Follow-up Chips and Next Steps draw the same slot under a reply, so disable one 
 
 ## Requirements / Limits
 
-Desktop plus gateway. A step is a sentence, so a vague option sends a vague request; the plugin does not rewrite what the agent wrote. Ticks are per block, so two blocks open in one reply keep separate picks. The carry queue is stored per chat, and clearing a chat clears its queue. A subtitle is authored by the agent and nothing checks it against the label. The RISKY pill is a classifier's opinion about consequences, not a reading of your repository.
+Desktop plus gateway. A step is a sentence, so a vague option sends a vague request; the plugin does not rewrite what the agent wrote. Ticks are per block, so two blocks open in one reply keep separate picks. The carry queue is stored per chat, and clearing a chat clears its queue. A subtitle is authored by the agent and nothing checks it against the label. The RISKY pill is a classifier's opinion about consequences, not a reading of your repository. The multi-step interview needs the **Multi-Step Grill Interviws** setting and is off by default.
 
 The chip border keeps Hermes' arc animating while a reply works, and a carried label scrolls the transcript back to the reply that offered it. Both reach into the app's own DOM, which is why this edition is not listed in the catalog; [LIMITATIONS.md](LIMITATIONS.md) names the hooks they need.
 

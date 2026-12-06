@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+### Added
+
+- **hermes-next-steps:** The `Multi-Step Grill Interviws` setting, off by default, gates `next_steps_grill`, `/grill-me`, the bundled interview skill and the grill prompt rule; a written `::grill` directive is removed while the setting is off.
+
+### Changed
+
+- **hermes-next-steps:** The Proceed setting is now labelled `Proceed Button on simple next step`; its default and behavior stay the same.
 ## [pack 1.27.50] - 2026-12-06
 
 - Repin `hermes-next-steps` at `f63ab500839f305a7c509e42e824d8b6692f7074` so the existing 1.2.0 release carries the sectioned per-plugin READMEs and the grill screenshot in both editions.

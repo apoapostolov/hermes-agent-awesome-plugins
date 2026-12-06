@@ -13,11 +13,12 @@ import prompt_section as ps
 
 class FitsTheHostCap(unittest.TestCase):
     def test_every_combination_stays_inside_the_declared_cap(self):
-        for proceed in (False, True):
-            for recommends in (False, True):
-                for risk in (False, True):
-                    text = ps.chips_rule({"platform": "local"}, recommends, risk, proceed)
-                    self.assertLessEqual(len(text), ps.MAX_CHARS, (proceed, recommends, risk, len(text)))
+        for grill in (False, True):
+            for proceed in (False, True):
+                for recommends in (False, True):
+                    for risk in (False, True):
+                        text = ps.chips_rule({"platform": "local"}, recommends, risk, proceed, grill)
+                        self.assertLessEqual(len(text), ps.MAX_CHARS, (grill, proceed, recommends, risk, len(text)))
 
     def test_the_cap_sits_under_the_host_limit(self):
         self.assertLess(ps.MAX_CHARS, 2200)
@@ -46,11 +47,24 @@ class FitsTheHostCap(unittest.TestCase):
 class PublishesItsSizes(unittest.TestCase):
     def test_prompt_texts_covers_every_shape_and_stays_under_the_cap(self):
         variants = ps.prompt_texts()
-        self.assertEqual(len(variants), 9)
-        self.assertEqual(len({label for label, _ in variants}), 9)
+        self.assertEqual(len(variants), 18)
+        self.assertEqual(len({label for label, _ in variants}), 18)
+        by_label = dict(variants)
         for label, text in variants:
             self.assertLessEqual(len(text), ps.MAX_CHARS, (label, len(text)))
             self.assertTrue(text.strip(), label)
+            self.assertLess(len(text), 2200, label)  # the host drops an overlong section whole
+        for label, text in variants:
+            if "+no-grill" in label:
+                self.assertNotIn("grill", text.lower(), label)
+        self.assertTrue(any(
+            "next_steps_grill" in text
+            for label, text in variants
+            if label.startswith("desktop") and "+no-grill" not in label
+        ))
+        self.assertNotIn("grill", by_label["other surfaces"].lower())
+        self.assertIn("::grill", by_label["other surfaces+grill"])
+        self.assertIn("sharp questions", by_label["other surfaces+grill"])
 
     def test_the_desktop_variant_is_the_rule_and_not_the_fallback(self):
         by_label = dict(ps.prompt_texts())

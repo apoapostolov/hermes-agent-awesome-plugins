@@ -137,9 +137,7 @@ class RecommendRegistrationTest(unittest.TestCase):
     def test_the_recommend_tool_is_always_registered(self):
         ctx = FakeCtx()
         plugin.register(ctx)
-        self.assertEqual(
-            sorted(ctx.tools), ["next_steps", "next_steps_grill", "next_steps_recommend"]
-        )
+        self.assertEqual(sorted(ctx.tools), ["next_steps", "next_steps_recommend"])
         tool = ctx.tools["next_steps_recommend"]
         self.assertEqual(tool["toolset"], "hermes_next_steps")
         self.assertEqual(tool["schema"]["name"], "next_steps_recommend")
@@ -455,8 +453,10 @@ class ProceedRegistrationTest(unittest.TestCase):
 
 
 class GrillRegistrationTest(unittest.TestCase):
+    ON = {"multi_step_grill_interviews": True}
+
     def test_the_bundled_skill_and_slash_command_are_registered(self):
-        ctx = FakeCtx()
+        ctx = FakeCtx(settings=self.ON)
         plugin.register(ctx)
         self.assertEqual(list(ctx.skills), ["grill-me"])
         path = ctx.skills["grill-me"]["path"]
@@ -469,18 +469,17 @@ class GrillRegistrationTest(unittest.TestCase):
         self.assertIn("next_steps_grill", out)
         self.assertIn("immediately", out)
 
-    def test_the_grill_tool_is_always_registered(self):
-        ctx = FakeCtx()
+    def test_the_grill_tool_is_registered_when_the_gate_is_on(self):
+        ctx = FakeCtx(settings=self.ON)
         plugin.register(ctx)
         tool = ctx.tools["next_steps_grill"]
-        self.assertEqual(tool["toolset"], "hermes_next_steps")
         self.assertEqual(tool["schema"]["name"], "next_steps_grill")
         self.assertEqual(
             tool["schema"]["parameters"]["properties"]["questions"]["maxItems"], 10
         )
 
     def test_the_prompt_rule_says_when_to_grill(self):
-        ctx = FakeCtx()
+        ctx = FakeCtx(settings=self.ON)
         plugin.register(ctx)
         rule = ctx.sections[0][1]({"platform": "local"})
         self.assertIn("next_steps_grill", rule)
@@ -489,7 +488,7 @@ class GrillRegistrationTest(unittest.TestCase):
         self.assertIn("call next_steps_grill here", ctx.sections[0][1]({"platform": "telegram"}))
 
     def test_the_hook_appends_and_stamps_a_registered_interview(self):
-        ctx = FakeCtx()
+        ctx = FakeCtx(settings=self.ON)
         plugin.register(ctx)
         ctx.tools["next_steps_grill"]["handler"](
             {"questions": [{"text": "Keep or rewrite?", "choices": ["Keep", "Rewrite"]}]},
@@ -504,7 +503,7 @@ class GrillRegistrationTest(unittest.TestCase):
         self.assertNotIn("s1", out)
 
     def test_an_interview_registration_dies_with_an_empty_reply(self):
-        ctx = FakeCtx()
+        ctx = FakeCtx(settings=self.ON)
         plugin.register(ctx)
         ctx.tools["next_steps_grill"]["handler"]({"questions": [{"text": "Q"}]}, session_id="s2")
         ctx.hooks["transform_llm_output"](response_text="", platform="local", session_id="s2")
@@ -514,6 +513,66 @@ class GrillRegistrationTest(unittest.TestCase):
             )
         )
 
+
+class GrillGateTest(unittest.TestCase):
+    """With the gate off, no grill surface exists and the written directive is gone."""
+
+    def ctx(self, settings=None):
+        ctx = FakeCtx(settings=settings or {})
+        plugin.register(ctx)
+        return ctx
+
+    def test_off_registers_no_grill_surface(self):
+        ctx = self.ctx()
+        self.assertEqual(ctx.skills, {})
+        self.assertEqual(ctx.commands, {})
+        self.assertEqual(sorted(ctx.tools), ["next_steps", "next_steps_recommend"])
+
+    def test_off_removes_grilling_from_both_prompt_surfaces(self):
+        ctx = self.ctx()
+        for surface in ("local", "telegram"):
+            rule = ctx.sections[0][1]({"platform": surface})
+            self.assertNotIn("grill", rule.lower())
+            self.assertNotIn("next_steps_grill", rule)
+
+    def test_on_keeps_the_written_directive_and_names_the_chat(self):
+        ctx = self.ctx({"multi_step_grill_interviews": True})
+        out = ctx.hooks["transform_llm_output"](
+            response_text='Done.\n\n::grill{q1="Why?"}', platform="local", session_id="s1"
+        )
+        self.assertIn("::grill{", out)
+        self.assertIn('q1="Why?"', out)
+        self.assertIn('sid="', out)
+
+    def test_off_strips_a_written_directive_paragraph(self):
+        ctx = self.ctx()
+        out = ctx.hooks["transform_llm_output"](
+            response_text='Done.\n\n::grill{q1="Why?"}', platform="local", session_id="s1"
+        )
+        self.assertIsNotNone(out)
+        self.assertNotIn("::grill", out)
+        self.assertIn("Done.", out)
+
+    def test_off_strips_a_directive_inside_a_sentence(self):
+        ctx = self.ctx()
+        out = ctx.hooks["transform_llm_output"](
+            response_text='A ::grill{q1="Why?"} line was here.', platform="local", session_id="s1"
+        )
+        self.assertNotIn("::grill", out or "")
+        self.assertIn("line was here", out or "")
+
+    def test_off_also_strips_a_directive_off_desktop(self):
+        ctx = self.ctx()
+        out = ctx.hooks["transform_llm_output"](
+            response_text='Done.\n\n::grill{q1="Why?"}', platform="telegram", session_id="s1"
+        )
+        self.assertNotIn("::grill", out or "")
+
+    def test_registration_does_not_grow_when_the_setting_flips_mid_session(self):
+        ctx = self.ctx()
+        ctx.settings["multi_step_grill_interviews"] = True
+        self.assertNotIn("next_steps_grill", ctx.tools)
+        self.assertEqual(ctx.skills, {})
 
 if __name__ == "__main__":
     unittest.main()

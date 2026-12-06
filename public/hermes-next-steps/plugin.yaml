@@ -30,13 +30,13 @@ description: >
   how many replies back it was offered and an X to drop it. With send_as_steer on,
   a chip clicked mid-turn steers the live turn instead of queueing behind it.
   Per-block state persists across reloads.
-  With auto_proceed on, a reply that leaves a next action waiting on a bare yes gets a Proceed chip and a smaller Request Alternative, but only when the decision classifier agrees; a reply that already offers chips is untouched.
-  When a request needs adversarial questioning the agent calls next_steps_grill, or writes a
+  With the Proceed Button on simple next step setting on, a reply that leaves a next action waiting on a bare yes gets a Proceed chip and a smaller Request Alternative, but only when the decision classifier agrees; a reply that already offers chips is untouched.
+  The multi-step grill interview is off by default. With the Multi-Step Grill Interviws setting on, the agent calls next_steps_grill, or writes a
   ::grill directive, to put up to ten choice or open questions behind a ten-segment rail.
   Recommended and RISKY pills mark answers, Back and Next and Skip walk the rail, and one
   final message carries every question with its answer or skipped marker. A choice
   question carries up to eight answers, and /grill-me loads a bundled interview
-  skill and starts next_steps_grill at once.
+  skill and starts next_steps_grill at once while that setting is on.
 tags: [desktop, ux, chat]
 provides_tools: [next_steps, next_steps_grill, next_steps_recommend]
 provides_hooks: [transform_llm_output]
@@ -65,13 +65,25 @@ config_schema:
   auto_proceed:
     type: bool
     default: true
-    label: Offer Proceed when a reply leaves work to confirm
+    label: Proceed Button on simple next step
     description: >
       When a decision classifier plugin is loaded (nerve, or jev), a reply that
-      leaves a next action waiting on a bare yes gets a Proceed chip and a smaller
-      Request Alternative. Plain statements, completed work and replies that
-      already offer chips are untouched. Costs one classifier call per reply with
-      no chips; turn it off to leave those replies as they are.
+      leaves a next action waiting on a bare yes gets a Proceed button and a smaller
+      Request Alternative on that simple next step. Plain statements, completed
+      work and replies that already offer chips are untouched. Costs one classifier
+      call per reply with no chips; turn it off to leave those replies as they are.
+  multi_step_grill_interviews:
+    type: bool
+    default: false
+    label: Multi-Step Grill Interviws
+    description: >
+      Off by default. With this on, a vague request or a plan with real open
+      decisions can become a multi-step interview: next_steps_grill, /grill-me and
+      the bundled interview skill register, the prompt rule explains when to use
+      them, and a written ::grill directive draws the rail. With it off, none of
+      those surfaces register and a written ::grill directive is removed before
+      the reply is stored. The tool list and prompt rule update on a plugin reload
+      or in a new session.
   accent_recommended:
     type: bool
     default: true

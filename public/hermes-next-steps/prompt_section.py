@@ -41,8 +41,14 @@ DESKTOP = (
 OTHER = (
     "This surface cannot draw Next Steps, so never write a ::nextsteps directive "
     "and never call next_steps here. When offering next steps, end with a short "
-    "numbered list of concrete options instead of an open question. Never write a "
-    "::grill directive or call next_steps_grill here; ask the sharp questions in prose."
+    "numbered list of concrete options instead of an open question."
+)
+
+# The grill sentences are a separate variant: with the multi-step gate off, the
+# model must not be told about a tool or directive that cannot be used.
+GRILL_OTHER = (
+    " Never write a ::grill directive or call next_steps_grill here; ask the sharp "
+    "questions in prose."
 )
 
 SUBTITLE = (
@@ -82,16 +88,22 @@ def _fit(parts: list[str]) -> str:
 
 
 def chips_rule(
-    session: dict, recommends: bool = False, risk: bool = False, proceed: bool = False
+    session: dict,
+    recommends: bool = False,
+    risk: bool = False,
+    proceed: bool = False,
+    grill: bool = False,
 ) -> str:
     """The section's text for one session: the chip rule on the app, text-only elsewhere.
 
     {"platform": "local"} -> DESKTOP; with a classifier, the optional paragraphs
-    add Proceed, recommendation and risk guidance; other surfaces get OTHER.
+    add Proceed, recommendation and risk guidance. Grill guidance is only present
+    when its setting is on; other surfaces get OTHER, plus the grill warning when
+    the gate is on.
     """
     session = session or {}
     if session.get("platform") not in DRAWS:
-        return OTHER
+        return OTHER + GRILL_OTHER if grill else OTHER
     parts = [DESKTOP, SUBTITLE]
     if proceed:
         parts.append(PROCEED)
@@ -99,7 +111,8 @@ def chips_rule(
         parts.append(RECOMMEND)
     if risk:
         parts.append(RISK)
-    parts.append(GRILL)
+    if grill:
+        parts.append(GRILL)
     return _fit(parts)
 
 
@@ -111,16 +124,20 @@ def prompt_texts() -> list[tuple[str, str]]:
     the variants lets scripts/admission_check.py fail a release instead of a session.
     """
     out = []
-    for proceed in (False, True):
-        for recommends in (False, True):
-            for risk in (False, True):
-                label = "desktop"
-                if proceed:
-                    label += "+proceed"
-                if recommends:
-                    label += "+recommend"
-                if risk:
-                    label += "+risk"
-                out.append((label, chips_rule({"platform": "local"}, recommends, risk, proceed)))
+    for grill in (False, True):
+        for proceed in (False, True):
+            for recommends in (False, True):
+                for risk in (False, True):
+                    label = "desktop"
+                    if proceed:
+                        label += "+proceed"
+                    if recommends:
+                        label += "+recommend"
+                    if risk:
+                        label += "+risk"
+                    if not grill:
+                        label += "+no-grill"
+                    out.append((label, chips_rule({"platform": "local"}, recommends, risk, proceed, grill)))
     out.append(("other surfaces", chips_rule({"platform": "telegram"}, False, False)))
+    out.append(("other surfaces+grill", chips_rule({"platform": "telegram"}, False, False, False, True)))
     return out
