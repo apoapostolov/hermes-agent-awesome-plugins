@@ -1,5 +1,9 @@
 ## [Unreleased]
 
+## [pack 1.27.50] - 2026-12-06
+
+- Repin `hermes-next-steps` at `f63ab500839f305a7c509e42e824d8b6692f7074` so the existing 1.2.0 release carries the sectioned per-plugin READMEs and the grill screenshot in both editions.
+
 ## [pack 1.27.49] - 2026-12-06
 
 - Repin `hermes-next-steps` at `008584edc626faf210b06392f9a1099829f176b8` for the approved v12 grill rail inside the existing 1.2.0 release.
