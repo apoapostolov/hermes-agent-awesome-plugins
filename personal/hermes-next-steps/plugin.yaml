@@ -22,85 +22,55 @@ config_schema:
     default: false
     label: Turn a written offer into options
     description: >
-      When the agent ends a reply with an offer in prose ("say the word and I'll
-      push it", "want me to run the tests?"), rewrite that closing paragraph into
-      next-step options. Off by default: the bundled prompt rule already asks the
-      agent to end a choice with the directive, and this covers the replies that
-      ignore it.
+      Turns a closing offer in prose into next-step chips. Off by default, because the prompt rule
+      already asks the agent to use the directive and this only catches replies that ignore it.
   auto_recommend:
     type: bool
     default: true
     label: Ask the decision classifier which steps to pick
     description: >
-      When a decision classifier plugin is loaded (nerve, or jev), the prompt rule
-      also asks the agent to call next_steps_recommend before writing the options,
-      so the steps worth taking now arrive tagged and pre-picked. Costs one
-      classifier call per reply that offers a choice, roughly 200 ms. Turn it off
-      to leave every chip unmarked; the tool stays available if asked for.
+      With nerve or jev loaded, asks next_steps_recommend which steps matter, then tags and picks
+      them. One call per choice reply; off leaves every chip unmarked.
   auto_proceed:
     type: bool
     default: true
     label: Proceed Button on simple next step
     description: >
-      When a decision classifier plugin is loaded (nerve, or jev), a reply that
-      leaves a next action waiting on a bare yes gets a Proceed button and a smaller
-      Request Alternative on that simple next step. Plain statements, completed
-      work and replies that already offer chips are untouched. Costs one classifier
-      call per reply with no chips; turn it off to leave those replies as they are.
+      With nerve or jev loaded, a reply that leaves work waiting on a bare yes gets Proceed and
+      Request Alternative. One classifier call per chip-free reply; off leaves those replies alone.
   multi_step_grill_interviews:
     type: bool
     default: false
     label: Multi-Step Grill Interviws
     description: >
-      Off by default. With this on, a vague request or a plan with real open
-      decisions can become a multi-step interview: next_steps_grill, /grill-me and
-      the bundled interview skill register, the prompt rule explains when to use
-      them, and a written ::grill directive draws the rail. With it off, none of
-      those surfaces register and a written ::grill directive is removed before
-      the reply is stored. The tool list and prompt rule update on a plugin reload
-      or in a new session.
+      Off by default. On, the grill tool, /grill-me and the bundled skill register, and the prompt
+      rule allows ::grill. Off strips a written ::grill. Reload or open a new chat to apply the
+      change.
   accent_recommended:
     type: bool
     default: true
     label: Accent the recommended options
     description: >
-      Recommended chips keep the accent border and tint even while they are not
-      picked, so the suggested steps read as one group rather than a tag floating
-      on a plain chip. The tint follows the app theme, so it matches light and
-      dark. Turn it off and every chip stays on the neutral surface until you pick
-      it; the Recommended tag stays either way. This one reaches the chips by
-      attribute (accent="0"), because renderer code cannot read plugin settings.
+      Recommended chips keep the accent border and tint until you pick them, so suggested steps read
+      as one group. The tint follows the theme; the Recommended tag stays either way.
   flag_risky:
     type: bool
     default: false
     label: Mark risky options
     description: >
-      A classifier reads every option for what it could damage: files, a working
-      setup, a build, or money, including the cost of undoing it. Steps above the
-      bar carry a RISKY pill, so a destructive chip is never one careless click
-      away from a safe one. Off by default, because the warning is advice about
-      consequences and a guess about those is worse than none. Needs a classifier
-      plugin; without one nothing is marked.
+      With a classifier loaded, options that could damage files, a build or money get a RISKY pill.
+      Off by default because a guess about consequences is worse than none.
   send_as_steer:
     type: bool
     default: false
     label: Send a chip result as a steer
     description: >
-      A chip clicked while the agent is working joins the queue as the next turn,
-      on or off. With this on, it also steers the live turn, so the text lands
-      mid-request; a refused steer falls back to that queued turn. Off by default,
-      because steering changes the answer in progress.
+      A chip clicked while the agent is working queues the next turn. On, it also steers the live
+      turn so the text lands mid-request; a refused steer falls back to the queue.
   carry_over:
     type: bool
     default: false
     label: Carry unanswered options forward
     description: >
-      A reply's options are only reachable while they are on screen. In a long
-      queued session the next reply buries them and an option you never answered is
-      gone. With this on, every reply also lists the options earlier replies left
-      unanswered, youngest reply first, each labelled with how many replies back it
-      was offered, and each carries an X to drop it from the queue. Clicking the
-      label scrolls back to the reply that made the offer. Picking a chip or
-      pressing its X retires it. Off by default, because it changes every reply:
-      with it on the agent half also appends one empty ::nextsteps block to replies
-      that offer nothing, since that slot is the only place the chips can draw.
+      Lists earlier unanswered options under each reply, newest first, with an age label and an X to
+      drop them. Off by default; it adds an empty chip block to replies that offer nothing.
