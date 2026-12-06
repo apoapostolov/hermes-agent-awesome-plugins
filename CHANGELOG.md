@@ -7,6 +7,10 @@
 ### Changed
 
 - **hermes-next-steps:** The Proceed setting is now labelled `Proceed Button on simple next step`; its default and behavior stay the same.
+## [pack 1.27.51] - 2026-12-06
+
+- Repin `hermes-next-steps` at `7121ffc8bf8612b3cdad12f807642641b27ddde0` so the existing 1.2.0 release carries the Proceed setting rename and the default-off multi-step grill gate in both editions.
+
 ## [pack 1.27.50] - 2026-12-06
 
 - Repin `hermes-next-steps` at `f63ab500839f305a7c509e42e824d8b6692f7074` so the existing 1.2.0 release carries the sectioned per-plugin READMEs and the grill screenshot in both editions.
