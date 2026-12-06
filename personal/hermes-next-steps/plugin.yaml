@@ -7,37 +7,11 @@ manifest_version: 2
 api_version: 1
 homepage: https://github.com/apoapostolov/hermes-agent-awesome-plugins/tree/main/personal/hermes-next-steps
 description: >
-  An extended edition of Follow-up Chips (nuonrg/hermes-plugin-followup-chips),
-  the plugin it grew out of. Clickable next-step options under a Hermes Desktop reply. The agent calls
-  next_steps, or ends the reply with a ::nextsteps directive, and each option
-  renders as a chip that sends its text as the next user turn. Two or more chips
-  are ticked and sent as one message by default; multi="0" sends on a single
-  click.
-  With answer="1", a reply that asks several questions draws a checkbox and a
-  reply field per option instead of chips; one send returns numbered item: answer
-  lines, and a blank ticked row returns its numbered question. The bundled prompt rule makes the agent end a choice that way instead of
-  asking "say the word and I'll...". A chip can carry a dim second line when the
-  label alone would misread. With rec="1,3" the options a decision classifier
-  prefers arrive tagged, accented and picked, and its next_steps_recommend tool
-  can name several that belong together but never all of them, never two that are
-  alternatives, and never a "none of these" option beside an action. With
-  risky="2" an option the classifier reads as able to damage something carries a
-  RISKY pill. Both marks need a classifier plugin and are inert without one. An
-  optional hook turns an offer the model wrote in prose into the same chips before
-  the reply is stored. Every chip in a block shares one width, so a row of short
-  actions still reads as a column. With carry_over on, a reply also lists the
-  options earlier replies left unanswered, newest reply first, each labelled with
-  how many replies back it was offered and an X to drop it. With send_as_steer on,
-  a chip clicked mid-turn steers the live turn instead of queueing behind it. The
-  chip border keeps Hermes' arc running while the agent answers and rests on a
-  checkmark when it is done. Per-block state persists across reloads.
-  With the Proceed Button on simple next step setting on, a reply that leaves a next action waiting on a bare yes gets a Proceed chip and a smaller Request Alternative, but only when the decision classifier agrees; a reply that already offers chips is untouched.
-  The multi-step grill interview is off by default. With the Multi-Step Grill Interviws setting on, the agent calls next_steps_grill, or writes a
-  ::grill directive, to put up to ten choice or open questions behind a ten-segment rail.
-  Recommended and RISKY pills mark answers, Back and Next and Skip walk the rail, and one
-  final message carries every question with its answer or skipped marker. A choice
-  question carries up to eight answers, and /grill-me loads a bundled interview
-  skill and starts next_steps_grill at once while that setting is on.
+  Next Steps extends Follow-up Chips with clickable options under a reply. Tick one or
+  several and send them as one turn; an answer form collects typed replies. An optional
+  classifier marks Recommended and RISKY choices, and unanswered offers can be carried
+  forward or steered into a running turn. The Proceed button and ten-question grill
+  interview are optional; grill is off by default.
 tags: [desktop, ux, chat]
 provides_tools: [next_steps, next_steps_grill, next_steps_recommend]
 provides_hooks: [transform_llm_output]
