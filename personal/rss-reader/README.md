@@ -5,7 +5,7 @@
   <p>Folders, mute and search, reader-mode capture, optional Hermes tools, and an optional headline ticker.</p>
   <p>
     <a href="https://github.com/NousResearch/hermes-agent"><img src="https://img.shields.io/badge/Hermes%20Desktop-plugin-6f42c1" alt="Hermes Desktop plugin" /></a>
-    <a href="plugin.yaml"><img src="https://img.shields.io/badge/version-1.2.3-2ea44f" alt="Version 1.2.3" /></a>
+    <a href="plugin.yaml"><img src="https://img.shields.io/badge/version-1.3.0-2ea44f" alt="Version 1.3.0" /></a>
     <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license" /></a>
   </p>
 </div>
@@ -18,11 +18,14 @@
 
 <div align="center">
   <img src="docs/screenshot.png" alt="RSS Reader three-column layout with folders, article list, and reader pane" />
+  <br /><sub>Services tab status panel, rendered from the shipped plugin CSS.</sub><br />
+  <img src="docs/services.png" alt="RSS Reader Services tab with Reddit OAuth status" width="80%" />
 </div>
 
 ## What You Can Do
 
 - Subscribe to RSS 2.0 and Atom feeds, plus Reddit `r/...` communities. Reddit feeds need the configured Reddit app (run `hermes reddit setup`). The `r/name` shortcut still works. This bridge retires before March 2027. Starter pills help fill common sources.
+- Check Reddit sign-in from **Settings → Services**. Public subreddits work without signing in; the Services tab shows whether the Reddit app is ready and offers Check connection, Reddit settings, and sign-in actions.
 - Organize with folders and nested folders. Move feeds between them.
 - Work from unread, saved, feed, folder, mute, and search views without losing the article you have open.
 - Capture full articles into reader mode (images and tables kept when useful).

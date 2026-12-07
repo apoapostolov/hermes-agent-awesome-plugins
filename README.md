@@ -42,10 +42,9 @@
 **Better Session Appearance 1.3.1** (**UPDATED TO HERMES AGENT DESKTOP DEC-2026 RELEASE**) keeps Auto Rules usable while the appearance menu is open. The side panel no longer inherits the menu's disabled pointer events, so rules can be edited and removed again; the status-dot panel and its confirmation dialog stay clickable too. The listed edition keeps its SDK-only surface and takes the same version number. Install the pack and reload the window.
 
 ---
-
 **Hermes Jev Routing 1.1.4** lets you set the endpoint and the JEV model in the plugin settings. Both values were already read from the routing JSON for every routing decision, but the settings form had no field for either, so changing one meant editing the file. Set either one and it takes precedence over the routing JSON value for live routing decisions and for the route and why diagnostics; a set endpoint also wins over the endpoint environment variable, while the API key source stays the same. Leave a setting unset and the routing JSON value keeps working as before, and clearing one now restores that value instead of keeping the last override. Each routing decision reads its own copy of the overrides, so overlapping calls cannot change one another. Chains, model rows and scores stay in the routing JSON; only these two knobs gain settings, with no new dependency and no change to the renderer. Both editions carry the change. Update the plugin and restart the backend once.
 
-**RSS Reader 1.2.3** refreshes feeds again on setups whose DNS maps every site to a placeholder address, such as Clash, V2Ray or mihomo in fake-ip mode. Those feeds failed at the address check before a request was sent. Set `RSS_READER_FAKEIP_COMPAT` to `1`, `true`, `yes` or `on`; the setting is off by default and only skips the rejection when every address in the resolved IPv4 set sits inside 198.18.0.0/15. Real private addresses, mixed address sets and typed-in private URLs stay refused, and one warning is logged per refresh when the skip applies, including across redirect hops. Both editions carry the change. Update the plugin and restart the backend once.
+**RSS Reader 1.3.0** keeps Reddit feeds working through your Reddit account after public RSS retirement, with an app-only fallback when you are not signed in. A new Services tab shows the Reddit connection and offers check, setup and sign-in actions. Header buttons stay clear of the desktop window controls, and rate limits now read **Rate-limited** instead of a generic failure. Update the plugin and restart the backend once.
 
 Restart Hermes Desktop after updating; the Python and desktop halves do not reload in place.
 
@@ -158,7 +157,7 @@ Twenty-one plugins are pinned in `hermes-pack.yaml` (pack version 1.27.52). Six 
 
 | Plugin | What you get |
 | --- | --- |
-| [RSS Reader](personal/rss-reader/README.md) · [public](public/rss-reader/README.md) | Three-column reader. Folders, mute/search, capture. Optional Hermes tools and ticker. |
+| [RSS Reader](personal/rss-reader/README.md) · [public](public/rss-reader/README.md) | Three-column reader. Folders, mute/search, capture, Reddit account feeds, Services tab, optional Hermes tools and ticker. |
 | [Reddit](personal/reddit/README.md) · [public](public/reddit/README.md) | Account access, a searchable local save library with source summaries and notes, a Desktop browser, background cleanup and 22 reading/management tools. Standalone release; catalog admission is blocked by missing host OAuth transport. |
 
 The six plugins not in the pack are **better-capabilities**, **byparr-mcp**, **byparr-tools**, **prompt-enhance**, **queue-container-fix**, and **voice-gate**. Everything else in the tables above is pinned by the pack.

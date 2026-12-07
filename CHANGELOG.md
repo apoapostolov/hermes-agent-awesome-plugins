@@ -7,6 +7,18 @@
 ### Changed
 
 - **hermes-next-steps:** The Proceed setting is now labelled `Proceed Button on simple next step`; its default and behavior stay the same.
+## [rss-reader 1.3.0] - 2026-12-07
+
+### Added
+
+- **rss-reader:** Reddit community feeds read through your signed-in Reddit account, with an app-only fallback when you are not signed in. Subreddit URLs and `r/name` shortcuts stay the same, and the bridge is limited before March 2027.
+- **rss-reader:** A new Services tab in Settings shows whether Reddit is ready, offers a connection check, and opens Reddit settings or sign-in without storing credentials in the reader.
+
+### Changed
+
+- **rss-reader:** The subscription header keeps its buttons clear of the desktop window controls.
+- **rss-reader:** Reddit rate limits now show **Rate-limited** on the feed instead of a generic refresh failure.
+
 ## [pack 1.27.52] - 2026-12-06
 
 - Repin `hermes-next-steps` at `7500afb650cf2ac40ea288d9aa806cd84b802832` so the existing 1.2.0 release carries the shortened plugin description and setting hints in both editions.
