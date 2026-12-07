@@ -1,6 +1,7 @@
 // src/plugin.jsx
 import { createElement, Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
+  Badge,
   Button,
   Codicon,
   Dialog,
@@ -3880,6 +3881,18 @@ html[data-hermes-mode="light"] .hermes-rss select{color-scheme:light}
 .hermes-rss .rss-segmented button:hover{color:var(--foreground)}
 .hermes-rss .rss-segmented button[aria-pressed=true]:hover{color:var(--ui-accent)}
 .hermes-rss .rss-setting-label{font-size:12px;color:var(--ui-text-secondary);min-width:110px}
+.hermes-rss .rss-services-block{display:flex;flex-direction:column;gap:10px;padding:14px;border:1px solid var(--ui-stroke-secondary);border-radius:8px;background:var(--ui-bg-secondary)}
+.hermes-rss .rss-service-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.hermes-rss .rss-service-head h2{font-size:15px;margin:0}
+.hermes-rss .rss-service-dot{display:inline-block;width:6px;height:6px;border-radius:999px;background:currentColor;flex:none}
+.hermes-rss .rss-service-copy{margin:0;color:var(--ui-text-secondary);line-height:1.5;max-width:70ch}
+.hermes-rss .rss-service-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px;margin:2px 0}
+.hermes-rss .rss-service-kv{display:flex;gap:8px;min-width:0}
+.hermes-rss .rss-service-k{color:var(--ui-text-tertiary);flex:0 0 108px}
+.hermes-rss .rss-service-v{color:var(--ui-text-primary);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hermes-rss .rss-service-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.hermes-rss .rss-service-message{margin:0;color:var(--ui-text-secondary);line-height:1.45}
+@media(max-width:620px){.hermes-rss .rss-service-grid{grid-template-columns:1fr}}
 `;
 
 // src/plugin.jsx
@@ -3889,6 +3902,7 @@ function jsx(type, props, key) {
 }
 var jsxs = jsx;
 var ID = "rss-reader";
+var RSS_HAS_IMPROVE = true;
 var SOURCE_URL = "https://github.com/apoapostolov/hermes-agent-awesome-plugins";
 // Personal GitHub promo for Apo's pack. Never include this logo or link in PRs to other projects.
 var labels = {
@@ -4680,13 +4694,76 @@ function applyFeedMove(list, draggingId, dropIndex, targetFolder) {
   }
   return [...rest.slice(0, at), stamped, ...rest.slice(at)];
 }
+function rssSettingsTabs() {
+  const tabs = [
+    { id: "main", label: "Main", panel: "main" },
+    { id: "ticker", label: "Ticker", panel: "ticker" }
+  ];
+  if (RSS_HAS_IMPROVE) tabs.push({ id: "improve", label: "Self-Improvement", panel: "improve" });
+  tabs.push({ id: "services", label: "Services", panel: "services" });
+  tabs.push({ id: "advanced", label: "Advanced", panel: "advanced" });
+  return tabs;
+}
+function rssSettingsTabIndex(key, current, count) {
+  if (!count) return -1;
+  if (key === "Home") return 0;
+  if (key === "End") return count - 1;
+  if (key === "ArrowRight") return (current + 1) % count;
+  if (key === "ArrowLeft") return (current - 1 + count) % count;
+  return -1;
+}
+function redditServiceBadge(status) {
+  if (!status || !status.plugin) return "Unavailable";
+  if (!status.configured) return "Not configured";
+  if (status.logged_in) return "Account connected";
+  return "App-only ready";
+}
+function redditServiceBadgeVariant(status) {
+  const label = redditServiceBadge(status);
+  if (label === "Account connected" || label === "App-only ready") return "success";
+  return "muted";
+}
+function redditServiceRows(status) {
+  const value = status || {};
+  const account = value.logged_in
+    ? "Signed in" + (value.username ? " as " + String(value.username).slice(0, 64) : "")
+    : "Not signed in";
+  return [
+    { label: "App credentials", value: value.configured ? "Configured" : "Not configured" },
+    { label: "Public reads", value: value.public_reads ? "Available without login" : "Unavailable" },
+    { label: "Account", value: account },
+    { label: "Reddit API access", value: "Bridge, retires March 2027" }
+  ];
+}
+function redditServiceActions(status) {
+  const value = status || {};
+  const actions = ["check", "settings"];
+  if (value.plugin && value.configured) actions.push(value.logged_in ? "logout" : "login");
+  return actions;
+}
+function redditServiceApiNote() {
+  return "Public RSS is retired, OAuth reads still work. This is a bridge until Data API access ends in March 2027.";
+}
+function redditServiceErrorText(error) {
+  const raw = error instanceof Error ? error.message : String(error || "");
+  const match = /^(\d{3}):\s*([\s\S]*)$/.exec(raw);
+  if (!match) return raw.slice(0, 300) || "Reddit service request failed.";
+  try {
+    const body = JSON.parse(match[2]);
+    if (typeof body.detail === "string") return body.detail.slice(0, 300);
+  } catch {
+    /* not JSON: fall through to the raw body */
+  }
+  return match[1] + ": " + match[2].slice(0, 240);
+}
 function handleTabKey(event) {
   if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
   const tabs = [...event.currentTarget.parentElement.querySelectorAll('[role="tab"]')];
   const current = tabs.indexOf(event.currentTarget);
   if (current < 0 || !tabs.length) return;
+  const next = rssSettingsTabIndex(event.key, current, tabs.length);
+  if (next < 0) return;
   event.preventDefault();
-  const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : (current + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
   tabs[next].focus();
   tabs[next].click();
 }
@@ -4812,6 +4889,103 @@ function ReaderProfile({ ctx, owner }) {
   const savedListY = useRef(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState("main");
+  const [serviceStatus, setServiceStatus] = useState(null);
+  const [serviceBusy, setServiceBusy] = useState("");
+  const [serviceMessage, setServiceMessage] = useState("");
+  const [loginUrl, setLoginUrl] = useState("");
+  useEffect(() => {
+    if (!settingsOpen || settingsTab !== "services") return;
+    let live = true;
+    void rssRest("/reddit-service/status", { method: "GET" }).then(
+      next => { if (live) setServiceStatus(next || null); },
+      () => { if (live) setServiceStatus(null); }
+    );
+    return () => { live = false; };
+  }, [settingsOpen, settingsTab]);
+  useEffect(() => {
+    if (!loginUrl) return;
+    let live = true;
+    let ticks = 0;
+    const poll = async () => {
+      if (!live) return;
+      try {
+        const result = await rssRest("/reddit-service/login/status", { method: "GET" });
+        if (!live) return;
+        if (result && result.status === "logged_in") {
+          setServiceStatus(previous => ({ ...(previous || {}), logged_in: true, username: result.username || null }));
+          setServiceMessage("Signed in" + (result.username ? " as " + result.username : "") + ".");
+          setLoginUrl("");
+          return;
+        }
+        if (result && result.status === "failed") {
+          setServiceMessage("Sign-in failed. Try again.");
+          setLoginUrl("");
+          return;
+        }
+      } catch {
+        // A gateway error is not a failed login: keep polling within the bound.
+      }
+      if (++ticks >= 60) {
+        if (live) { setServiceMessage("Sign-in timed out. Try again."); setLoginUrl(""); }
+        return;
+      }
+      window.setTimeout(() => { if (live) void poll(); }, 2000);
+    };
+    void poll();
+    return () => { live = false; };
+  }, [loginUrl]);
+  const loadServiceStatus = async () => {
+    try {
+      setServiceStatus((await rssRest("/reddit-service/status", { method: "GET" })) || null);
+    } catch {
+      setServiceStatus(null);
+    }
+  };
+  const checkRedditConnection = async () => {
+    setServiceBusy("check");
+    setServiceMessage("Checking Reddit connection...");
+    try {
+      const result = await rssRest("/reddit-service/check", { method: "POST" });
+      setServiceMessage(result && result.message ? result.message : "Public subreddit read failed.");
+    } catch (error) {
+      setServiceMessage("Could not check Reddit: " + redditServiceErrorText(error));
+    } finally {
+      setServiceBusy("");
+      void loadServiceStatus();
+    }
+  };
+  const openRedditSettings = () => {
+    if (typeof host.navigate === "function") host.navigate("/settings?tab=plugins&plugin=reddit");
+  };
+  const startRedditLogin = async () => {
+    setServiceBusy("login");
+    setServiceMessage("Starting Reddit sign-in...");
+    try {
+      const started = await rssRest("/reddit-service/login/start", { method: "POST" });
+      const url = String((started && started.authorize_url) || "");
+      if (!/^https:\/\/(www\.)?reddit\.com\//.test(url)) throw new Error("Reddit did not return a consent URL.");
+      setLoginUrl(url);
+      void ctx.os.openExternal(url);
+      setServiceMessage("Approve in the browser, then return here. Sign-in is checked automatically.");
+    } catch (error) {
+      setServiceMessage("Could not start Reddit sign-in: " + redditServiceErrorText(error));
+    } finally {
+      setServiceBusy("");
+    }
+  };
+  const logoutReddit = async () => {
+    setServiceBusy("logout");
+    setServiceMessage("Signing out of Reddit...");
+    try {
+      const result = await rssRest("/reddit-service/logout", { method: "POST" });
+      setServiceMessage(result && result.message ? result.message : "Signed out of Reddit.");
+      await loadServiceStatus();
+    } catch (error) {
+      setServiceMessage("Could not sign out: " + redditServiceErrorText(error));
+    } finally {
+      setServiceBusy("");
+    }
+  };
   const [settings, setSettings] = useState(() => readSettings(ctx, owner));
   const [learnOpen, setLearnOpen] = useState(false);
   const [improveOpen, setImproveOpen] = useState(false);
@@ -5848,12 +6022,20 @@ function ReaderProfile({ ctx, owner }) {
       filters.error && jsx("p", { role: "alert", children: filters.error.message })
     ] }),
     settingsOpen && jsxs("div", { className: "rss-settings", children: [
-      jsxs("div", { className: "rss-settings-tabs", role: "tablist", "aria-label": "Settings sections", children: [
-        jsx("button", { id: "rss-settings-tab-main", type: "button", className: "rss-settings-tab", role: "tab", "aria-selected": settingsTab === "main", "aria-controls": "rss-settings-panel-main", tabIndex: settingsTab === "main" ? 0 : -1, onKeyDown: handleTabKey, onClick: () => setSettingsTab("main"), children: "Main" }),
-        jsx("button", { id: "rss-settings-tab-ticker", type: "button", className: "rss-settings-tab", role: "tab", "aria-selected": settingsTab === "ticker", "aria-controls": "rss-settings-panel-ticker", tabIndex: settingsTab === "ticker" ? 0 : -1, onKeyDown: handleTabKey, onClick: () => setSettingsTab("ticker"), children: "Ticker" }),
-        jsx("button", { id: "rss-settings-tab-improve", type: "button", className: "rss-settings-tab", role: "tab", "aria-selected": settingsTab === "improve", "aria-controls": "rss-settings-panel-improve", tabIndex: settingsTab === "improve" ? 0 : -1, onKeyDown: handleTabKey, onClick: () => setSettingsTab("improve"), children: "Self-Improvement" }),
-        jsx("button", { id: "rss-settings-tab-advanced", type: "button", className: "rss-settings-tab", role: "tab", "aria-selected": settingsTab === "advanced", "aria-controls": "rss-settings-panel-advanced", tabIndex: settingsTab === "advanced" ? 0 : -1, onKeyDown: handleTabKey, onClick: () => setSettingsTab("advanced"), children: "Advanced" })
-      ] }),
+      jsxs("div", { className: "rss-settings-tabs", role: "tablist", "aria-label": "Settings sections", children: rssSettingsTabs().map(tab =>
+        jsx("button", {
+          id: "rss-settings-tab-" + tab.id,
+          type: "button",
+          className: "rss-settings-tab",
+          role: "tab",
+          "aria-selected": settingsTab === tab.id,
+          "aria-controls": "rss-settings-panel-" + tab.panel,
+          tabIndex: settingsTab === tab.id ? 0 : -1,
+          onKeyDown: handleTabKey,
+          onClick: () => setSettingsTab(tab.id),
+          children: tab.label
+        }, tab.id)
+      ) }),
       settingsTab === "ticker" && jsxs("form", { id: "rss-settings-panel-ticker", className: "rss-stack", role: "tabpanel", "aria-labelledby": "rss-settings-tab-ticker", onSubmit: saveSettings, children: [
         jsxs("div", { className: "rss-ticker-settings-grid", children: [
         jsxs("div", { className: "rss-settings-block", children: [
@@ -5939,6 +6121,63 @@ function ReaderProfile({ ctx, owner }) {
           jsx(Button, { type: "button", variant: "ghost", onClick: () => { const saved = readSettings(ctx, owner); setSettingsOpen(false); restoreDraftPreview(saved); }, children: "Cancel" })
         ] })
       ] }),
+      settingsTab === "services" && jsxs("div", {
+        id: "rss-settings-panel-services",
+        className: "rss-stack rss-services-panel",
+        role: "tabpanel",
+        "aria-labelledby": "rss-settings-tab-services",
+        children: [
+          jsxs("div", { className: "rss-services-block", children: [
+            jsxs("div", { className: "rss-service-head", children: [
+              jsx("h2", { children: "Reddit OAuth" }),
+              jsxs(Badge, {
+                variant: redditServiceBadgeVariant(serviceStatus),
+                children: [
+                  jsx("span", { className: "rss-service-dot", "aria-hidden": "true" }),
+                  redditServiceBadge(serviceStatus)
+                ]
+              })
+            ] }),
+            jsx("p", {
+              className: "rss-service-copy",
+              children: "RSS Reader reads public subreddits through the Reddit plugin's saved app. No client secret or refresh token is stored or shown here. Sign in only for private data or writes."
+            }),
+            jsxs("div", {
+              className: "rss-service-grid",
+              children: redditServiceRows(serviceStatus).map(row => jsxs("div", {
+                className: "rss-service-kv",
+                children: [
+                  jsx("span", { className: "rss-service-k", children: row.label }),
+                  jsx("span", { className: "rss-service-v", children: row.value })
+                ]
+              }, row.label))
+            }),
+            jsx("p", {
+              className: "rss-muted rss-small",
+              children: (serviceStatus && serviceStatus.api_note) || redditServiceApiNote()
+            }),
+            jsxs("div", { className: "rss-service-actions", children: [
+              jsx(Button, {
+                type: "button",
+                disabled: !!serviceBusy,
+                onClick: checkRedditConnection,
+                children: serviceBusy === "check" ? "Checking..." : "Check connection"
+              }),
+              jsx(Button, { type: "button", variant: "outline", onClick: openRedditSettings, children: "Open Reddit settings" }),
+              redditServiceActions(serviceStatus).includes("login") && jsx(Button, {
+                type: "button", variant: "ghost", disabled: !!serviceBusy, onClick: startRedditLogin,
+                children: serviceBusy === "login" ? "Signing in..." : "Log in"
+              }),
+              redditServiceActions(serviceStatus).includes("logout") && jsx(Button, {
+                type: "button", variant: "ghost", disabled: !!serviceBusy, onClick: logoutReddit,
+                children: serviceBusy === "logout" ? "Signing out..." : "Log out"
+              })
+            ] }),
+            jsx("p", { className: "rss-muted rss-small", children: "Check connection performs one public subreddit read and reports only success, failure or rate-limit state." }),
+            serviceMessage && jsx("p", { className: "rss-service-message", role: "status", children: serviceMessage })
+          ] })
+        ]
+      }),
       settingsTab === "advanced" && jsxs("form", { id: "rss-settings-panel-advanced", className: "rss-stack", role: "tabpanel", "aria-labelledby": "rss-settings-tab-advanced", onSubmit: saveSettings, children: [
         jsx("h2", { className: "rss-settings-header", children: "User Agent" }),
         jsxs("div", { className: "rss-setting-row rss-user-agent-row", children: [

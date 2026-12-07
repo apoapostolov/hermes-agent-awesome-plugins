@@ -521,6 +521,141 @@ def fetch_reddit(payload: FeedRequest) -> dict[str, str | int]:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except (HTTPError, URLError, TimeoutError, OSError) as exc:
         raise HTTPException(status_code=502, detail=f"Reddit download failed: {exc}") from exc
+# Reddit service status for the Services settings tab. Every value here is a
+# boolean or a display name; app keys and tokens stay in the Reddit plugin.
+_REDDIT_SERVICE_API_NOTE = (
+    "Public RSS is retired, OAuth reads still work. This is a bridge until "
+    "Data API access ends in March 2027."
+)
+_REDDIT_SERVICE_MESSAGES = {
+    "success": "Public subreddit read succeeded.",
+    "failure": "Public subreddit read failed.",
+    "rate": "Reddit rate-limited this read. Wait a few seconds and try again.",
+    "login_failed": "Sign-in failed. Check the Reddit plugin's app setup and try again.",
+    "logged_out": "Signed out of Reddit. Public reads still work.",
+    "unavailable": "The Reddit plugin is not available.",
+}
+
+
+def _reddit_service_badge(status: dict) -> str:
+    if not status.get("plugin"):
+        return "Unavailable"
+    if not status.get("configured"):
+        return "Not configured"
+    if status.get("logged_in"):
+        return "Account connected"
+    return "App-only ready"
+
+
+def _reddit_service_snapshot() -> dict:
+    """Booleans, a display name and a fixed note. Never emits config contents."""
+    unavailable = {
+        "plugin": False,
+        "configured": False,
+        "public_reads": False,
+        "logged_in": False,
+        "username": None,
+        "badge": "Unavailable",
+        "api_note": _REDDIT_SERVICE_API_NOTE,
+    }
+    try:
+        module = _reddit_client_module()
+        creds = module.load_credentials()
+        token = module.load_token()
+    except Exception:  # noqa: BLE001 - a broken plugin is reported as unavailable
+        return dict(unavailable)
+    configured = bool(creds.get("client_id") and creds.get("client_secret"))
+    username = str(token.get("username") or "")[:64] or None
+    snapshot = {
+        "plugin": True,
+        "configured": configured,
+        "public_reads": configured,
+        "logged_in": bool(token.get("refresh_token")),
+        "username": username,
+        "api_note": _REDDIT_SERVICE_API_NOTE,
+    }
+    snapshot["badge"] = _reddit_service_badge(snapshot)
+    return snapshot
+
+
+@router.get("/reddit-service/status")
+def reddit_service_status() -> dict:
+    return _reddit_service_snapshot()
+
+
+@router.post("/reddit-service/check")
+def reddit_service_check() -> dict:
+    """One public-subreddit read; only a success/failure/rate state comes back."""
+    try:
+        _reddit_oauth_listing("technology")
+        state = "success"
+    except _RedditFeedError as exc:
+        state = "rate" if exc.kind == "rate" else "failure"
+    except Exception:  # noqa: BLE001 - the response never carries exception text
+        state = "failure"
+    return {"state": state, "message": _REDDIT_SERVICE_MESSAGES[state]}
+
+
+def _reddit_login_module():
+    try:
+        _reddit_client_module()
+        return importlib.import_module("reddit.login")
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(
+            status_code=503, detail=_REDDIT_SERVICE_MESSAGES["unavailable"]
+        ) from exc
+
+
+@router.post("/reddit-service/login/start")
+def reddit_service_login_start() -> dict:
+    """Reuse the Reddit plugin's loopback OAuth flow; return only the consent URL."""
+    login = _reddit_login_module()
+    try:
+        started = login.start()
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(
+            status_code=400, detail=_REDDIT_SERVICE_MESSAGES["login_failed"]
+        ) from exc
+    url = str(started.get("authorize_url") or "")
+    if not url.startswith("https://www.reddit.com/"):
+        raise HTTPException(
+            status_code=502, detail=_REDDIT_SERVICE_MESSAGES["login_failed"]
+        )
+    return {
+        "status": str(started.get("status") or "awaiting_approval"),
+        "authorize_url": url,
+        "expires_in_seconds": int(started.get("expires_in_seconds") or 900),
+    }
+
+
+@router.get("/reddit-service/login/status")
+def reddit_service_login_status() -> dict:
+    login = _reddit_login_module()
+    try:
+        result = login.result()
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(
+            status_code=400, detail=_REDDIT_SERVICE_MESSAGES["login_failed"]
+        ) from exc
+    return {
+        "status": str(result.get("status") or "idle"),
+        "logged_in": bool(result.get("logged_in")),
+        "username": str(result.get("username") or "")[:64] or None,
+    }
+
+
+@router.post("/reddit-service/logout")
+def reddit_service_logout() -> dict:
+    login = _reddit_login_module()
+    try:
+        login.logout()
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(
+            status_code=400, detail=_REDDIT_SERVICE_MESSAGES["login_failed"]
+        ) from exc
+    return {"status": "logged_out", "message": _REDDIT_SERVICE_MESSAGES["logged_out"]}
+
+
 @router.post("/article")
 def fetch_article(payload: FeedRequest) -> dict[str, str | int]:
     if _reddit_api_url(payload.url):

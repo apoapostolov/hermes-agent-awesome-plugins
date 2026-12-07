@@ -18,7 +18,7 @@ function grab(name) {
   throw new Error(`unclosed ${name}`);
 }
 
-const bundle = [grab("rssWcoWidth"), grab("rssCssControlsWidth"), grab("rssNativeControlsWidth"), grab("profileFromOwner"), grab("cheapExcerpt"), grab("firstBodyImage"), grab("httpsSrc"), grab("imageKey"), grab("folderOf"), grab("folderTitle"), grab("groupFeedsByFolder"), grab("previewFolderOrder"), grab("previewFeedOrder"), grab("previewNavFeeds"), grab("applyFeedMove"), grab("muteScope"), grab("compactMuteScope"), grab("muteAppliesToArticle"), grab("isTagMute"), grab("muteTagKey"), grab("muteHidesArticle"), grab("muteHitCount"), grab("isDesignPreviewGrade"), grab("articleHasGrade"), grab("rememberGrade"), grab("applyCachedGrade"), grab("gradingTagFor"), grab("tagRank"), grab("sortArticlesByImportance"), grab("parseGradingTags"), grab("refreshButtonLabel"), grab("normalizeFolderName"), grab("folderNameTaken"), grab("remapMuteFolders"), grab("applyFolderAction"), grab("buildPreferenceSnapshot"), grab("interestPayloadJson"), grab("normalizeDefaultView"), grab("normalizeRefreshMinutes"), grab("pruneArticleCache"), grab("normalizeCacheKeepDays"), grab("pruneExpiredArticles"), grab("youtubeVideoId"), grab("isYoutubeArticle"), grab("youtubeEmbedSrc"), grab("youtubeWatchUrl"), grab("youtubePosterSrc"), grab("youtubePlayerHint"), grab("appBrowserAvailable"), grab("openYoutubeVideo"), grab("youtubeTimeParam"), grab("parseYoutubeChapters"), grab("articleNeedsCapture"), grab("healthAgeLabel"), grab("healthNotice"), grab("isShareHref"), grab("htmlPageTitle"), grab("headingMatchesTitle"), grab("readableChromeKind"), grab("rssFindTokens"), grab("rssArticleFindHaystack"), grab("rssArticleFindScore"), grab("feedsearchCanonicalUrl"), grab("feedsearchIsFresh"), grab("feedsearchRank"), grab("feedsearchVisible"), grab("feedsearchMeta"), grab("folderContains"), grab("articleMatchesReaderScope"), grab("rememberUnreadTrail"), grab("unreadListWithTrail"), grab("youtubeSiteHost"), grab("youtubeFeedFromUrl"), grab("isYoutubePlaylistFeed"), grab("pageSlice"), grab("sortArticlesByTime"), grab("substackFeedFromUrl"), grab("youtubeChannelIdFromHtml"), grab("expandSubscribeUrl"), grab("feedWantsCapture"), grab("feedShowsTicker"), grab("feedTriState"), grab("parseTriState"), grab("normalizeUserAgent"), grab("userAgentPresetId"), grab("normalizeYoutubeCookies"), grab("youtubeCookieHeader"), grab("isYoutubeRequestUrl")].join(String.fromCharCode(10));
+const bundle = [grab("rssSettingsTabs"), grab("rssSettingsTabIndex"), grab("redditServiceBadge"), grab("redditServiceBadgeVariant"), grab("redditServiceRows"), grab("redditServiceActions"), grab("redditServiceApiNote"), grab("redditServiceErrorText"), grab("rssWcoWidth"), grab("rssCssControlsWidth"), grab("rssNativeControlsWidth"), grab("profileFromOwner"), grab("cheapExcerpt"), grab("firstBodyImage"), grab("httpsSrc"), grab("imageKey"), grab("folderOf"), grab("folderTitle"), grab("groupFeedsByFolder"), grab("previewFolderOrder"), grab("previewFeedOrder"), grab("previewNavFeeds"), grab("applyFeedMove"), grab("muteScope"), grab("compactMuteScope"), grab("muteAppliesToArticle"), grab("isTagMute"), grab("muteTagKey"), grab("muteHidesArticle"), grab("muteHitCount"), grab("isDesignPreviewGrade"), grab("articleHasGrade"), grab("rememberGrade"), grab("applyCachedGrade"), grab("gradingTagFor"), grab("tagRank"), grab("sortArticlesByImportance"), grab("parseGradingTags"), grab("refreshButtonLabel"), grab("normalizeFolderName"), grab("folderNameTaken"), grab("remapMuteFolders"), grab("applyFolderAction"), grab("buildPreferenceSnapshot"), grab("interestPayloadJson"), grab("normalizeDefaultView"), grab("normalizeRefreshMinutes"), grab("pruneArticleCache"), grab("normalizeCacheKeepDays"), grab("pruneExpiredArticles"), grab("youtubeVideoId"), grab("isYoutubeArticle"), grab("youtubeEmbedSrc"), grab("youtubeWatchUrl"), grab("youtubePosterSrc"), grab("youtubePlayerHint"), grab("appBrowserAvailable"), grab("openYoutubeVideo"), grab("youtubeTimeParam"), grab("parseYoutubeChapters"), grab("articleNeedsCapture"), grab("healthAgeLabel"), grab("healthNotice"), grab("isShareHref"), grab("htmlPageTitle"), grab("headingMatchesTitle"), grab("readableChromeKind"), grab("rssFindTokens"), grab("rssArticleFindHaystack"), grab("rssArticleFindScore"), grab("feedsearchCanonicalUrl"), grab("feedsearchIsFresh"), grab("feedsearchRank"), grab("feedsearchVisible"), grab("feedsearchMeta"), grab("folderContains"), grab("articleMatchesReaderScope"), grab("rememberUnreadTrail"), grab("unreadListWithTrail"), grab("youtubeSiteHost"), grab("youtubeFeedFromUrl"), grab("isYoutubePlaylistFeed"), grab("pageSlice"), grab("sortArticlesByTime"), grab("substackFeedFromUrl"), grab("youtubeChannelIdFromHtml"), grab("expandSubscribeUrl"), grab("feedWantsCapture"), grab("feedShowsTicker"), grab("feedTriState"), grab("parseTriState"), grab("normalizeUserAgent"), grab("userAgentPresetId"), grab("normalizeYoutubeCookies"), grab("youtubeCookieHeader"), grab("isYoutubeRequestUrl")].join(String.fromCharCode(10));
 const fns = {};
 new Function("exports", `const DEFAULT_GRADING_TAGS = [
   { key: "important", label: "IMPORTANT", color: "#d9534f", tint: 12, rank: 100 },
@@ -33,12 +33,21 @@ const USER_AGENT_PRESETS = [
   { id: "chrome", value: "Mozilla/5.0 Chrome" }
 ];
 const DEFAULT_USER_AGENT = USER_AGENT_PRESETS[0].value;
+const RSS_HAS_IMPROVE = false;
 function currentYoutubeCookies() { return ""; }
 const APP_CALLS = [];
 const EXT_CALLS = [];
 const rssCtx = { os: { openExternal: url => { EXT_CALLS.push(url); } } };
 const host = { openInAppBrowser: (url, options) => { APP_CALLS.push({ url, options }); return Promise.resolve(true); } };
 ${bundle}
+exports.rssSettingsTabs = rssSettingsTabs;
+exports.rssSettingsTabIndex = rssSettingsTabIndex;
+exports.redditServiceBadge = redditServiceBadge;
+exports.redditServiceBadgeVariant = redditServiceBadgeVariant;
+exports.redditServiceRows = redditServiceRows;
+exports.redditServiceActions = redditServiceActions;
+exports.redditServiceApiNote = redditServiceApiNote;
+exports.redditServiceErrorText = redditServiceErrorText;
 exports.rssWcoWidth = rssWcoWidth;
 exports.rssCssControlsWidth = rssCssControlsWidth;
 exports.rssNativeControlsWidth = rssNativeControlsWidth;
@@ -402,4 +411,50 @@ assert.equal(fns.rssCssControlsWidth(nativeWin(1502, false, ""), {}), 0);
 assert.equal(fns.rssNativeControlsWidth(nativeWin(1365, true, "0px"), {}), 137);
 assert.equal(fns.rssNativeControlsWidth(nativeWin(1502, false, "137px"), {}), 137);
 assert.equal(fns.rssNativeControlsWidth(nativeWin(1502, false, ""), {}), 0);
-console.log("ok", 170);
+
+// Services tab: order, panel identity, keyboard navigation, Reddit OAuth
+// status rendering, action states and a strict no-secret boundary.
+const serviceTabs = fns.rssSettingsTabs();
+const serviceIds = serviceTabs.map(tab => tab.id);
+assert.equal(serviceIds.indexOf("services"), serviceIds.length - 2);
+assert.equal(serviceIds[serviceIds.length - 1], "advanced");
+assert.ok(serviceIds.indexOf("ticker") < serviceIds.indexOf("services"));
+assert.equal(serviceIds.filter(id => id === "services").length, 1);
+const servicesTab = serviceTabs[serviceIds.indexOf("services")];
+assert.equal(servicesTab.label, "Services");
+assert.equal(servicesTab.panel, "services");
+assert.equal("rss-settings-panel-" + servicesTab.panel, "rss-settings-panel-services");
+assert.equal(fns.rssSettingsTabIndex("Home", 2, serviceIds.length), 0);
+assert.equal(fns.rssSettingsTabIndex("End", 0, serviceIds.length), serviceIds.length - 1);
+assert.equal(fns.rssSettingsTabIndex("ArrowRight", serviceIds.length - 1, serviceIds.length), 0);
+assert.equal(fns.rssSettingsTabIndex("ArrowLeft", 0, serviceIds.length), serviceIds.length - 1);
+assert.equal(fns.rssSettingsTabIndex("ArrowRight", 1, serviceIds.length), 2);
+assert.equal(fns.rssSettingsTabIndex("Enter", 1, serviceIds.length), -1);
+assert.equal(fns.redditServiceBadge({ plugin: true, configured: true, logged_in: false }), "App-only ready");
+assert.equal(fns.redditServiceBadge({ plugin: true, configured: true, logged_in: true }), "Account connected");
+assert.equal(fns.redditServiceBadge({ plugin: true, configured: false }), "Not configured");
+assert.equal(fns.redditServiceBadge(null), "Unavailable");
+assert.equal(fns.redditServiceBadgeVariant({ plugin: true, configured: true, logged_in: true }), "success");
+assert.equal(fns.redditServiceBadgeVariant({ plugin: false }), "muted");
+const serviceRows = fns.redditServiceRows({ plugin: true, configured: true, public_reads: true, logged_in: false });
+assert.deepEqual(serviceRows.map(row => row.label), ["App credentials", "Public reads", "Account", "Reddit API access"]);
+assert.deepEqual(serviceRows.map(row => row.value), ["Configured", "Available without login", "Not signed in", "Bridge, retires March 2027"]);
+assert.match(fns.redditServiceRows({ plugin: true, configured: true, public_reads: true, logged_in: true, username: "apo" })[2].value, /apo/);
+assert.deepEqual(fns.redditServiceActions({ plugin: true, configured: true, logged_in: false }), ["check", "settings", "login"]);
+assert.deepEqual(fns.redditServiceActions({ plugin: true, configured: true, logged_in: true }), ["check", "settings", "logout"]);
+assert.deepEqual(fns.redditServiceActions({ plugin: false, configured: true }), ["check", "settings"]);
+assert.deepEqual(fns.redditServiceActions({ plugin: true, configured: false }), ["check", "settings"]);
+assert.match(fns.redditServiceApiNote(), /March 2027/);
+assert.match(fns.redditServiceApiNote(), /OAuth reads still work/);
+assert.match(fns.redditServiceApiNote(), /public RSS is retired/i);
+const secretRows = JSON.stringify(fns.redditServiceRows({
+  plugin: true, configured: true, public_reads: true, logged_in: true, username: "apo",
+  client_secret: "SECRET_XYZ", refresh_token: "TOKEN_XYZ", access_token: "ACCESS_XYZ", config: "RAW_CONFIG"
+}));
+assert.equal(secretRows.includes("SECRET_XYZ"), false);
+assert.equal(secretRows.includes("TOKEN_XYZ"), false);
+assert.equal(secretRows.includes("ACCESS_XYZ"), false);
+assert.equal(secretRows.includes("RAW_CONFIG"), false);
+assert.equal(fns.redditServiceErrorText('400: {"detail":"no Reddit app"}'), "no Reddit app");
+assert.equal(fns.redditServiceErrorText("boom"), "boom");
+console.log("ok", 170 + 35);

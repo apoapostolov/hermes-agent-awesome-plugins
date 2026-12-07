@@ -530,3 +530,143 @@ def test_reddit_adapter_source_does_not_handle_credentials_itself():
         assert "REDDIT_REFRESH_TOKEN" not in source
         assert "grant_type" not in source
         assert "https://www.reddit.com/r/{subreddit}/.rss" not in source
+
+
+# --- Services tab: Reddit OAuth status and actions -------------------------
+
+
+def _service_client(monkeypatch, plugin_api, creds, token):
+    fake = SimpleNamespace(
+        load_credentials=lambda: dict(creds),
+        load_token=lambda: dict(token),
+    )
+    monkeypatch.setattr(plugin_api, "_reddit_client_module", lambda: fake)
+    return fake
+
+
+def test_reddit_service_status_has_no_secret_fields_or_values(plugin_api, monkeypatch):
+    creds = {
+        "client_id": "SENTINEL_CLIENT_ID",
+        "client_secret": "SENTINEL_SECRET_NEVER_EXPORT",
+        "user_agent": "rss-reader-test",
+    }
+    token = {"refresh_token": "SENTINEL_REFRESH_TOKEN", "username": "apo"}
+    _service_client(monkeypatch, plugin_api, creds, token)
+    result = plugin_api.reddit_service_status()
+    assert result["badge"] == "Account connected"
+    assert result["configured"] is True
+    assert result["public_reads"] is True
+    assert result["logged_in"] is True
+    assert result["username"] == "apo"
+    forbidden = {
+        "client_id", "client_secret", "refresh_token", "access_token",
+        "config_file", "token_file", "config", "state", "code",
+    }
+    assert forbidden.isdisjoint(result)
+    text = repr(result)
+    for sentinel in ("SENTINEL_CLIENT_ID", "SENTINEL_SECRET_NEVER_EXPORT", "SENTINEL_REFRESH_TOKEN"):
+        assert sentinel not in text
+
+
+@pytest.mark.parametrize(
+    "configured, logged_in, expected",
+    [
+        (True, False, "App-only ready"),
+        (True, True, "Account connected"),
+        (False, False, "Not configured"),
+    ],
+)
+def test_reddit_service_badge_follows_configured_and_login(
+    plugin_api, monkeypatch, configured, logged_in, expected
+):
+    _service_client(
+        monkeypatch,
+        plugin_api,
+        {"client_id": "id" if configured else "", "client_secret": "s" if configured else ""},
+        {"refresh_token": "t" if logged_in else "", "username": ""},
+    )
+    result = plugin_api.reddit_service_status()
+    assert result["badge"] == expected
+    assert result["public_reads"] is configured
+
+
+def test_reddit_service_status_is_unavailable_when_plugin_cannot_load(plugin_api, monkeypatch):
+    def broken():
+        raise plugin_api._RedditFeedError("missing", "plugin")
+
+    monkeypatch.setattr(plugin_api, "_reddit_client_module", broken)
+    result = plugin_api.reddit_service_status()
+    assert result["badge"] == "Unavailable"
+    assert result["configured"] is False
+    assert result["logged_in"] is False
+
+
+def test_reddit_service_check_returns_only_a_mapped_state(plugin_api, monkeypatch):
+    monkeypatch.setattr(plugin_api, "_reddit_oauth_listing", lambda sub: {"data": {"children": []}})
+    assert plugin_api.reddit_service_check() == {
+        "state": "success",
+        "message": plugin_api._REDDIT_SERVICE_MESSAGES["success"],
+    }
+    for exc, expected in (
+        (plugin_api._RedditFeedError("SENTINEL rate detail", "rate"), "rate"),
+        (plugin_api._RedditFeedError("SENTINEL private detail", "private"), "failure"),
+        (RuntimeError("SENTINEL raw exception"), "failure"),
+    ):
+        def boom(sub, exc=exc):
+            raise exc
+
+        monkeypatch.setattr(plugin_api, "_reddit_oauth_listing", boom)
+        result = plugin_api.reddit_service_check()
+        assert result["state"] == expected
+        assert "SENTINEL" not in repr(result)
+
+
+def test_reddit_service_login_routes_reuse_the_plugin_flow(plugin_api, monkeypatch):
+    calls = []
+
+    class FakeLogin:
+        def start(self):
+            calls.append("start")
+            return {
+                "status": "awaiting_approval",
+                "authorize_url": "https://www.reddit.com/api/v1/authorize?client_id=SENTINEL_CLIENT_ID&state=abc",
+                "expires_in_seconds": 900,
+                "state": "SENTINEL_STATE",
+                "redirect_uri": "SENTINEL_REDIRECT",
+                "listening_on": "SENTINEL_LISTENER",
+            }
+
+        def result(self):
+            calls.append("status")
+            return {
+                "status": "logged_in", "logged_in": True, "username": "apo",
+                "redirect_uri": "SENTINEL_REDIRECT", "token_file": "SENTINEL_PATH",
+            }
+
+        def logout(self):
+            calls.append("logout")
+            return {"status": "logged_out", "token_removed": True}
+
+    monkeypatch.setattr(plugin_api, "_reddit_login_module", lambda: FakeLogin())
+    started = plugin_api.reddit_service_login_start()
+    assert started["status"] == "awaiting_approval"
+    assert started["authorize_url"].startswith("https://www.reddit.com/")
+    assert "SENTINEL_STATE" not in repr(started)
+    assert "SENTINEL_REDIRECT" not in repr(started)
+    status = plugin_api.reddit_service_login_status()
+    assert status == {"status": "logged_in", "logged_in": True, "username": "apo"}
+    assert plugin_api.reddit_service_logout() == {
+        "status": "logged_out",
+        "message": plugin_api._REDDIT_SERVICE_MESSAGES["logged_out"],
+    }
+    assert calls == ["start", "status", "logout"]
+
+
+def test_reddit_service_route_source_has_no_credential_handling(plugin_api):
+    """Secret minting and raw config reads stay in the Reddit plugin."""
+    source = Path(plugin_api.__file__).read_text(encoding="utf-8")
+    block = source[source.index("def _reddit_service_badge"):]
+    for forbidden in ("grant_type", "client_secret =", "refresh_token =", "token_file"):
+        assert forbidden not in block
+    assert "March 2027" in plugin_api._REDDIT_SERVICE_API_NOTE
+    assert "OAuth reads still work" in plugin_api._REDDIT_SERVICE_API_NOTE
