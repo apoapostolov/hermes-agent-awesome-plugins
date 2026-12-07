@@ -19,6 +19,10 @@
 - **rss-reader:** The subscription header keeps its buttons clear of the desktop window controls.
 - **rss-reader:** Reddit rate limits now show **Rate-limited** on the feed instead of a generic refresh failure.
 
+## [pack 1.27.53] - 2026-12-07
+
+- Repin `rss-reader` at `0cbe29d5b1dc0bc1cc3c51e0630e3b040aa669c8` so pack installs carry the 1.3.0 release with Reddit account-first feeds, the Services tab, and native-control clearance in both editions.
+
 ## [pack 1.27.52] - 2026-12-06
 
 - Repin `hermes-next-steps` at `7500afb650cf2ac40ea288d9aa806cd84b802832` so the existing 1.2.0 release carries the shortened plugin description and setting hints in both editions.

@@ -15,7 +15,7 @@
   <p>
     <a href="#readme"><img src="https://img.shields.io/badge/Type-Plugin%20pack-555" alt="Type: Plugin pack"></a>
     <a href="https://github.com/apoapostolov/hermes-agent-awesome-plugins"><img src="https://img.shields.io/badge/Language-Python%20%2B%20JavaScript-555" alt="Language: Python and JavaScript"></a>
-    <a href="https://github.com/apoapostolov/hermes-agent-awesome-plugins/releases"><img src="https://img.shields.io/badge/Pack-1.27.52-blue" alt="Pack: 1.27.52"></a>
+    <a href="https://github.com/apoapostolov/hermes-agent-awesome-plugins/releases"><img src="https://img.shields.io/badge/Pack-1.27.53-blue" alt="Pack: 1.27.53"></a>
     <a href="https://github.com/apoapostolov/hermes-agent-awesome-plugins/releases"><img src="https://img.shields.io/badge/Last%20release-2026--12--05-blue" alt="Last release: 2026-12-05"></a>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-green" alt="License: MIT"></a>
   </p>
@@ -42,7 +42,6 @@
 **Better Session Appearance 1.3.1** (**UPDATED TO HERMES AGENT DESKTOP DEC-2026 RELEASE**) keeps Auto Rules usable while the appearance menu is open. The side panel no longer inherits the menu's disabled pointer events, so rules can be edited and removed again; the status-dot panel and its confirmation dialog stay clickable too. The listed edition keeps its SDK-only surface and takes the same version number. Install the pack and reload the window.
 
 ---
-**Hermes Jev Routing 1.1.4** lets you set the endpoint and the JEV model in the plugin settings. Both values were already read from the routing JSON for every routing decision, but the settings form had no field for either, so changing one meant editing the file. Set either one and it takes precedence over the routing JSON value for live routing decisions and for the route and why diagnostics; a set endpoint also wins over the endpoint environment variable, while the API key source stays the same. Leave a setting unset and the routing JSON value keeps working as before, and clearing one now restores that value instead of keeping the last override. Each routing decision reads its own copy of the overrides, so overlapping calls cannot change one another. Chains, model rows and scores stay in the routing JSON; only these two knobs gain settings, with no new dependency and no change to the renderer. Both editions carry the change. Update the plugin and restart the backend once.
 
 **RSS Reader 1.3.0** keeps Reddit feeds working through your Reddit account after public RSS retirement, with an app-only fallback when you are not signed in. A new Services tab shows the Reddit connection and offers check, setup and sign-in actions. Header buttons stay clear of the desktop window controls, and rate limits now read **Rate-limited** instead of a generic failure. Update the plugin and restart the backend once.
 
@@ -96,7 +95,7 @@ Agent rules for these trees live in [AGENTS.md](AGENTS.md). Catalog blockers for
 
 Each row links the personal edition you get from the pack, plus the public catalog edition where one exists.
 
-Twenty-one plugins are pinned in `hermes-pack.yaml` (pack version 1.27.52). Six plugins in the repo are not in the pack: **better-capabilities**, **byparr-mcp**, **byparr-tools**, **prompt-enhance**, **queue-container-fix**, and **voice-gate**. Install any of them separately. The pack pins the personal tree for those twenty-one.
+Twenty-one plugins are pinned in `hermes-pack.yaml` (pack version 1.27.53). Six plugins in the repo are not in the pack: **better-capabilities**, **byparr-mcp**, **byparr-tools**, **prompt-enhance**, **queue-container-fix**, and **voice-gate**. Install any of them separately. The pack pins the personal tree for those twenty-one.
 
 ### Status Bar
 
