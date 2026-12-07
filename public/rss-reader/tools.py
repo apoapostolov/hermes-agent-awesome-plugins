@@ -35,7 +35,7 @@ _ACTIONS = (
 )
 
 RSS_SCHEMA = {
-    "name": "rss",
+    "name": "rss_reader",
     "description": (
         "When the user refers to RSS, RSS Reader, feeds, or an article they saw there, use this tool as library context. "
         "find searches titles, summaries, and full captured text; put distinctive topic words in query (example: paizo), not filler like 'that article'. "

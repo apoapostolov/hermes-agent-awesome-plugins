@@ -332,7 +332,7 @@ def register(ctx=None):
         tools = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(tools)
         ctx.register_tool(
-            name="rss",
+            name="rss_reader",
             toolset="rss-reader",
             schema=tools.RSS_SCHEMA,
             handler=tools.handle_rss,

@@ -4,7 +4,7 @@ Two surfaces ride on the public ``register(ctx)`` API:
 
 1. The ``rss-reader:daily-digest`` automation blueprint, a fill-in-the-blanks
    cron automation (``/blueprint``, the dashboard Blueprints tab, the Desktop
-   Cron page) whose scheduled prompt builds a digest through the ``rss`` tool.
+   Cron page) whose scheduled prompt builds a digest through the ``rss_reader`` tool.
 2. Gateway platform handlers for telegram and discord. The factory captures the
    platform's own client at connect time, so a slash command can post a digest
    message with inline buttons, and pattern-scoped callback handlers act on
@@ -94,12 +94,12 @@ _DIGEST_SLOTS: list[dict[str, Any]] = [
 
 _DIGEST_PROMPT = (
     "Build an RSS digest from the user's RSS Reader subscriptions. "
-    "Use the rss tool with action=list_articles, view={scope}, limit 40. "
+    "Use the rss_reader tool with action=list_articles, view={scope}, limit 40. "
     "The feed or folder filter is set to \"{feed}\"; when it is anything other "
     "than \"all subscriptions\", pass folder=\"{feed}\" to the tool as well. "
     "Group the top stories by feed, one line per story with its link, then "
     "close with a one-sentence pick of what to read first. Skip muted topics "
-    "and keep the whole digest under 500 words. If the rss tool is not "
+    "and keep the whole digest under 500 words. If the rss_reader tool is not "
     "available because Hermes tools are not registered, tell the user to turn "
     "on Register Hermes Tools in RSS Reader settings and stop."
 )

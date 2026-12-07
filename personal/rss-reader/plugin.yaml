@@ -12,5 +12,5 @@ tags:
   - reader
   - commands
 provides_tools:
-  - rss
+  - rss_reader
 
