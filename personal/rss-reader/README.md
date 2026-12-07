@@ -22,7 +22,7 @@
 
 ## What You Can Do
 
-- Subscribe to RSS 2.0 and Atom feeds, plus Reddit `r/...` communities. Starter pills help fill common sources.
+- Subscribe to RSS 2.0 and Atom feeds, plus Reddit `r/...` communities. Reddit feeds need the configured Reddit app (run `hermes reddit setup`). The `r/name` shortcut still works. This bridge retires before March 2027. Starter pills help fill common sources.
 - Organize with folders and nested folders. Move feeds between them.
 - Work from unread, saved, feed, folder, mute, and search views without losing the article you have open.
 - Capture full articles into reader mode (images and tables kept when useful).
@@ -74,6 +74,7 @@ Desktop reader plus a local Python API for feed, article, grading, and preferenc
 
 - Subscriptions, articles, read/saved state, summaries, and folders stay in the local library.
 - Feed and article downloads are bounded. Public HTTP(S) only; no embedded credentials; private hosts blocked.
+- Reddit feeds need the Reddit plugin and its configured app. Reads are paced and cached, and support ends before March 2027.
 - An entry may be excerpt-only; full capture depends on the original page.
 - Small images (largest dimension 480 px or less) stay capped beside text. Larger images keep reading width.
 - Saved stories survive feed removal. Optional capture fallbacks may use archive.today, 12ft.io, PrintFriendly, or the Wayback Machine when that setting is on.

@@ -18,6 +18,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 from urllib.error import HTTPError
+# Test-only parse of XML this adapter generated; no untrusted XML is read here.
+from xml.etree import ElementTree
 
 import pytest
 
@@ -282,37 +284,249 @@ def test_fakeip_warning_is_logged_once_per_download(plugin_api, monkeypatch, cap
     assert all(row.levelno == logging.WARNING for row in warnings)
 
 
-def test_fakeip_warning_is_logged_once_across_reddit_429_retries(plugin_api, monkeypatch, caplog):
-    """One warning per refresh, even when Reddit rate-limits a retry."""
-    _set_compat(monkeypatch, "1")
-    _patch_addresses(monkeypatch, plugin_api, "198.18.5.5")
+class FakeRedditSession:
+    """Records the grant used and replays mocked Reddit listing responses."""
 
-    class Opener:
-        def __init__(self):
-            self.calls = 0
+    def __init__(self, responses, refresh=False):
+        self.responses = list(responses)
+        self.calls = []
+        self._refresh = refresh
 
-        def open(self, request, timeout=None):
-            self.calls += 1
-            if self.calls < 3:
-                raise HTTPError(
-                    "https://www.reddit.com/r/python/.rss",
-                    429,
-                    "Too Many Requests",
-                    {},
-                    None,
-                )
-            return FakeResponse(FEED)
+    @property
+    def has_refresh_token(self):
+        return self._refresh
 
-    opener = Opener()
-    with patch.object(plugin_api, "build_opener", return_value=opener), patch.object(
-        plugin_api.time, "sleep"
-    ) as sleep, caplog.at_level(logging.WARNING):
+    def request(self, method, path, params=None, app_only=False):
+        self.calls.append(
+            {
+                "method": method,
+                "path": path,
+                "params": dict(params or {}),
+                "app_only": app_only,
+            }
+        )
+        if not self.responses:
+            raise AssertionError("unexpected extra Reddit read")
+        item = self.responses.pop(0)
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+
+def _reddit_listing(count=25, start=0):
+    children = []
+    for index in range(start, start + count):
+        children.append(
+            {
+                "kind": "t3",
+                "data": {
+                    "name": f"t3_post{index}",
+                    "id": f"post{index}",
+                    "title": f"Post {index} & more",
+                    "author": f"user{index}",
+                    "permalink": f"/r/demo/comments/post{index}/post_{index}/",
+                    "created_utc": 1760000000 + index,
+                    "selftext": "body <not html> & fine",
+                    "link_flair_text": 'Flair "A"',
+                    "url": "https://example.com/x",
+                },
+            }
+        )
+    return {"data": {"children": children}}
+
+
+def _patch_reddit(monkeypatch, plugin_api, session, creds=None):
+    """Stub the module loader so no real credential file is ever read."""
+    values = {
+        "client_id": "SENTINEL_CLIENT_ID",
+        "client_secret": "SENTINEL_SECRET_NEVER_EXPORT",
+        "user_agent": "rss-reader-test",
+    }
+    fake = SimpleNamespace(
+        load_credentials=lambda: dict(values if creds is None else creds),
+        Reddit=lambda creds: session,
+        RedditError=RuntimeError,
+    )
+    monkeypatch.setattr(plugin_api, "_reddit_client_module", lambda: fake)
+    plugin_api._REDDIT_CACHE.clear()
+    return values
+
+
+@pytest.mark.parametrize(
+    "value, expected",
+    [
+        ("https://www.reddit.com/r/technology", "technology"),
+        ("https://old.reddit.com/r/python/.rss", "python"),
+        ("https://www.reddit.com/r/gaming/new/", "gaming"),
+        ("r/LocalLLaMA", "LocalLLaMA"),
+        ("/r/science", "science"),
+        ("https://www.reddit.com/r/a", None),
+        ("https://example.com/r/python", None),
+    ],
+)
+def test_reddit_subreddit_grammar(plugin_api, value, expected):
+    """Full URLs, the r/name shortcut and the old .rss form all resolve."""
+    assert plugin_api._reddit_subreddit(value) == expected
+
+
+def test_reddit_atom_conversion_preserves_fields_and_is_well_formed(plugin_api):
+    """The generated feed keeps the fields parseFeed reads and 25 entries max."""
+    xml = plugin_api._reddit_listing_to_atom("demo", _reddit_listing(26))
+    root = ElementTree.fromstring(xml)
+    ns = {"a": "http://www.w3.org/2005/Atom"}
+    entries = root.findall("a:entry", ns)
+    assert len(entries) == 25
+    first = entries[0]
+    assert first.findtext("a:title", namespaces=ns) == "Post 0 & more"
+    assert first.findtext("a:id", namespaces=ns) == "t3_post0"
+    assert first.find("a:link", ns).get("href").startswith("https://www.reddit.com/r/demo/comments/post0/")
+    assert first.findtext("a:author/a:name", namespaces=ns) == "user0"
+    assert first.find("a:category", ns).get("label") == 'Flair "A"'
+    assert first.findtext("a:content", namespaces=ns) == "body <not html> & fine"
+    assert first.findtext("a:published", namespaces=ns).endswith("Z")
+
+
+def test_reddit_fetch_uses_app_only_oauth_and_returns_atom(plugin_api, monkeypatch):
+    session = FakeRedditSession([_reddit_listing(2)])
+    _patch_reddit(monkeypatch, plugin_api, session)
+    result = plugin_api.fetch_reddit(
+        plugin_api.FeedRequest(url="https://www.reddit.com/r/demo")
+    )
+    assert result["status"] == 200
+    assert "<entry>" in result["text"]
+    assert result["url"] == "https://oauth.reddit.com/r/demo/new"
+    assert session.calls == [
+        {
+            "method": "GET",
+            "path": "/r/demo/new",
+            "params": {"limit": 25},
+            "app_only": True,
+        }
+    ]
+
+
+def test_reddit_fetch_falls_back_to_account_when_app_only_unavailable(plugin_api, monkeypatch):
+    session = FakeRedditSession(
+        [RuntimeError("app token failed (400): invalid_client"), _reddit_listing(1)],
+        refresh=True,
+    )
+    _patch_reddit(monkeypatch, plugin_api, session)
+    result = plugin_api._fetch_reddit(
+        plugin_api.FeedRequest(url="https://www.reddit.com/r/demo")
+    )
+    assert result["status"] == 200
+    assert [call["app_only"] for call in session.calls] == [True, False]
+
+
+def test_reddit_fetch_reports_missing_app(plugin_api, monkeypatch):
+    session = FakeRedditSession([])
+    _patch_reddit(
+        monkeypatch,
+        plugin_api,
+        session,
+        creds={"client_id": "", "client_secret": "", "user_agent": "test"},
+    )
+    with pytest.raises(HTTPException) as exc:
+        plugin_api._fetch_reddit(
+            plugin_api.FeedRequest(url="https://www.reddit.com/r/demo")
+        )
+    assert exc.value.status_code == 502
+    assert "No Reddit app" in exc.value.detail
+
+
+def test_reddit_fetch_reports_expired_sign_in(plugin_api, monkeypatch):
+    session = FakeRedditSession(
+        [
+            RuntimeError("app token failed (401): invalid_client"),
+            RuntimeError("token refresh failed (400): invalid_grant"),
+        ],
+        refresh=True,
+    )
+    _patch_reddit(monkeypatch, plugin_api, session)
+    with pytest.raises(HTTPException) as exc:
+        plugin_api._fetch_reddit(
+            plugin_api.FeedRequest(url="https://www.reddit.com/r/demo")
+        )
+    assert "sign-in expired" in exc.value.detail
+
+
+def test_reddit_fetch_reports_private_subreddit(plugin_api, monkeypatch):
+    session = FakeRedditSession([RuntimeError("403 from Reddit: this subreddit is private")])
+    _patch_reddit(monkeypatch, plugin_api, session)
+    with pytest.raises(HTTPException) as exc:
+        plugin_api._fetch_reddit(
+            plugin_api.FeedRequest(url="https://www.reddit.com/r/private")
+        )
+    assert "private, banned or removed" in exc.value.detail
+
+
+def test_reddit_fetch_reports_rate_limit(plugin_api, monkeypatch):
+    session = FakeRedditSession(
+        [RuntimeError("Reddit API GET /r/demo/new -> 429: too many requests")] * 3
+    )
+    _patch_reddit(monkeypatch, plugin_api, session)
+    with patch.object(plugin_api.time, "sleep") as sleep, pytest.raises(HTTPException) as exc:
+        plugin_api._fetch_reddit(
+            plugin_api.FeedRequest(url="https://www.reddit.com/r/demo")
+        )
+    assert "rate-limited" in exc.value.detail
+    assert [call.args[0] for call in sleep.call_args_list] == [1, 2]
+
+
+def test_reddit_rate_limit_retries_only_within_a_bounded_backoff(plugin_api, monkeypatch):
+    """A shared-budget refusal backs off twice, then a later 429 stops."""
+    session = FakeRedditSession(
+        [
+            RuntimeError("Shared Reddit rate budget exhausted; retry after 3 seconds"),
+            RuntimeError("Shared Reddit rate budget exhausted; retry after 3 seconds"),
+            _reddit_listing(1),
+        ]
+    )
+    _patch_reddit(monkeypatch, plugin_api, session)
+    with patch.object(plugin_api.time, "sleep") as sleep:
         result = plugin_api._fetch_reddit(
-            plugin_api.FeedRequest(url="https://www.reddit.com/r/python/")
+            plugin_api.FeedRequest(url="https://www.reddit.com/r/demo")
         )
     assert result["status"] == 200
-    assert opener.calls == 3
-    assert sleep.call_count == 2
-    warnings = [row for row in caplog.records if "198.18" in row.getMessage()]
-    assert len(warnings) == 1
-    assert all(row.levelno == logging.WARNING for row in warnings)
+    assert len(session.calls) == 3
+    assert [call.args[0] for call in sleep.call_args_list] == [1, 2]
+    assert max(call.args[0] for call in sleep.call_args_list) <= 5
+
+
+def test_reddit_cache_caps_reads_across_refreshes(plugin_api, monkeypatch):
+    session = FakeRedditSession([_reddit_listing(1)])
+    _patch_reddit(monkeypatch, plugin_api, session)
+    payload = plugin_api.FeedRequest(url="https://www.reddit.com/r/demo")
+    first = plugin_api._fetch_reddit(payload)
+    second = plugin_api._fetch_reddit(payload)
+    assert first["text"] == second["text"]
+    assert len(session.calls) == 1
+
+
+def test_reddit_credentials_never_reach_results_or_logs(plugin_api, monkeypatch, caplog):
+    session = FakeRedditSession([_reddit_listing(1)])
+    creds = _patch_reddit(monkeypatch, plugin_api, session)
+    with caplog.at_level(logging.DEBUG):
+        result = plugin_api.fetch_reddit(
+            plugin_api.FeedRequest(url="https://www.reddit.com/r/demo")
+        )
+    assert creds["client_id"] not in repr(result) + caplog.text
+    assert creds["client_secret"] not in repr(result) + caplog.text
+
+    failing = FakeRedditSession([RuntimeError("403 from Reddit: private")])
+    _patch_reddit(monkeypatch, plugin_api, failing, creds=creds)
+    with caplog.at_level(logging.DEBUG), pytest.raises(HTTPException) as exc:
+        plugin_api._fetch_reddit(
+            plugin_api.FeedRequest(url="https://www.reddit.com/r/demo")
+        )
+    assert creds["client_secret"] not in str(exc.value.detail) + caplog.text
+
+
+def test_reddit_adapter_source_does_not_handle_credentials_itself():
+    """Token minting and secret reads stay in the Reddit plugin, both editions."""
+    for path in EDITIONS.values():
+        source = path.read_text(encoding="utf-8")
+        assert "REDDIT_CLIENT_SECRET" not in source
+        assert "REDDIT_REFRESH_TOKEN" not in source
+        assert "grant_type" not in source
+        assert "https://www.reddit.com/r/{subreddit}/.rss" not in source

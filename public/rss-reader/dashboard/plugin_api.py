@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import gzip
+import importlib
 import io
 import ipaddress
 import json
@@ -9,13 +10,17 @@ import logging
 import os
 import re
 import socket
+import sys
+import threading
 import time
 import zlib
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urljoin, urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
+from xml.sax.saxutils import escape, quoteattr
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -38,6 +43,15 @@ _ARTICLE_UA = (
 _FAKEIP_ENV = "RSS_READER_FAKEIP_COMPAT"
 _FAKEIP_NETWORK = ipaddress.ip_network("198.18.0.0/15")
 logger = logging.getLogger(__name__)
+
+# Reddit's public RSS ended in 2026. These reads are a short-lived bridge over
+# the Reddit plugin's OAuth client; delete this block and the /reddit routes
+# when public Data API access ends in March 2027.
+_REDDIT_FEED_LIMIT = 25
+_REDDIT_CACHE_SECONDS = 90
+_REDDIT_CACHE_MAX = 32
+_REDDIT_CACHE: dict[str, tuple[float, dict[str, str | int]]] = {}
+_REDDIT_CACHE_LOCK = threading.Lock()
 
 
 class FeedRequest(BaseModel):
@@ -283,54 +297,220 @@ def _headers_with_cookie(headers: dict[str, str], payload: FeedRequest, url: str
     return {**headers, "Cookie": cookie}
 
 
+_REDDIT_SUBREDDIT_PATH = r"/?r/([A-Za-z0-9_]{2,50})(?:/(?:(?:hot|new|top|rising)(?:/\.rss)?|\.rss))?/?"
+_XML_ILLEGAL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
+
+
 def _reddit_subreddit(raw: str) -> str | None:
-    parsed = urlparse(raw)
+    """Resolve a community URL, a bare r/name, or the old .rss form."""
+    value = str(raw or "").strip()
+    if not value:
+        return None
+    if "://" not in value:
+        match = re.fullmatch(_REDDIT_SUBREDDIT_PATH, value, flags=re.I)
+        return match.group(1) if match else None
+    parsed = urlparse(value)
     if parsed.scheme not in {"http", "https"} or parsed.username or parsed.password:
         return None
     if (parsed.hostname or "").lower() not in {"reddit.com", "www.reddit.com", "old.reddit.com", "new.reddit.com"}:
         return None
-    match = re.fullmatch(
-        r"/r/([A-Za-z0-9_]{2,50})(?:/(?:hot|new|top|rising|\.rss))?",
-        (parsed.path or "/").rstrip("/") or "/",
-        flags=re.I,
-    )
+    path = (parsed.path or "/").rstrip("/") or "/"
+    match = re.fullmatch(_REDDIT_SUBREDDIT_PATH, path, flags=re.I)
     return match.group(1) if match else None
 
 
 def _reddit_api_url(raw: str) -> str | None:
     subreddit = _reddit_subreddit(raw)
-    if not subreddit:
-        return None
-    return f"https://www.reddit.com/r/{subreddit}/.rss"
+    # Detection only: the .rss endpoint this used to name no longer exists.
+    return f"https://www.reddit.com/r/{subreddit}/" if subreddit else None
+
+
+class _RedditFeedError(Exception):
+    """A mapped failure whose text carries no credential material."""
+
+    def __init__(self, detail: str, kind: str = "failed") -> None:
+        super().__init__(detail)
+        self.detail = detail
+        self.kind = kind
+
+
+_REDDIT_DETAILS = {
+    "plugin": "Reddit feeds need the Reddit plugin installed. Install it and run `hermes reddit setup`.",
+    "app": "No Reddit app is configured. Create a web app at https://www.reddit.com/prefs/apps and run `hermes reddit setup`.",
+    "expired": "The stored Reddit sign-in expired. Run `hermes reddit login` again.",
+    "private": "That subreddit is private, banned or removed, so it has no public feed.",
+    "forbidden": "Reddit refused this read. Check the app's scopes with `hermes reddit status`.",
+    "rate": "Reddit rate-limited this feed. Wait a few seconds, then refresh again.",
+    "failed": "Reddit could not provide this feed. No articles were fetched.",
+}
+
+
+def _reddit_error_kind(exc: Exception) -> str:
+    text = str(exc).lower()
+    if "app token failed" in text or "no reddit app" in text or "client id" in text:
+        return "app"
+    if "rate" in text or "429" in text or "retry after" in text or "budget exhausted" in text:
+        return "rate"
+    if "refresh" in text or "invalid_grant" in text or "401" in text:
+        return "expired"
+    if "404" in text or "banned" in text or "private" in text or "removed" in text:
+        return "private"
+    if "403" in text or "scope" in text:
+        return "forbidden"
+    return "failed"
+
+
+def _reddit_client_module():
+    """Import the Reddit plugin's client; secrets stay in that plugin's store."""
+    plugins = _hermes_home() / "plugins"
+    if not (plugins / "reddit" / "client.py").is_file():
+        raise _RedditFeedError(_REDDIT_DETAILS["plugin"], "plugin")
+    root = str(plugins)
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    try:
+        return importlib.import_module("reddit.client")
+    except (ImportError, OSError, RuntimeError) as exc:
+        raise _RedditFeedError(_REDDIT_DETAILS["plugin"], "plugin") from exc
+
+
+def _xml_value(value: object, limit: int) -> str:
+    text = _XML_ILLEGAL.sub("", str(value if value is not None else ""))[:limit]
+    return escape(text)
+
+
+def _xml_attr(value: object, limit: int) -> str:
+    text = _XML_ILLEGAL.sub("", str(value if value is not None else ""))[:limit]
+    return quoteattr(text)
+
+
+def _reddit_timestamp(value: object) -> str:
+    try:
+        moment = datetime.fromtimestamp(float(value), tz=timezone.utc)
+    except (TypeError, ValueError, OSError, OverflowError):
+        moment = datetime.fromtimestamp(0, tz=timezone.utc)
+    return moment.replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+def _reddit_permalink(data: dict, subreddit: str) -> str:
+    raw = str(data.get("permalink") or "").strip()
+    if raw.startswith("/") and not raw.startswith("//"):
+        return "https://www.reddit.com" + raw
+    ident = str(data.get("id") or "").strip()
+    if ident:
+        return f"https://www.reddit.com/r/{quote(subreddit)}/comments/{quote(ident)}/"
+    return f"https://www.reddit.com/r/{quote(subreddit)}/"
+
+
+def _reddit_listing_to_atom(subreddit: str, listing: dict) -> str:
+    """Turn a Reddit listing into the Atom shape parseFeed already reads."""
+    children: list = []
+    if isinstance(listing, dict):
+        data = listing.get("data")
+        if isinstance(data, dict):
+            children = data.get("children") or []
+    entries: list[str] = []
+    latest = ""
+    for child in children:
+        if len(entries) >= _REDDIT_FEED_LIMIT:
+            break
+        if not isinstance(child, dict) or child.get("kind") != "t3":
+            continue
+        item = child.get("data")
+        if not isinstance(item, dict):
+            continue
+        ident = _xml_value(item.get("name") or "t3_" + str(item.get("id") or ""), 128)
+        title = _xml_value(item.get("title") or "Untitled", 300)
+        permalink = _reddit_permalink(item, subreddit)
+        author = _xml_value(item.get("author") or "[deleted]", 64)
+        when = _reddit_timestamp(item.get("created_utc"))
+        latest = max(latest, when)
+        flair = _xml_value(item.get("link_flair_text") or "", 120)
+        selftext = str(item.get("selftext") or "").strip()
+        body = selftext or "Link: " + str(item.get("url") or permalink)
+        category = f"<category term={_xml_attr(flair, 120)} label={_xml_attr(flair, 120)}/>" if flair else ""
+        entries.append(
+            "<entry>"
+            f"<title>{title}</title>"
+            f"<id>{ident}</id>"
+            f'<link rel="alternate" href={_xml_attr(permalink, 1024)}/>'
+            f"<published>{when}</published>"
+            f"<updated>{when}</updated>"
+            f"<author><name>{author}</name></author>"
+            f"{category}"
+            f'<content type="text">{_xml_value(body, 8000)}</content>'
+            "</entry>"
+        )
+    feed_id = f"https://www.reddit.com/r/{subreddit}/"
+    return (
+        '<?xml version="1.0" encoding="utf-8"?>'
+        '<feed xmlns="http://www.w3.org/2005/Atom">'
+        f"<title>{_xml_value('r/' + subreddit, 120)}</title>"
+        f"<id>{_xml_value(feed_id, 256)}</id>"
+        f"<updated>{latest or _reddit_timestamp(0)}</updated>"
+        + "".join(entries)
+        + "</feed>"
+    )
+
+
+def _reddit_oauth_listing(subreddit: str) -> dict:
+    """One public-subreddit read through the configured Reddit plugin."""
+    module = _reddit_client_module()
+    creds = module.load_credentials()
+    if not creds.get("client_id") or not creds.get("client_secret"):
+        raise _RedditFeedError(_REDDIT_DETAILS["app"], "app")
+    session = module.Reddit(creds=creds)
+    path = f"/r/{subreddit}/new"
+    params = {"limit": _REDDIT_FEED_LIMIT}
+
+    def read(app_only: bool) -> dict:
+        # The Reddit client backs off its own 429s; this layer covers a shared
+        # budget refusal before that loop and stays bounded at two retries.
+        for attempt in range(3):
+            try:
+                return session.request("GET", path, params=params, app_only=app_only)
+            except Exception as exc:  # noqa: BLE001 - Reddit failures are mapped
+                kind = _reddit_error_kind(exc)
+                if kind == "rate" and attempt < 2:
+                    time.sleep(min(2 ** attempt, 5))
+                    continue
+                raise _RedditFeedError(_REDDIT_DETAILS[kind], kind) from exc
+        raise _RedditFeedError(_REDDIT_DETAILS["rate"], "rate")  # pragma: no cover
+
+    try:
+        return read(True)
+    except _RedditFeedError as exc:
+        if not session.has_refresh_token or exc.kind not in {"app", "expired"}:
+            raise
+        return read(False)
 
 
 def _fetch_reddit(payload: FeedRequest) -> dict[str, str | int]:
-    api_url = _reddit_api_url(payload.url)
-    if not api_url:
+    subreddit = _reddit_subreddit(payload.url)
+    if not subreddit:
         raise ValueError("Use a Reddit community URL such as https://www.reddit.com/r/python.")
-    headers = {
-        "Accept": "application/atom+xml, application/rss+xml, application/xml;q=0.9, */*;q=0.8",
-        "Accept-Language": "en-US,en;q=0.9",
-        "Accept-Encoding": "identity",
-        "User-Agent": _request_user_agent(payload, _USER_AGENT),
+    key = subreddit.lower()
+    now = time.monotonic()
+    with _REDDIT_CACHE_LOCK:
+        cached = _REDDIT_CACHE.get(key)
+        if cached and now - cached[0] < _REDDIT_CACHE_SECONDS:
+            return dict(cached[1])
+    try:
+        listing = _reddit_oauth_listing(subreddit)
+        text = _reddit_listing_to_atom(subreddit, listing)
+    except _RedditFeedError as exc:
+        raise HTTPException(status_code=502, detail=exc.detail) from exc
+    result: dict[str, str | int] = {
+        "text": text,
+        "url": f"https://oauth.reddit.com/r/{subreddit}/new",
+        "status": 200,
     }
-    last_error: Exception | None = None
-    warned: list[bool] = []
-    for attempt in range(4):
-        try:
-            return _download(api_url, headers, warned)
-        except HTTPException as exc:
-            last_error = exc
-            detail = str(exc.detail or "")
-            if "HTTP 429" not in detail or attempt == 3:
-                if "HTTP 429" in detail:
-                    raise HTTPException(
-                        status_code=502,
-                        detail="Reddit rate-limited the feed. Wait a few seconds and try again.",
-                    ) from exc
-                raise
-            time.sleep(1.5 * (attempt + 1))
-    raise last_error or HTTPException(status_code=502, detail="Reddit download failed.")
+    with _REDDIT_CACHE_LOCK:
+        if len(_REDDIT_CACHE) >= _REDDIT_CACHE_MAX:
+            oldest = min(_REDDIT_CACHE, key=lambda name: _REDDIT_CACHE[name][0])
+            _REDDIT_CACHE.pop(oldest, None)
+        _REDDIT_CACHE[key] = (now, result)
+    return dict(result)
 
 
 @router.post("/reddit")
