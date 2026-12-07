@@ -386,7 +386,7 @@ def test_reddit_atom_conversion_preserves_fields_and_is_well_formed(plugin_api):
     assert first.findtext("a:published", namespaces=ns).endswith("Z")
 
 
-def test_reddit_fetch_uses_app_only_oauth_and_returns_atom(plugin_api, monkeypatch):
+def test_reddit_fetch_uses_app_only_when_logged_out(plugin_api, monkeypatch):
     session = FakeRedditSession([_reddit_listing(2)])
     _patch_reddit(monkeypatch, plugin_api, session)
     result = plugin_api.fetch_reddit(
@@ -405,17 +405,60 @@ def test_reddit_fetch_uses_app_only_oauth_and_returns_atom(plugin_api, monkeypat
     ]
 
 
-def test_reddit_fetch_falls_back_to_account_when_app_only_unavailable(plugin_api, monkeypatch):
-    session = FakeRedditSession(
-        [RuntimeError("app token failed (400): invalid_client"), _reddit_listing(1)],
-        refresh=True,
-    )
+def test_reddit_fetch_prefers_account_when_logged_in(plugin_api, monkeypatch):
+    session = FakeRedditSession([_reddit_listing(2)], refresh=True)
     _patch_reddit(monkeypatch, plugin_api, session)
     result = plugin_api._fetch_reddit(
         plugin_api.FeedRequest(url="https://www.reddit.com/r/demo")
     )
     assert result["status"] == 200
-    assert [call["app_only"] for call in session.calls] == [True, False]
+    assert [call["app_only"] for call in session.calls] == [False]
+
+
+@pytest.mark.parametrize(
+    "error, rate",
+    [
+        ("app token failed (400): invalid_client", False),
+        ("token refresh failed (400): invalid_grant", False),
+        ("Reddit API GET /r/demo/new -> 429: too many requests", True),
+    ],
+)
+def test_reddit_fetch_falls_back_to_app_only_on_auth_or_rate(
+    plugin_api, monkeypatch, error, rate
+):
+    """Account auth and rate refusals hand the read to the app-only grant."""
+    responses = [RuntimeError(error)] * 3 if rate else [RuntimeError(error)]
+    session = FakeRedditSession(responses + [_reddit_listing(1)], refresh=True)
+    _patch_reddit(monkeypatch, plugin_api, session)
+    with patch.object(plugin_api.time, "sleep") as sleep:
+        result = plugin_api._fetch_reddit(
+            plugin_api.FeedRequest(url="https://www.reddit.com/r/demo")
+        )
+    assert result["status"] == 200
+    assert [call["app_only"] for call in session.calls] == [False] * len(session.calls[:-1]) + [True]
+    assert [call.args[0] for call in sleep.call_args_list] == ([1, 2] if rate else [])
+
+
+@pytest.mark.parametrize(
+    "error, expected",
+    [
+        ("404 from Reddit: this subreddit is private", "private, banned or removed"),
+        ("403 from Reddit: insufficient scope", "refused this read"),
+        ("Reddit returned a broken body", "could not provide this feed"),
+    ],
+)
+def test_reddit_fetch_does_not_fall_back_on_hard_failures(
+    plugin_api, monkeypatch, error, expected
+):
+    """A clearly unavailable feed is reported, never retried on another grant."""
+    session = FakeRedditSession([RuntimeError(error)], refresh=True)
+    _patch_reddit(monkeypatch, plugin_api, session)
+    with pytest.raises(HTTPException) as exc:
+        plugin_api._fetch_reddit(
+            plugin_api.FeedRequest(url="https://www.reddit.com/r/demo")
+        )
+    assert expected in exc.value.detail
+    assert [call["app_only"] for call in session.calls] == [False]
 
 
 def test_reddit_fetch_reports_missing_app(plugin_api, monkeypatch):
@@ -437,8 +480,8 @@ def test_reddit_fetch_reports_missing_app(plugin_api, monkeypatch):
 def test_reddit_fetch_reports_expired_sign_in(plugin_api, monkeypatch):
     session = FakeRedditSession(
         [
-            RuntimeError("app token failed (401): invalid_client"),
             RuntimeError("token refresh failed (400): invalid_grant"),
+            RuntimeError("401 from Reddit: unauthorized"),
         ],
         refresh=True,
     )
@@ -491,6 +534,28 @@ def test_reddit_rate_limit_retries_only_within_a_bounded_backoff(plugin_api, mon
     assert len(session.calls) == 3
     assert [call.args[0] for call in sleep.call_args_list] == [1, 2]
     assert max(call.args[0] for call in sleep.call_args_list) <= 5
+
+
+def test_reddit_fetch_never_leaks_credentials(plugin_api, monkeypatch, caplog):
+    """Neither a success, a failure nor a log line carries app keys or tokens."""
+    session = FakeRedditSession([_reddit_listing(1)], refresh=True)
+    values = _patch_reddit(monkeypatch, plugin_api, session)
+    with caplog.at_level(logging.DEBUG):
+        result = plugin_api._fetch_reddit(
+            plugin_api.FeedRequest(url="https://www.reddit.com/r/demo")
+        )
+    assert all(secret not in repr(result) for secret in values.values())
+    assert all(secret not in row.getMessage() for row in caplog.records)
+
+    failure = FakeRedditSession(
+        [RuntimeError("403 from Reddit: insufficient scope")], refresh=True
+    )
+    _patch_reddit(monkeypatch, plugin_api, failure)
+    with pytest.raises(HTTPException) as exc:
+        plugin_api._fetch_reddit(
+            plugin_api.FeedRequest(url="https://www.reddit.com/r/demo")
+        )
+    assert all(secret not in exc.value.detail for secret in values.values())
 
 
 def test_reddit_cache_caps_reads_across_refreshes(plugin_api, monkeypatch):

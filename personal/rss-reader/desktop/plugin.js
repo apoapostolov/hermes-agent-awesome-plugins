@@ -4756,6 +4756,10 @@ function redditServiceErrorText(error) {
   }
   return match[1] + ": " + match[2].slice(0, 240);
 }
+function feedStatusLabel(error) {
+  if (!error) return "";
+  return /rate[- ]?limit|429|too many requests/i.test(String(error)) ? "Rate-limited" : "Refresh failed";
+}
 function handleTabKey(event) {
   if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
   const tabs = [...event.currentTarget.parentElement.querySelectorAll('[role="tab"]')];
@@ -6575,7 +6579,7 @@ function ReaderProfile({ ctx, owner }) {
                   onClick: () => selectFeed(feed.id), children: [
                     jsxs("span", { className: "rss-feed-info", children: [
                       jsx("span", { className: "rss-feed-name", children: `${feed.error ? "! " : ""}${feed.title}` }),
-                      jsx("span", { className: `rss-feed-status${feed.error ? " rss-feed-status-error" : ""}`, children: feed.error ? "Refresh failed" : refreshStatus(feed.refreshed_at) })
+                      jsx("span", { className: `rss-feed-status${feed.error ? " rss-feed-status-error" : ""}`, children: feed.error ? feedStatusLabel(feed.error) : refreshStatus(feed.refreshed_at) })
                     ] }),
                     jsx("span", { className: "rss-count", children: feed.unread || "" })
                   ] }),

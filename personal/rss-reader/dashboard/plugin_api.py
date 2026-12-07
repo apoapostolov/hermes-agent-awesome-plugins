@@ -477,12 +477,15 @@ def _reddit_oauth_listing(subreddit: str) -> dict:
                 raise _RedditFeedError(_REDDIT_DETAILS[kind], kind) from exc
         raise _RedditFeedError(_REDDIT_DETAILS["rate"], "rate")  # pragma: no cover
 
-    try:
-        return read(True)
-    except _RedditFeedError as exc:
-        if not session.has_refresh_token or exc.kind not in {"app", "expired"}:
-            raise
-        return read(False)
+    if session.has_refresh_token:
+        # A signed-in account has its own quota, so read with its grant first.
+        # Only an auth or rate refusal justifies falling back to the shared app.
+        try:
+            return read(False)
+        except _RedditFeedError as exc:
+            if exc.kind not in {"app", "expired", "rate"}:
+                raise
+    return read(True)
 
 
 def _fetch_reddit(payload: FeedRequest) -> dict[str, str | int]:
