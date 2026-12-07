@@ -3524,7 +3524,7 @@ var styles = `
 .hermes-rss *{box-sizing:border-box}.hermes-rss button,.hermes-rss input{font:inherit}
 .hermes-rss button{cursor:pointer}.hermes-rss button:disabled{opacity:.5;cursor:wait}
 .hermes-rss button:focus-visible,.hermes-rss input:focus-visible{outline:2px solid var(--ui-accent);outline-offset:3px}
-.hermes-rss .rss-top{display:flex;justify-content:space-between;align-items:center;padding:10px 20px;border-bottom:1px solid var(--ui-stroke-secondary);gap:12px}
+.hermes-rss .rss-top{display:flex;justify-content:space-between;align-items:center;padding:10px calc(20px + var(--rss-native-controls-right,0px)) 10px 20px;border-bottom:1px solid var(--ui-stroke-secondary);gap:12px}
 .hermes-rss h1{font-size:24px;letter-spacing:-.8px;font-weight:650;margin:0 0 5px}.hermes-rss h2{font-size:20px;letter-spacing:-.4px;line-height:1.4;margin:0 0 12px}
 .hermes-rss .rss-top h1{font-size:15px;letter-spacing:-.2px;margin:0;line-height:1.3}
 .hermes-rss .rss-top-title{display:flex;align-items:center;gap:8px;min-width:0}
@@ -3754,7 +3754,7 @@ var styles = `
 .hermes-rss .rss-improve-action > button{flex:0 0 auto;white-space:nowrap}
 .hermes-rss .rss-improve-action .rss-muted{margin:0;flex:1;min-width:0;line-height:1.45}
 .hermes-rss .rss-settings-library{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding-top:14px;border-top:1px solid var(--ui-stroke-secondary)}
-.hermes-rss .rss-settings-library-head{display:flex;align-items:center;gap:10px;width:100%;min-width:0}
+.hermes-rss .rss-settings-library-head{display:flex;align-items:center;gap:10px;width:100%;min-width:0;padding-right:var(--rss-native-controls-right,0px)}
 .hermes-rss .rss-settings-library-head .rss-settings-header{margin:0;flex:1;min-width:0}
 .hermes-rss .rss-settings-library-head .rss-tools{margin:0 0 0 auto;justify-content:flex-end;flex-shrink:0}
 .hermes-rss .rss-settings-library > .rss-muted{width:100%;margin:0}
@@ -3839,7 +3839,7 @@ html[data-hermes-mode="light"] .hermes-rss select{color-scheme:light}
 .hermes-rss .rss-modal-check{display:flex;align-items:center;gap:8px;margin:0;min-height:22px;line-height:1.2}
 .hermes-rss .rss-modal-check input{margin:0;flex:0 0 auto;align-self:center}
 .hermes-rss .rss-nav .rss-feed-edit-btn{width:14px;height:18px;flex:0 0 14px;padding:0;margin:0 4px 0 0;display:inline-flex;align-items:center;justify-content:center}
-@media(max-width:1000px){.hermes-rss .rss-layout{grid-template-columns:145px minmax(210px,.85fr) minmax(260px,1fr)}.hermes-rss .rss-detail-inner{padding:22px 20px}.hermes-rss .rss-top{padding:12px 16px}}
+@media(max-width:1000px){.hermes-rss .rss-layout{grid-template-columns:145px minmax(210px,.85fr) minmax(260px,1fr)}.hermes-rss .rss-detail-inner{padding:22px 20px}.hermes-rss .rss-top{padding:12px calc(16px + var(--rss-native-controls-right,0px)) 12px 16px}}
 @media(max-width:760px){.hermes-rss .rss-layout{grid-template-columns:125px 1fr}.hermes-rss .rss-detail{display:none}.hermes-rss .rss-layout.has-selection .rss-list{display:none}.hermes-rss .rss-layout.has-selection .rss-detail{display:block}.hermes-rss .rss-top{align-items:flex-start}.hermes-rss .rss-top p{display:none}.hermes-rss .rss-article-actions{justify-content:flex-start;gap:6px;overflow-x:auto;overscroll-behavior-inline:contain;padding-bottom:4px;scrollbar-width:thin}}
 .hermes-rss .rss-ticker{display:flex;align-items:center;width:100%;height:100%;min-width:0;overflow:hidden;background:var(--ui-bg-sidebar,var(--ui-bg-secondary));border-top:1px solid var(--ui-stroke-secondary);grid-column:1 / -1;font-family:inherit}
 .hermes-rss .rss-ticker-brand{display:inline-flex;align-items:center;gap:.25rem;flex:none;height:100%;padding:0 .5rem;font-size:.625rem;font-weight:700;letter-spacing:.08em;color:var(--ui-accent);cursor:pointer;user-select:none;background:none;border:0;font-family:inherit}
@@ -4702,8 +4702,40 @@ function Reader({ ctx }) {
     JSON.stringify([connection || "local", profile])
   );
 }
+function rssWcoWidth(win) {
+  const wco = win && win.navigator ? win.navigator.windowControlsOverlay : null;
+  if (!wco || !wco.visible || typeof wco.getTitlebarAreaRect !== "function") return 0;
+  const rect = wco.getTitlebarAreaRect();
+  if (!rect || !rect.width) return 0;
+  const width = Math.round(win.innerWidth - rect.right);
+  return width > 0 ? width : 0;
+}
+function rssCssControlsWidth(win, root) {
+  const raw = root && win && win.getComputedStyle ? win.getComputedStyle(root).getPropertyValue("--window-controls-right") : "";
+  const width = Math.round(Number.parseFloat(raw));
+  return Number.isFinite(width) && width > 0 ? width : 0;
+}
+function rssNativeControlsWidth(win, root) {
+  return rssWcoWidth(win) || rssCssControlsWidth(win, root);
+}
 function ReaderProfile({ ctx, owner }) {
   const inFlight = useRef(false);
+  const rssRoot = useRef(null);
+  const [nativeControlsRight, setNativeControlsRight] = useState(0);
+  useEffect(() => {
+    const update = () => {
+      const next = rssNativeControlsWidth(window, rssRoot.current);
+      setNativeControlsRight(previous => previous === next ? previous : next);
+    };
+    update();
+    const wco = window.navigator ? window.navigator.windowControlsOverlay : null;
+    if (wco && typeof wco.addEventListener === "function") wco.addEventListener("geometrychange", update);
+    window.addEventListener("resize", update);
+    return () => {
+      if (wco && typeof wco.removeEventListener === "function") wco.removeEventListener("geometrychange", update);
+      window.removeEventListener("resize", update);
+    };
+  }, []);
   const library = useMemo(
     () => createLibrary(owner, (url2) => fetchFeed(host, url2), transact),
     [owner]
@@ -5725,7 +5757,7 @@ function ReaderProfile({ ctx, owner }) {
     (a) => a.kind === (tab === "summary" ? "summarize" : "check") && !a.stale
   );
   const latestChat = article?.actions.find((a) => a.session_id);
-  return /* @__PURE__ */ jsxs("section", { className: "hermes-rss", "aria-label": "RSS reader", children: [
+  return /* @__PURE__ */ jsxs("section", { ref: rssRoot, className: "hermes-rss", "aria-label": "RSS reader", style: { "--rss-native-controls-right": `${nativeControlsRight}px` }, children: [
     /* @__PURE__ */ jsx("style", { children: styles }),
     /* @__PURE__ */ jsxs("header", { className: "rss-top", children: [
       /* @__PURE__ */ jsxs("div", { className: "rss-top-title", children: [

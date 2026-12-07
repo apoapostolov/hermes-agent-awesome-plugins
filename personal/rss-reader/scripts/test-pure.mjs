@@ -18,7 +18,7 @@ function grab(name) {
   throw new Error(`unclosed ${name}`);
 }
 
-const bundle = [grab("profileFromOwner"), grab("cheapExcerpt"), grab("firstBodyImage"), grab("httpsSrc"), grab("imageKey"), grab("folderOf"), grab("folderTitle"), grab("groupFeedsByFolder"), grab("previewFolderOrder"), grab("previewFeedOrder"), grab("previewNavFeeds"), grab("applyFeedMove"), grab("muteScope"), grab("compactMuteScope"), grab("muteAppliesToArticle"), grab("isTagMute"), grab("muteTagKey"), grab("muteHidesArticle"), grab("muteHitCount"), grab("isDesignPreviewGrade"), grab("articleHasGrade"), grab("rememberGrade"), grab("applyCachedGrade"), grab("gradingTagFor"), grab("tagRank"), grab("sortArticlesByImportance"), grab("parseGradingTags"), grab("refreshButtonLabel"), grab("normalizeFolderName"), grab("folderNameTaken"), grab("remapMuteFolders"), grab("applyFolderAction"), grab("buildPreferenceSnapshot"), grab("interestPayloadJson"), grab("normalizeDefaultView"), grab("normalizeRefreshMinutes"), grab("pruneArticleCache"), grab("normalizeCacheKeepDays"), grab("pruneExpiredArticles"), grab("youtubeVideoId"), grab("isYoutubeArticle"), grab("youtubeEmbedSrc"), grab("youtubeWatchUrl"), grab("youtubePosterSrc"), grab("youtubePlayerHint"), grab("appBrowserAvailable"), grab("openYoutubeVideo"), grab("youtubeTimeParam"), grab("parseYoutubeChapters"), grab("articleNeedsCapture"), grab("healthAgeLabel"), grab("healthNotice"), grab("isShareHref"), grab("htmlPageTitle"), grab("headingMatchesTitle"), grab("readableChromeKind"), grab("rssFindTokens"), grab("rssArticleFindHaystack"), grab("rssArticleFindScore"), grab("feedsearchCanonicalUrl"), grab("feedsearchIsFresh"), grab("feedsearchRank"), grab("feedsearchVisible"), grab("feedsearchMeta"), grab("folderContains"), grab("articleMatchesReaderScope"), grab("rememberUnreadTrail"), grab("unreadListWithTrail"), grab("youtubeSiteHost"), grab("youtubeFeedFromUrl"), grab("isYoutubePlaylistFeed"), grab("pageSlice"), grab("sortArticlesByTime"), grab("substackFeedFromUrl"), grab("youtubeChannelIdFromHtml"), grab("expandSubscribeUrl"), grab("feedWantsCapture"), grab("feedShowsTicker"), grab("feedTriState"), grab("parseTriState"), grab("normalizeUserAgent"), grab("userAgentPresetId"), grab("normalizeYoutubeCookies"), grab("youtubeCookieHeader"), grab("isYoutubeRequestUrl")].join(String.fromCharCode(10));
+const bundle = [grab("rssWcoWidth"), grab("rssCssControlsWidth"), grab("rssNativeControlsWidth"), grab("profileFromOwner"), grab("cheapExcerpt"), grab("firstBodyImage"), grab("httpsSrc"), grab("imageKey"), grab("folderOf"), grab("folderTitle"), grab("groupFeedsByFolder"), grab("previewFolderOrder"), grab("previewFeedOrder"), grab("previewNavFeeds"), grab("applyFeedMove"), grab("muteScope"), grab("compactMuteScope"), grab("muteAppliesToArticle"), grab("isTagMute"), grab("muteTagKey"), grab("muteHidesArticle"), grab("muteHitCount"), grab("isDesignPreviewGrade"), grab("articleHasGrade"), grab("rememberGrade"), grab("applyCachedGrade"), grab("gradingTagFor"), grab("tagRank"), grab("sortArticlesByImportance"), grab("parseGradingTags"), grab("refreshButtonLabel"), grab("normalizeFolderName"), grab("folderNameTaken"), grab("remapMuteFolders"), grab("applyFolderAction"), grab("buildPreferenceSnapshot"), grab("interestPayloadJson"), grab("normalizeDefaultView"), grab("normalizeRefreshMinutes"), grab("pruneArticleCache"), grab("normalizeCacheKeepDays"), grab("pruneExpiredArticles"), grab("youtubeVideoId"), grab("isYoutubeArticle"), grab("youtubeEmbedSrc"), grab("youtubeWatchUrl"), grab("youtubePosterSrc"), grab("youtubePlayerHint"), grab("appBrowserAvailable"), grab("openYoutubeVideo"), grab("youtubeTimeParam"), grab("parseYoutubeChapters"), grab("articleNeedsCapture"), grab("healthAgeLabel"), grab("healthNotice"), grab("isShareHref"), grab("htmlPageTitle"), grab("headingMatchesTitle"), grab("readableChromeKind"), grab("rssFindTokens"), grab("rssArticleFindHaystack"), grab("rssArticleFindScore"), grab("feedsearchCanonicalUrl"), grab("feedsearchIsFresh"), grab("feedsearchRank"), grab("feedsearchVisible"), grab("feedsearchMeta"), grab("folderContains"), grab("articleMatchesReaderScope"), grab("rememberUnreadTrail"), grab("unreadListWithTrail"), grab("youtubeSiteHost"), grab("youtubeFeedFromUrl"), grab("isYoutubePlaylistFeed"), grab("pageSlice"), grab("sortArticlesByTime"), grab("substackFeedFromUrl"), grab("youtubeChannelIdFromHtml"), grab("expandSubscribeUrl"), grab("feedWantsCapture"), grab("feedShowsTicker"), grab("feedTriState"), grab("parseTriState"), grab("normalizeUserAgent"), grab("userAgentPresetId"), grab("normalizeYoutubeCookies"), grab("youtubeCookieHeader"), grab("isYoutubeRequestUrl")].join(String.fromCharCode(10));
 const fns = {};
 new Function("exports", `const DEFAULT_GRADING_TAGS = [
   { key: "important", label: "IMPORTANT", color: "#d9534f", tint: 12, rank: 100 },
@@ -39,6 +39,9 @@ const EXT_CALLS = [];
 const rssCtx = { os: { openExternal: url => { EXT_CALLS.push(url); } } };
 const host = { openInAppBrowser: (url, options) => { APP_CALLS.push({ url, options }); return Promise.resolve(true); } };
 ${bundle}
+exports.rssWcoWidth = rssWcoWidth;
+exports.rssCssControlsWidth = rssCssControlsWidth;
+exports.rssNativeControlsWidth = rssNativeControlsWidth;
 exports.profileFromOwner = profileFromOwner;
 exports.cheapExcerpt = cheapExcerpt;
 exports.firstBodyImage = firstBodyImage;
@@ -384,4 +387,19 @@ fns.openYoutubeVideo("abcdefghijk", 0, "");
 assert.equal(fns.extCalls.length, 1);
 assert.equal(fns.extCalls[0], "https://www.youtube.com/watch?v=abcdefghijk");
 
-console.log("ok", 162);
+// Native window-control reservation: WCO measures the zone, the inherited CSS
+// variable is the fallback, and no zone reserves nothing (old geometry).
+const nativeWin = (right, visible, css) => ({
+  innerWidth: 1502,
+  navigator: { windowControlsOverlay: { visible, getTitlebarAreaRect: () => ({ width: 1365, right }) } },
+  getComputedStyle: () => ({ getPropertyValue: () => css })
+});
+assert.equal(fns.rssWcoWidth(nativeWin(1365, true, "")), 137);
+assert.equal(fns.rssWcoWidth(nativeWin(1502, true, "")), 0);
+assert.equal(fns.rssWcoWidth(nativeWin(1365, false, "")), 0);
+assert.equal(fns.rssCssControlsWidth(nativeWin(1502, false, "137px"), {}), 137);
+assert.equal(fns.rssCssControlsWidth(nativeWin(1502, false, ""), {}), 0);
+assert.equal(fns.rssNativeControlsWidth(nativeWin(1365, true, "0px"), {}), 137);
+assert.equal(fns.rssNativeControlsWidth(nativeWin(1502, false, "137px"), {}), 137);
+assert.equal(fns.rssNativeControlsWidth(nativeWin(1502, false, ""), {}), 0);
+console.log("ok", 170);
