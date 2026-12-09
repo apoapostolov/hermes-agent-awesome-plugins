@@ -11,7 +11,7 @@ from typing import Any, Dict, Optional
 DEFAULTS: Dict[str, Any] = {
     "bin_path": "",
     "install_dir": "",
-    "version": "1.2.0",
+    "version": "1.4.1",
     "auto_install": False,
 }
 

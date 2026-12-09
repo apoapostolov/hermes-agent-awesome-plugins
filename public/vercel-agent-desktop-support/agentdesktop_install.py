@@ -28,7 +28,7 @@ from typing import Any, Dict, Optional, Tuple
 from . import agentdesktop_config as settings
 
 RELEASE_BASE = "https://github.com/vercel-labs/agent-desktop/releases/download/v{version}/{name}"
-DEFAULT_VERSION = "1.2.0"
+DEFAULT_VERSION = "1.4.1"
 USER_AGENT = "vercel-agent-desktop-support/1.0 (+https://github.com/apoapostolov/hermes-agent-awesome-plugins)"
 PLUGIN_DIR = Path(__file__).resolve().parent
 ARCHIVE_ENTRY = "agent-desktop.exe"
@@ -50,6 +50,10 @@ PINS: Dict[str, Dict[str, str]] = {
     "1.2.0": {
         "win32-x64": "a4199f741a441cedd349bf56c5eba01783b1261258b498efeb7ec9945220c3e8",
         "win32-arm64": "d6d8643310c2c13eace2261444d9e4c0d16ca09581f38500983104903604caa6",
+    },
+    "1.4.1": {
+        "win32-x64": "6eedf935ad62b73bd8fe2ce029d870694455f9a0b26bc5a548d4e0eebf8a0f7d",
+        "win32-arm64": "7e8962f55c58cd52e21363bd3b45cf41073bdc53f80df59ce340a3d8c6e6c1b2",
     },
 }
 

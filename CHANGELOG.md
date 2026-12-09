@@ -6,6 +6,8 @@
 
 ### Changed
 
+- **vercel-agent-desktop-support:** version `1.4.1`. The plugin pins upstream agent-desktop 1.4.1 for both Windows targets alongside 1.0.2 and 1.2.0, and the default settings, manifest description, README and tests follow in both editions. Upstream 1.4.1 adds headless typing into native edits, refuses headless restore of a minimized window and clipboard writes, checks the state root's DACL, and widens Windows coverage; the QA gate asserts the new contract.
+
 - **hermes-next-steps:** The Proceed setting is now labelled `Proceed Button on simple next step`; its default and behavior stay the same.
 ### Fixed
 

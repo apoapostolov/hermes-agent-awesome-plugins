@@ -30,10 +30,10 @@ def make_archive(entries: dict[str, bytes]) -> bytes:
 
 
 def test_pins_cover_both_windows_targets():
-    pins = installer.PINS[installer.DEFAULT_VERSION]
-    assert set(pins) == {"win32-x64", "win32-arm64"}
-    for digest in pins.values():
-        assert len(digest) == 64 and int(digest, 16) >= 0
+    for version, pins in installer.PINS.items():
+        assert set(pins) == {"win32-x64", "win32-arm64"}, f"{version} is missing a target"
+        for digest in pins.values():
+            assert len(digest) == 64 and int(digest, 16) >= 0
 
 
 def test_default_version_has_a_pinned_digest():
@@ -256,6 +256,7 @@ def test_auto_install_asks_before_it_downloads(monkeypatch):
 
 def test_install_verify_without_any_binary_says_so(monkeypatch):
     monkeypatch.setattr(cli, "resolve_binary", lambda: None)
+    monkeypatch.setattr(installer, "installed_binary", lambda: None)
     payload = json.loads(tools.desktop_install({"action": "verify"}))
     assert payload["ok"] is False
     assert "no installed binary" in payload["error"]

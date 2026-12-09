@@ -178,4 +178,4 @@ def test_live_snapshot_of_the_focused_window():
         assert isinstance(payload["data"]["tree"], dict)
         assert payload["data"]["tree"]["role"] == "window"
     else:
-        assert payload["error"]["code"] in {"NO_FOREGROUND", "APP_NOT_FOUND", "NOT_FOUND", "SNAPSHOT_FAILED"}
+        assert payload["error"]["code"] in {"NO_FOREGROUND", "APP_NOT_FOUND", "NOT_FOUND", "SNAPSHOT_FAILED", "WINDOW_NOT_FOUND"}
