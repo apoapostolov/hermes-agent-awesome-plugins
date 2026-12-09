@@ -43,6 +43,7 @@ from .offers import (
     stamp_session,
     stamp_steer,
     reorder_alternates,
+    strip_carry,
     strip_recommend_attribute,
     strip_risky,
 )
@@ -229,6 +230,8 @@ def register(ctx) -> None:
           renderer cannot read plugin settings and the default is accented.
         - carry_over on: the directive gets carry="1", and a reply with no chips
           gets one empty block so its message still shows the unanswered ones.
+        - carry_over off: a mark written by the model is removed, and a mark-only
+          directive is dropped, so a reply cannot draw carried chips the owner hid.
         - always: pickability for two or more chips, and the chat fingerprint, so a
           chat only ever carries its own proposals.
         - auto_proceed: a reply that leaves a confirmable action, but offers no
@@ -314,6 +317,8 @@ def register(ctx) -> None:
             changed = stamp_steer(changed)
         if carry:
             changed = stamp_carry(changed, platform=platform)
+        else:
+            changed = strip_carry(changed)
         # No written or registered chips means the reply may still be waiting on a
         # bare yes. The classifier is asked only on the drawing surfaces, and a
         # failure is silent: a broken probe must never hold up the reply.

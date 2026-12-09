@@ -475,6 +475,42 @@ def _without_risky(match: "re.Match[str]") -> str:
     return match.group(1) + body + match.group(3)
 
 
+# The leading space goes with the attribute, so stripping leaves one space between neighbours.
+CARRY_ATTR_RE = re.compile(r"\s*carry\s*=\s*\"[^\"]*\"")
+
+# A mark-only directive is no directive: without options it would draw an empty strip.
+_EMPTY_CARRY_DIRECTIVE_RE = re.compile(
+    r"(?:\r?\n[ \t]*){1,2}::nextsteps\s*\{\s*carry\s*=\s*\"[^\"]*\"\s*\}"
+    r"|::nextsteps\s*\{\s*carry\s*=\s*\"[^\"]*\"\s*\}"
+)
+
+
+def strip_carry(text: str) -> str:
+    """Remove a carry mark the model wrote, for when the setting is off.
+
+    The renderer cannot read settings, so it draws carried options whenever the
+    attribute is present. The agent half owns the setting and removes the mark
+    before the reply is stored. A directive whose only content was the mark is
+    dropped with its blank separator, so no empty chip strip is left behind.
+    """
+    if not isinstance(text, str) or "carry" not in text:
+        return text
+    try:
+        out = _EMPTY_CARRY_DIRECTIVE_RE.sub("", text, count=1)
+        if out != text:
+            return out
+        return _DIRECTIVE_BODY_RE.sub(lambda m: _without_carry(m), text, count=1)
+    except Exception:  # a hook must never break a reply
+        return text
+
+
+def _without_carry(match: "re.Match[str]") -> str:
+    body = CARRY_ATTR_RE.sub("", match.group(2))
+    if body.startswith(" "):
+        body = body[1:]
+    return match.group(1) + body + match.group(3)
+
+
 # The tool's own argument name, not a directive attribute: the renderer reads `rec`.
 RECOMMEND_ATTR_RE = re.compile(r"\s*recommend\s*=\s*\"[^\"]*\"")
 
