@@ -64,6 +64,22 @@ const EXT_NAV_BY_LABEL = {
   'Memory Wiki': 'memory-wiki:nav',
   Today: 'hermes-genui-today-nav',
 }
+// Stable rail attributes beat visible labels. Settings and Search stay fixed;
+// the update row is the only foot row a user may hide. Core spot ids keep the
+// storage ids from before the redesign when a locale renames the label.
+const PORTAL_NAV_BY_SLOT = {
+  'global-nav-update': 'updates',
+  'global-nav-settings': '',
+  'global-nav-search': '',
+}
+const PORTAL_NAV_BY_SPOT = {
+  chat: 'new-session',
+  profiles: 'profiles',
+  capabilities: 'messaging',
+  artifacts: 'artifacts',
+  cron: 'cron',
+  inbox: 'inbox',
+}
 
 const CSS = `
 html:not([data-sbm-edit="1"]) [data-sbm-off="1"]:not([data-sbm-alert-shown="1"]) { display: none !important; }
@@ -1284,12 +1300,25 @@ function start(ctx) {
 // Dec 2 client. Nav hide/order now goes through the SDK's sidebarNav.prefs
 // contribution; core keeps ownership of the rail. Session sections still have
 // no SDK seam, so the personal edition marks and re-orders those rows itself.
+function navLabelSlug(label) {
+  return label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+}
+
 function portalNavId(btn) {
+  const slot = btn.getAttribute('data-slot') || ''
+  if (Object.prototype.hasOwnProperty.call(PORTAL_NAV_BY_SLOT, slot)) return PORTAL_NAV_BY_SLOT[slot]
   const label = (btn.getAttribute('aria-label') || '').trim()
   if (PORTAL_NAV_BY_LABEL[label]) return PORTAL_NAV_BY_LABEL[label]
   if (EXT_NAV_BY_LABEL[label]) return EXT_NAV_BY_LABEL[label]
-  if (btn.getAttribute('data-nav-spot') === 'plugin') {
-    return `${label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}:nav`
+  const spot = btn.getAttribute('data-nav-spot') || ''
+  if (PORTAL_NAV_BY_SPOT[spot]) return PORTAL_NAV_BY_SPOT[spot]
+  if (spot === 'plugin') {
+    const slug = navLabelSlug(label)
+    if (btn.querySelector('.codicon-dashboard') && slug) return `hermes-genui-page-${slug}-nav`
+    if (slug) return `${slug}:nav`
+    let hash = 0
+    for (let i = 0; i < label.length; i++) hash = (hash * 31 + label.charCodeAt(i)) >>> 0
+    return `plugin:${hash.toString(36)}`
   }
   return ''
 }

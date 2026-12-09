@@ -10,6 +10,7 @@
 ### Fixed
 
 - **sidebar-manager:** The Inbox rail row now toggles hide/show in edit mode instead of opening the Inbox page.
+- **sidebar-manager:** Rail ids now come from stable rail attributes and registered ids, so translated labels and custom dashboard pages still toggle in edit mode.
 
 ## [rss-reader 1.3.0] - 2026-12-07
 
