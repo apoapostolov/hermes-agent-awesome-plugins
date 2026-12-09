@@ -66,6 +66,27 @@ class CarrySettingTest(unittest.TestCase):
         )
         self.assertIn('carry="1"', out)
 
+    def test_a_label_containing_carry_equals_is_untouched(self):
+        reply = 'Done.\n\n::nextsteps{q1="Configure carry=" q2="Keep defaults"}'
+        out = transform(Ctx())(
+            response_text=reply, platform="local", session_id="local-abc"
+        )
+        self.assertIn('q1="Configure carry="', out)
+        self.assertIn('q2="Keep defaults"', out)
+        self.assertNotIn('carry="1"', out)
+
+    def test_every_directive_is_stripped(self):
+        reply = (
+            'Done.\n\n::nextsteps{carry="1" q1="A"}'
+            '\n\n::nextsteps{carry="1"}'
+        )
+        out = transform(Ctx())(
+            response_text=reply, platform="local", session_id="local-abc"
+        )
+        self.assertNotIn('carry="1"', out)
+        self.assertIn('q1="A"', out)
+        self.assertEqual(out.count("::nextsteps{"), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

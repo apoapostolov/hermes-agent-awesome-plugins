@@ -475,14 +475,12 @@ def _without_risky(match: "re.Match[str]") -> str:
     return match.group(1) + body + match.group(3)
 
 
-# The leading space goes with the attribute, so stripping leaves one space between neighbours.
-CARRY_ATTR_RE = re.compile(r"\s*carry\s*=\s*\"[^\"]*\"")
+# An attribute starts after whitespace or at the body's start. Matching whole
+# attributes keeps text such as q1="Explain carry=" out of the carry scan.
+_DIRECTIVE_ATTR_RE = re.compile(r"(\s*)([A-Za-z_][A-Za-z0-9_-]*)\s*=\s*\"([^\"]*)\"")
 
-# A mark-only directive is no directive: without options it would draw an empty strip.
-_EMPTY_CARRY_DIRECTIVE_RE = re.compile(
-    r"(?:\r?\n[ \t]*){1,2}::nextsteps\s*\{\s*carry\s*=\s*\"[^\"]*\"\s*\}"
-    r"|::nextsteps\s*\{\s*carry\s*=\s*\"[^\"]*\"\s*\}"
-)
+# The blank paragraph before a mark-only directive goes with it.
+_BLANK_BEFORE_DIRECTIVE_RE = re.compile(r"(?:\r?\n[ \t]*){1,2}$")
 
 
 def strip_carry(text: str) -> str:
@@ -492,23 +490,49 @@ def strip_carry(text: str) -> str:
     attribute is present. The agent half owns the setting and removes the mark
     before the reply is stored. A directive whose only content was the mark is
     dropped with its blank separator, so no empty chip strip is left behind.
+    Every directive in the reply is checked, not just the first one.
     """
     if not isinstance(text, str) or "carry" not in text:
         return text
     try:
-        out = _EMPTY_CARRY_DIRECTIVE_RE.sub("", text, count=1)
-        if out != text:
-            return out
-        return _DIRECTIVE_BODY_RE.sub(lambda m: _without_carry(m), text, count=1)
+        out: list[str] = []
+        cursor = 0
+        for match in _DIRECTIVE_BODY_RE.finditer(text):
+            replacement = _without_carry(match)
+            prefix = text[cursor:match.start()]
+            if not replacement:
+                prefix = _BLANK_BEFORE_DIRECTIVE_RE.sub("", prefix)
+            out.append(prefix)
+            out.append(replacement)
+            cursor = match.end()
+        out.append(text[cursor:])
+        return "".join(out)
     except Exception:  # a hook must never break a reply
         return text
 
 
 def _without_carry(match: "re.Match[str]") -> str:
-    body = CARRY_ATTR_RE.sub("", match.group(2))
-    if body.startswith(" "):
-        body = body[1:]
-    return match.group(1) + body + match.group(3)
+    """One directive rebuilt without its carry attributes, or "" if it held only marks."""
+    body = match.group(2)
+    kept: list[str] = []
+    pos = 0
+    removed = False
+    for attr in _DIRECTIVE_ATTR_RE.finditer(body):
+        kept.append(body[pos:attr.start()])
+        if attr.group(2) == "carry":
+            removed = True
+        else:
+            kept.append(attr.group(0))
+        pos = attr.end()
+    if not removed:
+        return match.group(0)
+    kept.append(body[pos:])
+    new_body = "".join(kept)
+    if new_body.startswith(" "):
+        new_body = new_body[1:]
+    if not new_body.strip():
+        return ""
+    return match.group(1) + new_body + match.group(3)
 
 
 # The tool's own argument name, not a directive attribute: the renderer reads `rec`.
