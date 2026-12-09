@@ -475,6 +475,66 @@ def _without_risky(match: "re.Match[str]") -> str:
     return match.group(1) + body + match.group(3)
 
 
+# An attribute starts after whitespace or at the body's start. Matching whole
+# attributes keeps text such as q1="Explain carry=" out of the carry scan.
+_DIRECTIVE_ATTR_RE = re.compile(r"(\s*)([A-Za-z_][A-Za-z0-9_-]*)\s*=\s*\"([^\"]*)\"")
+
+# The blank paragraph before a mark-only directive goes with it.
+_BLANK_BEFORE_DIRECTIVE_RE = re.compile(r"(?:\r?\n[ \t]*){1,2}$")
+
+
+def strip_carry(text: str) -> str:
+    """Remove a carry mark the model wrote, for when the setting is off.
+
+    The renderer cannot read settings, so it draws carried options whenever the
+    attribute is present. The agent half owns the setting and removes the mark
+    before the reply is stored. A directive whose only content was the mark is
+    dropped with its blank separator, so no empty chip strip is left behind.
+    Every directive in the reply is checked, not just the first one.
+    """
+    if not isinstance(text, str) or "carry" not in text:
+        return text
+    try:
+        out: list[str] = []
+        cursor = 0
+        for match in _DIRECTIVE_BODY_RE.finditer(text):
+            replacement = _without_carry(match)
+            prefix = text[cursor:match.start()]
+            if not replacement:
+                prefix = _BLANK_BEFORE_DIRECTIVE_RE.sub("", prefix)
+            out.append(prefix)
+            out.append(replacement)
+            cursor = match.end()
+        out.append(text[cursor:])
+        return "".join(out)
+    except Exception:  # a hook must never break a reply
+        return text
+
+
+def _without_carry(match: "re.Match[str]") -> str:
+    """One directive rebuilt without its carry attributes, or "" if it held only marks."""
+    body = match.group(2)
+    kept: list[str] = []
+    pos = 0
+    removed = False
+    for attr in _DIRECTIVE_ATTR_RE.finditer(body):
+        kept.append(body[pos:attr.start()])
+        if attr.group(2) == "carry":
+            removed = True
+        else:
+            kept.append(attr.group(0))
+        pos = attr.end()
+    if not removed:
+        return match.group(0)
+    kept.append(body[pos:])
+    new_body = "".join(kept)
+    if new_body.startswith(" "):
+        new_body = new_body[1:]
+    if not new_body.strip():
+        return ""
+    return match.group(1) + new_body + match.group(3)
+
+
 # The tool's own argument name, not a directive attribute: the renderer reads `rec`.
 RECOMMEND_ATTR_RE = re.compile(r"\s*recommend\s*=\s*\"[^\"]*\"")
 

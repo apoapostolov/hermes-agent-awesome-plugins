@@ -12,6 +12,12 @@
 - **sidebar-manager:** The Inbox rail row now toggles hide/show in edit mode instead of opening the Inbox page.
 - **sidebar-manager:** Rail ids now come from stable rail attributes and registered ids, so translated labels and custom dashboard pages still toggle in edit mode.
 
+## [hermes-next-steps 1.2.1] - 2026-12-09
+
+### Fixed
+
+- **hermes-next-steps:** Turning off **Carry unanswered options forward** now removes a `carry="1"` attribute a model wrote into a `::nextsteps` directive, and drops a directive whose only content was that mark. Replies no longer draw carried options while the setting is off. Both editions carry the fix.
+
 ## [rss-reader 1.3.0] - 2026-12-07
 
 ### Added
