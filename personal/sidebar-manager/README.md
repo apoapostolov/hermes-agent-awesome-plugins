@@ -4,7 +4,7 @@
   <strong>Hide and reorder sidebar nav and session sections.</strong>
   <p>Edit mode from a dim glyph next to New session. Drag grips to reorder; click rows to hide.</p>
   <p>
-    <a href="plugin.yaml"><img src="https://img.shields.io/badge/version-1.1.2-blue" alt="Version 1.1.2" /></a>
+    <a href="plugin.yaml"><img src="https://img.shields.io/badge/version-1.1.3-blue" alt="Version 1.1.3" /></a>
     <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license" /></a>
   </p>
 </div>

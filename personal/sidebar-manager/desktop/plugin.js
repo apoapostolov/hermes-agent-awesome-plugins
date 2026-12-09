@@ -33,6 +33,7 @@ const PORTAL_NAV_BY_LABEL = {
   Connections: 'messaging',
   Capabilities: 'capabilities',
   'Hermes Market': 'capabilities',
+  Inbox: 'inbox',
   Library: 'artifacts',
   Routines: 'cron',
   Notifications: 'notifications',

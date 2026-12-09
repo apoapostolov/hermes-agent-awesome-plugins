@@ -7,6 +7,10 @@
 ### Changed
 
 - **hermes-next-steps:** The Proceed setting is now labelled `Proceed Button on simple next step`; its default and behavior stay the same.
+### Fixed
+
+- **sidebar-manager:** The Inbox rail row now toggles hide/show in edit mode instead of opening the Inbox page.
+
 ## [rss-reader 1.3.0] - 2026-12-07
 
 ### Added
