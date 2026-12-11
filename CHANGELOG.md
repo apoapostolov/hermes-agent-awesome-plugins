@@ -2,7 +2,7 @@
 
 ### Added
 
-- **voice-gate:** Version `1.4.7` adds **Quiet mode** and its **Quiet mode file allowlist**, both off by default. With quiet mode on, the turn gate checks only changed files that match an allowlist row and the nudge names the families that fired without describing the review in the reply. A row matches the file name, the whole path, or any folder suffix, one glob per line, with `*` inside a folder and `**` across folders. An empty allowlist checks every changed file, and leaving quiet mode off keeps the previous behaviour exactly.
+- **voice-gate:** Version `1.4.7` adds **Quiet mode** and **Quiet mode file allowlist**, two off-by-default settings in the listed edition. With quiet mode on, the turn gate checks only changed files that match an allowlist row, and its nudge names the rule families that fired, asks for the edit, and leaves both the review description and any text from the document out of the reply. Write one glob per line; a row is read verbatim, so `#`, commas and semicolons stay part of the name, and it matches the file name, the whole path, or any folder suffix. A single `*` stays inside one folder and `**` spans folders, so `Sermon/**` covers that tree while `Sermon/*.md` covers only its top level. An empty allowlist checks every changed file, and quiet mode off keeps the wording, scope and behaviour of 1.4.6 exactly. The personal edition moves to 1.4.7 with no code change and no quiet mode in this release.
 
 - **hermes-next-steps:** The `Multi-Step Grill Interviws` setting, off by default, gates `next_steps_grill`, `/grill-me`, the bundled interview skill and the grill prompt rule; a written `::grill` directive is removed while the setting is off.
 
