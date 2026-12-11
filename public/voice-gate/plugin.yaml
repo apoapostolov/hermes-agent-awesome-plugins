@@ -94,7 +94,7 @@ config_schema:
     rows: 6
     placeholder: "Sermon/**\nLetters/**\n*bulletin*.md"
     label: "Quiet mode file allowlist"
-    description: "One glob per line, used only by quiet mode. Rows match the file name, the whole path, or any folder suffix, so Sermon/** covers that tree and *memorial service*.md covers a file at any depth. Leave blank to check every changed file."
+    description: "One glob per line, used only by quiet mode. A row matches the file name, the whole path, or any folder suffix. A single * stays inside one folder and ** spans folders, so Sermon/** covers that tree. Leave blank to check every changed file."
   # One switch per rule family. Off means the family never fires here.
   tell_closing_offers:
     type: bool

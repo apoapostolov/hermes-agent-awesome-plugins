@@ -61,7 +61,7 @@
   ],
   "only_paths": [
     "Quiet mode file allowlist",
-    "One glob per line, used only by quiet mode. Rows match the file name, the whole path, or any folder suffix, so Sermon/** covers that tree and *memorial service*.md covers a file at any depth. Leave blank to check every changed file."
+    "One glob per line, used only by quiet mode. A row matches the file name, the whole path, or any folder suffix. A single * stays inside one folder and ** spans folders, so Sermon/** covers that tree. Leave blank to check every changed file."
   ],
   "tell_closing_offers": [
     "Offers to do more",

@@ -7,7 +7,6 @@ profile from explicitly curated author samples.
 
 from __future__ import annotations
 
-import fnmatch
 import json
 import logging
 import os
@@ -281,7 +280,8 @@ def _message(found: List[Tuple[str, List[str]]], mode: str, name: str, note: str
     if note:
         pieces.append(note)
     if quiet:
-        tail = ("Edit the file now. Do not mention this check, the gate, or the edits in your reply; "
+        tail = ("Fix only what the context justifies; a justified no-op is fine. "
+                "Do not mention this check, the gate, or the edits in your reply; "
                 "keep the answer you already gave unless a correction changes what the user is told.")
         label = "voice-gate quiet (improve)" if mode == "improve" else "voice-gate quiet"
         return f"{label} ({name}): {' '.join(pieces)} {tail}"
@@ -396,38 +396,86 @@ def _quiet() -> bool:
 
 
 def _only_paths() -> List[str]:
-    """The quiet mode allowlist, one glob per line (comma or semicolon also splits).
+    """The quiet mode allowlist, one glob per line.
 
-    Rows match the basename, the whole path, or any trailing path suffix, so
-    ``Sermon/**`` covers a tree and ``*memorial service*.md`` covers the service
-    sheets that live at a vault root. No rows means every changed file.
+    A line is one pattern, read verbatim: ``#``, commas and semicolons are
+    ordinary filename characters, so nothing is split and nothing is treated as
+    a comment. A row matches the basename, the whole path, or any trailing path
+    suffix, so ``Sermon/**`` covers a tree and ``*memorial service*.md`` covers
+    the service sheets that live at a vault root. No rows means every changed
+    file.
     """
     raw = _setting("only_paths", "") or ""
-    rows: List[str] = []
-    for line in str(raw).splitlines():
-        line = line.split("#", 1)[0]
-        for piece in re.split(r"[,;]", line):
-            piece = piece.strip().strip("\"'")
-            if piece:
-                rows.append(piece)
-    return rows
+    rows = (line.strip().strip("\"'") for line in str(raw).splitlines())
+    return [row for row in rows if row]
 
 
-def _in_scope(path: Path) -> bool:
-    """Whether a changed file is one the quiet allowlist names."""
-    rows = _only_paths()
-    if not rows:
+def _glob_pattern(glob: str) -> "re.Pattern[str]":
+    """Translate a glob where ``*`` stays inside one folder and ``**`` crosses them.
+
+    ``fnmatch`` lets a single ``*`` match a separator, so ``Sermon/*.md`` would
+    also match ``Sermon/nested/note.md``. Here ``*`` stops at ``/``, ``**/``
+    spans any number of folders, ``?`` matches one character that is not a
+    separator, and everything else is literal.
+    """
+    out = ["^"]
+    index = 0
+    while index < len(glob):
+        char = glob[index]
+        if glob[index:index + 3] == "**/":
+            out.append("(?:[^/]+/)*")
+            index += 3
+            continue
+        if glob[index:index + 2] == "**":
+            out.append(".*")
+            index += 2
+            continue
+        if char == "*":
+            out.append("[^/]*")
+        elif char == "?":
+            out.append("[^/]")
+        else:
+            out.append(re.escape(char))
+        index += 1
+    out.append("$")
+    return re.compile("".join(out))
+
+
+def _in_scope(path: Path, rows: Optional[List[str]] = None) -> bool:
+    """Whether a changed file is one the quiet allowlist names.
+
+    ``rows`` is the snapshot the caller read once for the turn, so every changed
+    path in one ``pre_verify`` call is judged against the same list.
+    """
+    patterns = _only_paths() if rows is None else rows
+    if not patterns:
         return True
     posix = str(path).replace("\\", "/").lower()
     base = posix.rsplit("/", 1)[-1]
     suffixes = [posix[index + 1:] for index, char in enumerate(posix) if char == "/"]
-    for row in rows:
+    for row in patterns:
         glob = row.replace("\\", "/").lower()
-        if fnmatch.fnmatchcase(base, glob) or fnmatch.fnmatchcase(posix, glob):
+        target = _glob_pattern(glob)
+        if target.match(base) or target.match(posix):
             return True
-        if not glob.startswith("/") and any(fnmatch.fnmatchcase(suffix, glob) for suffix in suffixes):
+        if not glob.startswith("/") and any(target.match(suffix) for suffix in suffixes):
             return True
     return False
+
+
+def _quiet_calls(issues: List[Dict[str, Any]]) -> List[str]:
+    """Severity and family only, so no text from the document rides into the nudge.
+
+    The detailed message carries a clipped span from the file. Quiet mode names
+    the families that fired and leaves the spans to ``voice_gate_check``, which
+    keeps document text out of a hook message the model will read.
+    """
+    counts: Dict[Tuple[str, str], int] = {}
+    for item in issues:
+        key = (str(item.get("severity") or ""), str(item.get("rule") or ""))
+        counts[key] = counts.get(key, 0) + 1
+    return [f"{severity} {rule}" + (f" x{count}" if count > 1 else "")
+            for (severity, rule), count in counts.items()]
 
 
 def _on_pre_verify(**kwargs: Any) -> Optional[Dict[str, Any]]:
@@ -447,6 +495,7 @@ def _on_pre_verify(**kwargs: Any) -> Optional[Dict[str, Any]]:
         block = _exceptions_block(data)
         floor = _min_words(data)
         quiet = _quiet()
+        allowlist = _only_paths() if quiet else []
         found: List[Tuple[str, List[str]]] = []
         checked: List[Path] = []
         disabled = _disabled_families()
@@ -460,8 +509,8 @@ def _on_pre_verify(**kwargs: Any) -> Optional[Dict[str, Any]]:
             path = _resolve_path(str(raw))
             if path is None:
                 continue
-            if quiet and not _in_scope(path):
-                log.debug('voice-gate quiet mode skipped a file outside the allowlist: %s', path)
+            if quiet and not _in_scope(path, allowlist):
+                log.debug('voice-gate quiet mode skipped a file outside the allowlist: %s', path.name)
                 continue
             try:
                 text = (extract.read(path) or "")
@@ -488,7 +537,8 @@ def _on_pre_verify(**kwargs: Any) -> Optional[Dict[str, Any]]:
                                            if f'pattern_{number}' in skip or set(coverage.MECHANICAL.get(number, ())).intersection(skip)]
             if len(model_exclusions[str(path)]) == 110:
                 model_documents.pop(str(path), None)
-            calls = [f"{item['severity']} {item['message']}" for item in issues]
+            calls = (_quiet_calls(issues) if quiet
+                     else [f"{item['severity']} {item['message']}" for item in issues])
             turn_key = (str(kwargs.get('session_id') or ''), str(path))
             signature = editorial.signature(text)
             previous = _TURN_RECORDS.get(turn_key)
@@ -516,7 +566,7 @@ def _on_pre_verify(**kwargs: Any) -> Optional[Dict[str, Any]]:
         if not found and not advisory and not _issues:
             return None
         if quiet:
-            notes.append("Fix the file, not the answer. Do not narrate the check, the findings, or the edits. Record the paths with voice_gate_review(action='record'). At most two passes.")
+            notes.append(f"Read {editorial.SOURCE / 'SKILL.md'} and the relevant catalog references. Check meaning, reader priority, supported voice and evidence, and keep a justified no-op as a no-op. Do not narrate the check, the findings, or the edits in your reply. Record the paths with voice_gate_review(action='record'). At most two passes.")
         else:
             notes.append(f"Read {editorial.SOURCE / 'SKILL.md'} and the relevant catalog references. Check meaning, reader priority, supported voice, evidence, narrative when applicable, delivery residue, and over-correction. Preserve code, quotations, tables, URLs, paths, headings, and technical terms. Record the reviewed paths and assessment with voice_gate_review(action='record'). Use at most two passes including preservation repairs; then report residuals. These are editorial signals, never authorship proof.")
         if advisory:
