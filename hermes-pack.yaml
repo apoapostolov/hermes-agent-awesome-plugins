@@ -56,7 +56,7 @@ plugins:
     ref: ac71ce3260607481d4ccaf19982afd7ae80b065f
   - repo: apoapostolov/hermes-agent-awesome-plugins
     subdir: personal/reddit
-    ref: d9cf2bb17f247d15a5b1d1f03f04515b56fb5cb6
+    ref: 955dccf97be30ccd3c9fd9a8f4be9e9ed734b6eb
   - repo: apoapostolov/hermes-agent-awesome-plugins
     subdir: personal/catalog-redesign
     ref: 613f00a6d185bc5673e8ef261b0218e7909377a4
