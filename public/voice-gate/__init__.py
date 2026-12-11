@@ -7,6 +7,7 @@ profile from explicitly curated author samples.
 
 from __future__ import annotations
 
+import fnmatch
 import json
 import logging
 import os
@@ -268,7 +269,8 @@ def _resolve_path(raw: str) -> Optional[Path]:
         return None
 
 
-def _message(found: List[Tuple[str, List[str]]], mode: str, name: str, note: str = "") -> str:
+def _message(found: List[Tuple[str, List[str]]], mode: str, name: str, note: str = "",
+             quiet: bool = False) -> str:
     listed = "; ".join(f"{file}: {', '.join(calls)}" for file, calls in found)
     pieces: List[str] = []
     if listed:
@@ -278,6 +280,11 @@ def _message(found: List[Tuple[str, List[str]]], mode: str, name: str, note: str
             pieces.append(f"tells in {len(found)} changed file(s). {listed}.")
     if note:
         pieces.append(note)
+    if quiet:
+        tail = ("Edit the file now. Do not mention this check, the gate, or the edits in your reply; "
+                "keep the answer you already gave unless a correction changes what the user is told.")
+        label = "voice-gate quiet (improve)" if mode == "improve" else "voice-gate quiet"
+        return f"{label} ({name}): {' '.join(pieces)} {tail}"
     if mode == "improve":
         tail = "Inspect context and pass conditions before editing. Fix only justified, authorized spans; a phrase match alone never requires a rewrite."
         return f"voice-gate improve ({name}): {' '.join(pieces)} {tail}"
@@ -378,6 +385,51 @@ def _disabled_families() -> List[str]:
     return [key for key in rules.TELL_KEYS if _family_off(key)]
 
 
+def _quiet() -> bool:
+    """The quieter mode: a scoped allowlist and a fix that is never narrated.
+
+    Default off, so a host that has not asked for it sees the original
+    behaviour, findings included in the reply. Turning it on keeps the gate
+    where prose leaves the building and keeps the review out of the chat.
+    """
+    return _truthy(_setting("quiet", False))
+
+
+def _only_paths() -> List[str]:
+    """The quiet mode allowlist, one glob per line (comma or semicolon also splits).
+
+    Rows match the basename, the whole path, or any trailing path suffix, so
+    ``Sermon/**`` covers a tree and ``*memorial service*.md`` covers the service
+    sheets that live at a vault root. No rows means every changed file.
+    """
+    raw = _setting("only_paths", "") or ""
+    rows: List[str] = []
+    for line in str(raw).splitlines():
+        line = line.split("#", 1)[0]
+        for piece in re.split(r"[,;]", line):
+            piece = piece.strip().strip("\"'")
+            if piece:
+                rows.append(piece)
+    return rows
+
+
+def _in_scope(path: Path) -> bool:
+    """Whether a changed file is one the quiet allowlist names."""
+    rows = _only_paths()
+    if not rows:
+        return True
+    posix = str(path).replace("\\", "/").lower()
+    base = posix.rsplit("/", 1)[-1]
+    suffixes = [posix[index + 1:] for index, char in enumerate(posix) if char == "/"]
+    for row in rows:
+        glob = row.replace("\\", "/").lower()
+        if fnmatch.fnmatchcase(base, glob) or fnmatch.fnmatchcase(posix, glob):
+            return True
+        if not glob.startswith("/") and any(fnmatch.fnmatchcase(suffix, glob) for suffix in suffixes):
+            return True
+    return False
+
+
 def _on_pre_verify(**kwargs: Any) -> Optional[Dict[str, Any]]:
     try:
         mode = _mode()
@@ -394,6 +446,7 @@ def _on_pre_verify(**kwargs: Any) -> Optional[Dict[str, Any]]:
             return None
         block = _exceptions_block(data)
         floor = _min_words(data)
+        quiet = _quiet()
         found: List[Tuple[str, List[str]]] = []
         checked: List[Path] = []
         disabled = _disabled_families()
@@ -406,6 +459,9 @@ def _on_pre_verify(**kwargs: Any) -> Optional[Dict[str, Any]]:
         for raw in kwargs.get("changed_paths") or []:
             path = _resolve_path(str(raw))
             if path is None:
+                continue
+            if quiet and not _in_scope(path):
+                log.debug('voice-gate quiet mode skipped a file outside the allowlist: %s', path)
                 continue
             try:
                 text = (extract.read(path) or "")
@@ -459,11 +515,14 @@ def _on_pre_verify(**kwargs: Any) -> Optional[Dict[str, Any]]:
                     notes.append('The model review was unavailable; complete the contextual review explicitly.')
         if not found and not advisory and not _issues:
             return None
-        notes.append(f"Read {editorial.SOURCE / 'SKILL.md'} and the relevant catalog references. Check meaning, reader priority, supported voice, evidence, narrative when applicable, delivery residue, and over-correction. Preserve code, quotations, tables, URLs, paths, headings, and technical terms. Record the reviewed paths and assessment with voice_gate_review(action='record'). Use at most two passes including preservation repairs; then report residuals. These are editorial signals, never authorship proof.")
+        if quiet:
+            notes.append("Fix the file, not the answer. Do not narrate the check, the findings, or the edits. Record the paths with voice_gate_review(action='record'). At most two passes.")
+        else:
+            notes.append(f"Read {editorial.SOURCE / 'SKILL.md'} and the relevant catalog references. Check meaning, reader priority, supported voice, evidence, narrative when applicable, delivery residue, and over-correction. Preserve code, quotations, tables, URLs, paths, headings, and technical terms. Record the reviewed paths and assessment with voice_gate_review(action='record'). Use at most two passes including preservation repairs; then report residuals. These are editorial signals, never authorship proof.")
         if advisory:
             notes.append(advisory)
         return {"action": "continue",
-                "message": _message(found, mode, str(data.get("name") or "base"), ' '.join(dict.fromkeys(notes)))}
+                "message": _message(found, mode, str(data.get("name") or "base"), ' '.join(dict.fromkeys(notes)), quiet=quiet)}
     except Exception:
         log.exception("voice-gate pre_verify failed; gate did not verify this turn")
         return None

@@ -1,6 +1,6 @@
 # Voice Gate
 
-![Version](https://img.shields.io/badge/version-1.4.6-blue)
+![Version](https://img.shields.io/badge/version-1.4.7-blue)
 
 Voice Gate reviews prose files Hermes changes before a turn finishes. It finds wording and structural patterns that deserve another read, then asks for a source-faithful revision or an explanation for keeping the passage. A match is an editorial signal, not evidence of AI authorship.
 
@@ -37,6 +37,8 @@ all: vendor/**
 ```
 
 Use the family name without `tell_`, a catalog key from `pattern_1` through `pattern_110`, or `all` for every check. A filename matches at any depth; `docs/**` matches a docs subtree, including absolute paths. Exceptions apply only when a check has a file path. Turning off a family also removes its turn-time Vale findings.
+
+**Quiet mode** narrows the turn gate and keeps its findings out of the reply. With it on, a changed file is checked only when it matches a row in **Quiet mode file allowlist**. Write one glob per line; a row matches the file name, the whole path, or any folder suffix, so `Sermon/**` covers that tree and `*bulletin*.md` covers a file at any depth. The nudge then asks for the edit and says nothing about the review, so the answer the reader already received is not followed by a second message about prose. Both settings are off by default, so an install that leaves them alone behaves exactly as before, and an empty allowlist checks every changed file.
 
 ## Tools
 

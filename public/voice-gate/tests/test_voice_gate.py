@@ -299,6 +299,37 @@ def main() -> int:
     ctx.config["tell_hedges"] = True
     check("switching it back restores the family", "hedges" not in module._disabled_families())
 
+    # ---- quiet mode: a scoped allowlist and a nudge that never asks for a report
+    module._current_profile = lambda: "default"
+    sandbox_home("plugins:\n  entries:\n    Voice Gate:\n      settings:\n        apply_hermes: true\n")
+    quiet_root = Path(tempfile.mkdtemp(prefix="vg-quiet-"))
+    (quiet_root / "Sermon").mkdir()
+    (quiet_root / "Daily").mkdir()
+    sermon = quiet_root / "Sermon" / "note.md"
+    daily = quiet_root / "Daily" / "note.md"
+    sermon.write_text(SLOP, encoding="utf-8")
+    daily.write_text(SLOP, encoding="utf-8")
+    ctx.config.update({"min_words": 5, "vale_mode": "off", "quiet": None, "only_paths": None})
+    check("quiet mode is off by default", module._quiet() is False)
+    check("off still checks every changed file",
+          bool(ctx.hooks["pre_verify"](attempt=0, changed_paths=[str(daily)], session_id="q0")))
+    ctx.config.update({"quiet": True, "only_paths": "Sermon/**"})
+    check("the allowlist scopes the gate", module._in_scope(sermon) and not module._in_scope(daily))
+    check("a file outside the allowlist stays silent",
+          ctx.hooks["pre_verify"](attempt=0, changed_paths=[str(daily)], session_id="q1") is None)
+    quiet_out = ctx.hooks["pre_verify"](attempt=0, changed_paths=[str(sermon)], session_id="q2")
+    quiet_message = (quiet_out or {}).get("message", "")
+    check("an allowlisted file is still checked", "voice-gate quiet" in quiet_message, quiet_message[:160])
+    check("the quiet nudge asks for an edit and no report",
+          "Rewrite the passages" not in quiet_message and "Do not mention this check" in quiet_message,
+          quiet_message[:200])
+    ctx.config["only_paths"] = ""
+    check("a blank allowlist checks every file", module._in_scope(daily))
+    ctx.config["only_paths"] = "Sermon/**\n*service*.md"
+    check("line separated rows parse", module._only_paths() == ["Sermon/**", "*service*.md"], str(module._only_paths()))
+    check("a basename row matches at any depth",
+          module._in_scope(quiet_root / "Deep" / "2026 memorial service.md"))
+    ctx.config.update({"quiet": False, "only_paths": None})
 
     print()
     if FAILURES:

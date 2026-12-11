@@ -2,6 +2,8 @@
 
 ### Added
 
+- **voice-gate:** Version `1.4.7` adds **Quiet mode** and its **Quiet mode file allowlist**, both off by default. With quiet mode on, the turn gate checks only changed files that match an allowlist row and the nudge asks for the edit without describing the review in the reply. A row matches the file name, the whole path, or any folder suffix. An empty allowlist checks every changed file, and leaving quiet mode off keeps the previous behaviour exactly.
+
 - **hermes-next-steps:** The `Multi-Step Grill Interviws` setting, off by default, gates `next_steps_grill`, `/grill-me`, the bundled interview skill and the grill prompt rule; a written `::grill` directive is removed while the setting is off.
 
 ### Changed

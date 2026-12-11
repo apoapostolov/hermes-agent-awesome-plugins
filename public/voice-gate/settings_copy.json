@@ -55,6 +55,14 @@
     "File exceptions",
     "Write one rule per line as rule_name: file_pattern, file_pattern. For example, signposting: README.md, docs/** skips that check in README files and docs folders. Use * in filename patterns, or all: pattern to skip every check in matching files. Leaving this blank adds no exceptions."
   ],
+  "quiet": [
+    "Quiet mode",
+    "Check only the files the allowlist names, and fix them without describing the review in the reply. Default off keeps the original behaviour."
+  ],
+  "only_paths": [
+    "Quiet mode file allowlist",
+    "One glob per line, used only by quiet mode. Rows match the file name, the whole path, or any folder suffix, so Sermon/** covers that tree and *memorial service*.md covers a file at any depth. Leave blank to check every changed file."
+  ],
   "tell_closing_offers": [
     "Offers to do more",
     "Offers such as ‘Let me know if you need more.’"
