@@ -15,6 +15,8 @@
 - Subscriptions use the correct field for subreddit names. API operation errors returned inside HTTP 200 responses are reported as failures, DELETE calls retain form data, and long rate-limit windows no longer trigger early retries.
 - OAuth uses the configured callback port and verifies manual completion against persisted, expiring authorization state. Complete a manual login with its full redirect URL; bare codes are no longer accepted.
 - Post and user searches support pagination. Unsupported global comment search is rejected with guidance to search saved comments locally.
+- The `saved_categories` account view is removed because Reddit's `/api/saved_categories` endpoint returns 404.
+- `reddit_inbox` no longer advertises `/message/modmail` or `/message/modunread`, which return 404. Moderator conversations use `reddit_api GET /api/mod/conversations`.
 
 ### Notes
 

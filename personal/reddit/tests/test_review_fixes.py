@@ -259,3 +259,57 @@ def test_a_failed_publish_stays_pending(monkeypatch):
     monkeypatch.setattr(coordination, "_write_state", lambda *a, **kw: False)
     coordination.record_slot("client", budget)
     assert budget.unpublished is True
+
+
+class NoNetworkSession:
+    has_refresh_token = True
+
+    def require_account(self):
+        return "owner"
+
+    def identity(self):
+        return {"name": "owner"}
+
+    def request(self, method, path, **kwargs):
+        pytest.fail(f"dead endpoint was requested: {path}")
+
+    def account_listing(self, view, limit=25, after=""):
+        raise client.RedditError(f"Unknown account listing: {view}")
+
+    def inbox(self, where="unread", limit=25, mark=False):
+        pytest.fail(f"inbox requested {where}")
+
+
+def test_account_schema_does_not_advertise_removed_saved_categories():
+    schema = next(s for s in tools.SCHEMAS if s["name"] == "reddit_account")
+    assert "saved_categories" not in schema["parameters"]["properties"]["view"]["enum"]
+
+
+def test_account_rejects_removed_saved_categories_without_a_request(monkeypatch):
+    monkeypatch.setattr(client, "session", lambda: NoNetworkSession())
+    result = json.loads(tools.reddit_account({"view": "saved_categories"}))
+    assert result["ok"] is False
+    assert "Unknown account listing" in result["error"]
+
+
+def test_inbox_schema_does_not_advertise_removed_modmail_routes():
+    schema = next(s for s in tools.SCHEMAS if s["name"] == "reddit_inbox")
+    description = schema["description"].lower()
+    assert "modmail" not in description
+    assert "modunread" not in description
+
+
+def test_inbox_rejects_removed_modmail_routes_before_a_request(home, monkeypatch):
+    session = client.Reddit(
+        creds={"client_id": "x", "client_secret": "y", "user_agent": "test"},
+        token={},
+        home=home,
+    )
+    monkeypatch.setattr(
+        session, "request", lambda *args, **kwargs: pytest.fail("dead route was requested")
+    )
+    monkeypatch.setattr(client, "session", lambda: session)
+    for where in ("modmail", "modunread"):
+        result = json.loads(tools.reddit_inbox({"where": where}))
+        assert result["ok"] is False
+        assert "not a /message/ route" in result["error"]

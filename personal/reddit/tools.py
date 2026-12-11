@@ -274,7 +274,7 @@ MANAGE = {
 
 INBOX = {
     "name": "reddit_inbox",
-    "description": "Read the account inbox: unread, inbox, sent, messages, mentions, modmail or mod mentions.",
+    "description": "Read the account inbox: unread, inbox, sent, messages, mentions, comments, selfreply or moderator. Moderator conversations use reddit_api GET /api/mod/conversations.",
     "parameters": {
         "type": "object",
         "properties": {
@@ -828,7 +828,7 @@ def reddit_account(args: dict, **kwargs) -> str:
         view = args.get("view") or "profile"
         if view == "profile":
             return _ok(session.identity())
-        paths = {"karma": "/api/v1/me/karma", "preferences": "/api/v1/me/prefs", "trophies": "/api/v1/me/trophies", "subscriptions": "/subreddits/mine/subscriber", "saved_categories": "/api/saved_categories"}
+        paths = {"karma": "/api/v1/me/karma", "preferences": "/api/v1/me/prefs", "trophies": "/api/v1/me/trophies", "subscriptions": "/subreddits/mine/subscriber"}
         if view in paths:
             payload = session.request("GET", paths[view], params={"limit": max(1, min(int(args.get("limit") or 25), 100)), "after": args.get("after") or ""})
             return _ok(client.compact_listing(payload) if view == "subscriptions" else payload)
@@ -881,7 +881,6 @@ WIKI = _schema("reddit_wiki", "Read wiki pages/revisions or edit/revert a page o
 MULTIS = _schema("reddit_multis", "Read custom feeds or explicitly create/update/delete your own feeds and add/remove communities. Writes require the user's instruction; ownership is checked.",
     {"action": _string(choices=["list", "read", "create", "update", "delete", "add", "remove"]), "owner": _string(), "name": _string(), "subreddit": _string(), "subreddits": {"type": "array", "items": {"type": "string"}, "maxItems": 100}, "description": _string(), "visibility": _string(choices=["private", "public", "hidden"])})
 SCHEMAS.extend([MODERATION, MESSAGES, WIKI, MULTIS])
-ACCOUNT["parameters"]["properties"]["view"]["enum"].append("saved_categories")
 LIBRARY["parameters"]["properties"]["action"]["enum"].extend(["queue", "read", "unread", "export", "import", "maintain"])
 LIBRARY["parameters"]["properties"].update({
     "bookmarks": {"type": "object", "description": "For import: identifier-only hermes-reddit-bookmarks v1 object."},

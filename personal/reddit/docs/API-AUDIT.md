@@ -96,6 +96,12 @@ The current implementation stores annotation text with the source lifecycle. It 
 | Callback output | An OAuth error could be inserted into HTML without escaping | Error text is escaped |
 | Local organization | No searchable local saved-content store | Library, source lifecycle and context search |
 
+## Re-cut validation, December 2026
+
+Live account-token reads re-checked the endpoints this release advertises. Two options returned HTTP 404 and were removed from the agent-facing schemas: the `saved_categories` account view (`/api/saved_categories`, with no working `/api/v1/me/saved_categories` or JSON variant) and the `modmail` / `modunread` values on `reddit_inbox` (`/message/modmail`, `/message/modunread`). Moderator conversations remain available through `reddit_api GET /api/mod/conversations`. Both editions reject the retired values before sending a request, and schema descriptions no longer advertise them.
+
+The same pass confirmed public listings, `/api/info`, thread trees and `/api/morechildren`, search by link/community/user, wiki pages, post requirements, link flair, account identity/preferences/karma/trophies, inbox listings and the live scope set. The 30 requested scopes match Reddit's `/api/v1/scopes` response. No Reddit writes were performed.
+
 ## Follow-up implementation and remaining dependencies
 
 The release adds a profile-bound maintenance worker, opt-in bounded revalidation, shared client-ID rate coordination, locked token refresh/access caching, a source-hash checked summary queue, read status, identifier-only bookmark transfer and a Desktop library browser. Dedicated moderation, message-state, wiki and custom-feed tools cover the management recommendations. New credential writes use authenticated Fernet encryption; Windows protects the key with DPAPI. Existing files can be migrated with the secure command.
@@ -106,6 +112,6 @@ Embedding search, full-thread ingestion and linked-article ingestion are not inc
 
 ## Validation
 
-All 123 offline tests pass, compared with 58 before changes. The expanded suite covers source expiry and removal from SQLite bytes, annotations, account/profile separation, Unicode and literal search, concurrent local writes, sync continuation, malformed responses, partial save success, URL validation, OAuth state and port selection, HTTP 200 operation errors, DELETE bodies and long rate windows.
+All 150 offline tests pass, compared with 58 before the 1.1.0 work. The expanded suite covers source expiry and removal from SQLite bytes, annotations, account/profile separation, Unicode and literal search, concurrent local writes, sync continuation, malformed responses, partial save success, URL validation, OAuth state and port selection, HTTP 200 operation errors, DELETE bodies and long rate windows.
 
 Live validation verified account and app-only reads, personal saved items, karma, community rules and post requirements. Bounded saved-item sync and offline search were verified. Remote posting, voting, editing and deletion were not performed against the user's account; write transport and error handling were checked offline.

@@ -1106,6 +1106,11 @@ class Reddit:
         )
 
     def inbox(self, where: str = "unread", limit: int = 25, mark: bool = False) -> dict:
+        if where not in {"unread", "inbox", "sent", "messages", "mentions", "comments", "selfreply", "moderator"}:
+            raise RedditError(
+                f"{where} is not a /message/ route. Read moderator conversations with "
+                "reddit_api GET /api/mod/conversations."
+            )
         payload = self.request(
             "GET",
             f"/message/{where}",
