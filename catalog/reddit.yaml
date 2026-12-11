@@ -1,0 +1,41 @@
+# Staged repin from the 1.0.0 entry; public edition at the re-cut 1.1.0 release commit.
+name: reddit
+repo: https://github.com/apoapostolov/hermes-agent-awesome-plugins
+sha: e9469e214f50d543673eb1730bf796e8969e4c0a
+subdir: public/reddit
+description: "Reddit with your own app and account: read public and private subreddits, search posts and communities, keep a local library of saved posts and comments with offline search and annotations, and post, comment, vote, save, subscribe, read the inbox and use moderator, wiki and custom-feed tools. Reads work with an app-only token before login; personal data and writes need the account. Disclosure: this plugin owns its OAuth flow and stores the Reddit client id, client secret, redirect URI and refresh token in the Hermes home. It calls www.reddit.com for token endpoints and oauth.reddit.com for API requests using only the app and account you authorize, and sends no telemetry. Host-managed OAuth transport needed for catalog rule 11 is still blocked by upstream issue #142687."
+maintainer: apoapostolov
+tier: community
+category: web
+docs_url: https://github.com/apoapostolov/hermes-agent-awesome-plugins/tree/main/public/reddit
+image: https://raw.githubusercontent.com/apoapostolov/hermes-agent-awesome-plugins/e9469e214f50d543673eb1730bf796e8969e4c0a/public/reddit/docs/hero.png
+version: "1.1.0"
+platforms: []
+capabilities:
+  provides_tools:
+    - reddit_setup
+    - reddit_login
+    - reddit_status
+    - reddit_api
+    - reddit_subreddit
+    - reddit_search
+    - reddit_thread
+    - reddit_user
+    - reddit_submit
+    - reddit_comment
+    - reddit_vote
+    - reddit_manage
+    - reddit_inbox
+    - reddit_library
+    - reddit_library_search
+    - reddit_account
+    - reddit_content
+    - reddit_community
+    - reddit_moderation
+    - reddit_messages
+    - reddit_wiki
+    - reddit_multis
+  provides_hooks: []
+  provides_middleware: []
+  requires_env: []
+requires_hermes: ">=0.21.0,<2.0.0"
