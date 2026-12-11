@@ -33,5 +33,5 @@ provides_tools:
 provides_hooks: []
 provides_middleware: []
 requires_env: []
-requires_hermes: ">=0.21.0,<1.0.0"
+requires_hermes: ">=0.21.0,<2.0.0"
 pip_dependencies: ["cryptography>=50.0.2,<51"]
