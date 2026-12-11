@@ -299,6 +299,64 @@ def main() -> int:
     ctx.config["tell_hedges"] = True
     check("switching it back restores the family", "hedges" not in module._disabled_families())
 
+    # ---- quiet mode: a scoped allowlist and a nudge that never asks for a report
+    module._current_profile = lambda: "default"
+    sandbox_home("plugins:\n  entries:\n    Voice Gate:\n      settings:\n        apply_hermes: true\n")
+    quiet_root = Path(tempfile.mkdtemp(prefix="vg-quiet-"))
+    (quiet_root / "Sermon").mkdir()
+    (quiet_root / "Daily").mkdir()
+    sermon = quiet_root / "Sermon" / "note.md"
+    daily = quiet_root / "Daily" / "note.md"
+    sermon.write_text(SLOP, encoding="utf-8")
+    daily.write_text(SLOP, encoding="utf-8")
+    ctx.config.update({"min_words": 5, "vale_mode": "off", "quiet": None, "only_paths": None})
+    check("quiet mode is off by default", module._quiet() is False)
+    check("off still checks every changed file",
+          bool(ctx.hooks["pre_verify"](attempt=0, changed_paths=[str(daily)], session_id="q0")))
+    ctx.config.update({"quiet": True, "only_paths": "Sermon/**"})
+    check("the allowlist scopes the gate", module._in_scope(sermon) and not module._in_scope(daily))
+    check("a file outside the allowlist stays silent",
+          ctx.hooks["pre_verify"](attempt=0, changed_paths=[str(daily)], session_id="q1") is None)
+    quiet_out = ctx.hooks["pre_verify"](attempt=0, changed_paths=[str(sermon)], session_id="q2")
+    quiet_message = (quiet_out or {}).get("message", "")
+    check("an allowlisted file is still checked", "voice-gate quiet" in quiet_message, quiet_message[:160])
+    check("the quiet nudge asks for an edit and no report",
+          "Rewrite the passages" not in quiet_message and "Do not mention this check" in quiet_message,
+          quiet_message[:200])
+    check("the quiet nudge keeps a justified no-op open", "no-op" in quiet_message, quiet_message[:200])
+    check("the quiet nudge carries no text from the document",
+          "tapestry" not in quiet_message and "pivotal" not in quiet_message, quiet_message[:200])
+    check("the quiet nudge still names the family", "buzzwords" in quiet_message, quiet_message[:200])
+
+    # the list is read once per turn, and a blank list admits every file
+    ctx.config["only_paths"] = ""
+    check("a blank allowlist admits every file", module._in_scope(daily))
+    check("a blank allowlist still reaches the gate",
+          bool(ctx.hooks["pre_verify"](attempt=0, changed_paths=[str(daily)], session_id="q3")))
+    ctx.config["only_paths"] = "Sermon/**\n*service*.md"
+    check("line separated rows parse", module._only_paths() == ["Sermon/**", "*service*.md"], str(module._only_paths()))
+    check("a basename row matches at any depth",
+          module._in_scope(quiet_root / "Deep" / "2026 memorial service.md"))
+    check("a given snapshot wins over the setting",
+          module._in_scope(daily, ["Daily/**"]) and not module._in_scope(daily, ["Sermon/**"]))
+
+    # a star stays inside one folder, a double star crosses them
+    (quiet_root / "Sermon" / "nested").mkdir()
+    check("one star does not cross a folder",
+          not module._in_scope(quiet_root / "Sermon" / "nested" / "note.md", ["Sermon/*.md"]))
+    check("two stars cross folders",
+          module._in_scope(quiet_root / "Sermon" / "nested" / "note.md", ["Sermon/**"]))
+    check("two stars also match the folder itself", module._in_scope(sermon, ["Sermon/**"]))
+
+    # a filename keeps its punctuation
+    ctx.config["only_paths"] = "Sermon/Plan#1.md\nSermon/June, July.md\nNotes; Drafts.md"
+    check("a hash stays part of the pattern", module._in_scope(quiet_root / "Sermon" / "Plan#1.md"))
+    check("a comma stays part of the pattern", module._in_scope(quiet_root / "Sermon" / "June, July.md"))
+    check("a semicolon stays part of the pattern", module._in_scope(quiet_root / "Notes; Drafts.md"))
+    check("the rows survive intact",
+          module._only_paths() == ["Sermon/Plan#1.md", "Sermon/June, July.md", "Notes; Drafts.md"],
+          str(module._only_paths()))
+    ctx.config.update({"quiet": False, "only_paths": None})
 
     print()
     if FAILURES:

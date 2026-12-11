@@ -1,5 +1,5 @@
 name: "voice-gate"
-version: "1.4.6"
+version: "1.4.7"
 description: "Checks changed prose for wording and structural patterns, with optional contextual review through your Hermes model. Protects source material and allows at most two review and revision passes. Includes Vale checks and a settings page."
 author: Apostol Apostolov
 license: MIT
@@ -84,6 +84,17 @@ config_schema:
     placeholder: "signposting: README.md, *.generated.md\nbold_lead_bullets: CHANGELOG.md\nmarketing_adjectives: release-notes.txt"
     label: "File exceptions"
     description: "Write one rule per line as rule_name: file_pattern, file_pattern. For example, signposting: README.md, docs/** skips that check in README files and docs folders. Use * in filename patterns, or all: pattern to skip every check in matching files. Leaving this blank adds no exceptions."
+  quiet:
+    type: bool
+    default: false
+    label: "Quiet mode"
+    description: "Check only the files the allowlist names, and fix them without describing the review in the reply. Default off keeps the original behaviour."
+  only_paths:
+    type: str
+    rows: 6
+    placeholder: "Sermon/**\nLetters/**\n*bulletin*.md"
+    label: "Quiet mode file allowlist"
+    description: "One glob per line, used only by quiet mode. A row matches the file name, the whole path, or any folder suffix. A single * stays inside one folder and ** spans folders, so Sermon/** covers that tree. Leave blank to check every changed file."
   # One switch per rule family. Off means the family never fires here.
   tell_closing_offers:
     type: bool
