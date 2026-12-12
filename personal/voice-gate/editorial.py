@@ -37,15 +37,35 @@ def digest(text: str) -> str:
     return hashlib.sha256(text.encode('utf-8')).hexdigest()
 
 
+def _quote_key(span: str) -> str:
+    return ' '.join(span.split())
+
+
 def protected(text: str) -> dict[str, list[str]]:
     """Exact protected spans for ordinary cleanup; this cannot prove semantics."""
     from .sanitize import protected_spans
     return protected_spans(text)
 
 
+def _protected_diff(old: dict[str, list[str]], new: dict[str, list[str]]) -> list[str]:
+    errors: list[str] = []
+    for name in old:
+        before, after = old[name], new[name]
+        if name == 'quotes':
+            before = [_quote_key(span) for span in before]
+            after = [_quote_key(span) for span in after]
+        missing = list(before)
+        for span in after:
+            if span in missing:
+                missing.remove(span)
+        if missing:
+            errors.append(name)
+    return errors
+
+
 def preservation(before: str, after: str) -> dict[str, Any]:
     old, new = protected(before), protected(after)
-    errors = [name for name in old if old[name] != new[name]]
+    errors = _protected_diff(old, new)
     # Quantities are review warnings: spelling out a number can be legitimate.
     numbers = lambda text: re.findall(r'(?<!\w)\d+(?:[.,]\d+)*(?:%|\b)', text)
     warnings = ['quantities changed; compare meaning and both range bounds'] if numbers(before) != numbers(after) else []
@@ -54,12 +74,17 @@ def preservation(before: str, after: str) -> dict[str, Any]:
 
 
 def signature(text: str) -> dict[str, Any]:
-    return {'protected': {key: [digest(span) for span in spans] for key, spans in protected(text).items()},
+    spans = protected(text)
+    keyed = {key: [digest(_quote_key(span) if key == 'quotes' else span) for span in value]
+             for key, value in spans.items()}
+    return {'protected': keyed,
             'quantities': re.findall(r'(?<!\w)\d+(?:[.,]\d+)*(?:%|\b)', text)}
 
 
 def compare_signatures(before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any]:
-    errors = [key for key in before['protected'] if before['protected'][key] != after['protected'][key]]
+    old = {key: list(value) for key, value in before['protected'].items()}
+    new = {key: list(value) for key, value in after['protected'].items()}
+    errors = _protected_diff(old, new)
     return {'ok': not errors, 'errors': errors,
             'warnings': ['Quantities changed; verify meaning and range bounds.'] if before['quantities'] != after['quantities'] else [],
             'semantic_review_required': True}

@@ -6,7 +6,8 @@ FENCE = re.compile(r'^ {0,3}(`{3,}|~{3,})(.*)$')
 INLINE = re.compile(r'(`+)(?!`)([^\n]*?)(?<!`)\1(?!`)')
 URL = re.compile(r'https?://[^\s<>\])]+')
 PATH = re.compile(r'(?<!\w)(?:[A-Za-z]:[/\\]|(?:\.{0,2}/|~/))[\w./\\-]+')
-QUOTES = re.compile(r'"[^"\n]+"|“[^”\n]+”')
+QUOTES = re.compile(r'"[^"\n]{1,400}"|“[^”\n]{1,400}”')
+QUOTES_PARA = re.compile(r'"[^"]{1,400}"|“[^”]{1,400}”')
 
 
 def blank(text: str) -> str:
@@ -49,10 +50,19 @@ def _table_lines(lines: list[str]) -> set[int]:
     return rows
 
 
+def _flush_prose(groups: dict[str, list[str]], buffer: list[str]) -> None:
+    if not buffer:
+        return
+    joined = ''.join(buffer)
+    groups['quotes'].extend(QUOTES_PARA.findall(joined))
+    buffer.clear()
+
+
 def protected_spans(text: str) -> dict[str, list[str]]:
     groups = {key: [] for key in ('frontmatter', 'fenced_code', 'inline_code', 'blockquotes', 'tables', 'quotes', 'urls', 'paths', 'headings')}
     lines = text.splitlines(keepends=True)
     tables = _table_lines(lines)
+    prose_buffer: list[str] = []
     index = 0
     if lines and lines[0].strip() == '---':
         for end in range(1, len(lines)):
@@ -64,6 +74,7 @@ def protected_spans(text: str) -> dict[str, list[str]]:
         line = lines[index]
         match = FENCE.match(line)
         if match:
+            _flush_prose(groups, prose_buffer)
             fence = match[1]
             end = index + 1
             closing = re.compile(r'^ {0,3}' + re.escape(fence[0]) + '{' + str(len(fence)) + r',}\s*$')
@@ -74,19 +85,25 @@ def protected_spans(text: str) -> dict[str, list[str]]:
             index = end
             continue
         if line.lstrip().startswith('>'):
+            _flush_prose(groups, prose_buffer)
             groups['blockquotes'].append(line)
         elif index in tables:
+            _flush_prose(groups, prose_buffer)
             groups['tables'].append(line)
         elif re.match(r'^ {0,3}#{1,6}\s', line):
+            _flush_prose(groups, prose_buffer)
             groups['headings'].append(line)
+        elif not line.strip():
+            _flush_prose(groups, prose_buffer)
         else:
             inline = INLINE.findall(line)
             groups['inline_code'].extend(''.join((fence, body, fence)) for fence, body in inline)
-            prose = INLINE.sub(lambda m: blank(m[0]), line)
-            groups['quotes'].extend(QUOTES.findall(prose))
-            groups['urls'].extend(URL.findall(prose))
-            groups['paths'].extend(PATH.findall(prose))
+            masked = INLINE.sub(lambda m: blank(m[0]), line)
+            groups['urls'].extend(URL.findall(masked))
+            groups['paths'].extend(PATH.findall(masked))
+            prose_buffer.append(masked)
         index += 1
+    _flush_prose(groups, prose_buffer)
     return groups
 
 

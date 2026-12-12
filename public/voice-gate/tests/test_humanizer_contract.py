@@ -116,6 +116,28 @@ class HumanizerContract(unittest.TestCase):
             file.write_text('As an AI, I cannot browse.\n')
             self.assertIsNotNone(gate._on_pre_verify(attempt=1, session_id='review', changed_paths=[str(file)]))
 
+    def test_wrapped_quotes_survive_rewrap_and_reorder(self):
+        before = (
+            'He closes with a blessing, then often a short blessing ("May God bless you in this\n'
+            'season of Thanksgiving"). He does not close by restating the piece.\n\n'
+            'The phrases he would never use are "A meal runs". "No special appeal". "It\'s a fair\n'
+            'question". Those are listed here.\n'
+        )
+        after = (
+            'He closes with a blessing, then often a short blessing ("May God bless you in this season of Thanksgiving").\n'
+            'He does not close by restating the piece.\n\n'
+            '- "A meal runs".\n- "No special appeal".\n- "It\'s a fair question".\n'
+            'Those are listed here.\n'
+        )
+        result = gate.editorial.preservation(before, after)
+        self.assertTrue(result['ok'], result)
+        sig = gate.editorial.compare_signatures(gate.editorial.signature(before), gate.editorial.signature(after))
+        self.assertTrue(sig['ok'], sig)
+        deleted = before.replace('"A meal runs". ', '', 1)
+        broken = gate.editorial.preservation(before, deleted)
+        self.assertFalse(broken['ok'])
+        self.assertIn('quotes', broken['errors'])
+
     def test_profile_name_cannot_escape_destination(self):
         self.assertFalse(gate._tool_learn({'name': '../escape', 'text': 'A source sentence.', 'save': True})['ok'])
 
