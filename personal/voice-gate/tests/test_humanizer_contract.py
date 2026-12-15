@@ -1,6 +1,7 @@
 """Regression checks for the humanizer comparison and gate's editorial contract."""
 import importlib.util
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -137,6 +138,49 @@ class HumanizerContract(unittest.TestCase):
         broken = gate.editorial.preservation(before, deleted)
         self.assertFalse(broken['ok'])
         self.assertIn('quotes', broken['errors'])
+
+    def test_quiet_mode_scopes_files_and_keeps_document_text_out_of_the_nudge(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'Sermon').mkdir()
+            (root / 'Daily').mkdir()
+            sermon = root / 'Sermon' / 'note.md'
+            daily = root / 'Daily' / 'note.md'
+            for path in (sermon, daily):
+                path.write_text("Great question. In today's fast-paced world we delve into the tapestry.\n", encoding='utf-8')
+            self.ctx.config.update({'quiet': True, 'only_paths': 'Sermon/**', 'min_words': 5})
+            self.assertTrue(gate._in_scope(sermon))
+            self.assertFalse(gate._in_scope(daily))
+            self.assertIsNone(gate._on_pre_verify(attempt=0, session_id='q0', changed_paths=[str(daily)]))
+            out = gate._on_pre_verify(attempt=0, session_id='q1', changed_paths=[str(sermon)])
+            message = (out or {}).get('message', '')
+            self.assertIn('voice-gate quiet', message)
+            self.assertIn('Do not mention this check', message)
+            self.assertNotIn('tapestry', message)
+            self.assertNotIn('pivotal', message)
+
+    def test_silent_turn_is_never_reviewed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            file = Path(tmp) / 'notes.md'
+            file.write_text('Great question.\n', encoding='utf-8')
+            self.assertIsNone(gate._on_pre_verify(
+                attempt=0, session_id='silent', changed_paths=[str(file)], final_response='[SILENT]'))
+            self.assertIsNotNone(gate._on_pre_verify(
+                attempt=0, session_id='report', changed_paths=[str(file)], final_response='Report body.'))
+
+    def test_unattended_run_logs_instead_of_nudging(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            file = Path(tmp) / 'notes.md'
+            file.write_text('Great question.\n', encoding='utf-8')
+            with patch.dict(os.environ, {'HERMES_CRON_SESSION': '1'}):
+                self.assertTrue(gate._unattended_session())
+                self.assertIsNone(gate._on_pre_verify(
+                    attempt=0, session_id='cron', changed_paths=[str(file)], final_response='Report body.'))
+            with patch.dict(os.environ, {'HERMES_CRON_SESSION': '', 'HERMES_KANBAN_TASK': '',
+                                         'HERMES_SESSION_PLATFORM': '', 'HERMES_PLATFORM': ''}):
+                self.assertFalse(gate._unattended_session())
+                self.assertIsNotNone(gate._on_pre_verify(
+                    attempt=0, session_id='interactive', changed_paths=[str(file)], final_response='Report body.'))
 
     def test_profile_name_cannot_escape_destination(self):
         self.assertFalse(gate._tool_learn({'name': '../escape', 'text': 'A source sentence.', 'save': True})['ok'])
