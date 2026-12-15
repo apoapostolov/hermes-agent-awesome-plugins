@@ -5,7 +5,7 @@
   <p>Folders, mute and search, reader-mode capture, optional Hermes tools, and an optional headline ticker.</p>
   <p>
     <a href="https://github.com/NousResearch/hermes-agent"><img src="https://img.shields.io/badge/Hermes%20Desktop-plugin-6f42c1" alt="Hermes Desktop plugin" /></a>
-    <a href="plugin.yaml"><img src="https://img.shields.io/badge/version-1.3.1-2ea44f" alt="Version 1.3.1" /></a>
+    <a href="plugin.yaml"><img src="https://img.shields.io/badge/version-1.3.2-2ea44f" alt="Version 1.3.2" /></a>
     <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license" /></a>
   </p>
 </div>
@@ -77,7 +77,7 @@ Desktop reader plus a local Python API for feed, article, grading, and preferenc
 
 - Subscriptions, articles, read/saved state, summaries, and folders stay in the local library.
 - Feed and article downloads are bounded. Public HTTP(S) only; no embedded credentials; private hosts blocked.
-- Reddit feeds need RSS Reader's Reddit sign-in through Hermes (`hermes auth add rss-reader:reddit`). Reads are paced and cached, and support ends before March 2027.
+- Reddit feeds need RSS Reader's Reddit sign-in through Hermes (`hermes auth add rss-reader:reddit`). When that sign-in is unavailable, the personal edition falls back to the configured Reddit plugin's app-only read. Reads are paced and cached, and support ends before March 2027.
 - An entry may be excerpt-only; full capture depends on the original page.
 - Small images (largest dimension 480 px or less) stay capped beside text. Larger images keep reading width.
 - Saved stories survive feed removal. Optional capture fallbacks may use archive.today, 12ft.io, PrintFriendly, or the Wayback Machine when that setting is on.

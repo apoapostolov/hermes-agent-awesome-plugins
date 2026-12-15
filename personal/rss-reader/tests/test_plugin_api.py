@@ -75,6 +75,15 @@ def plugin_api(request):
     return module
 
 
+def _load_edition(name: str):
+    path = EDITIONS[name]
+    spec = importlib.util.spec_from_file_location(f"rss_reader_plugin_api_single_{name}", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def test_gzip_body_is_decompressed(plugin_api):
     """A Content-Encoding: gzip feed must arrive as the XML the server sent."""
     body = plugin_api._read_response(FakeResponse(gzip.compress(FEED), encoding="gzip"))
@@ -388,7 +397,6 @@ def test_reddit_fetch_reads_through_the_declared_oauth_path(plugin_api, monkeypa
 @pytest.mark.parametrize(
     "status, expected",
     [
-        (401, "sign-in for RSS Reader expired"),
         (403, "refused this read"),
         (404, "private, banned or removed"),
         (500, "could not provide this feed"),
@@ -426,6 +434,11 @@ def test_reddit_rate_limit_retries_only_within_a_bounded_backoff(plugin_api, mon
 
 def test_reddit_rate_limit_stops_after_the_retry_budget(plugin_api, monkeypatch):
     _patch_provider(monkeypatch, plugin_api, *[FakeProviderResponse(429)] * 3)
+    if hasattr(plugin_api, "_reddit_app_only_listing"):
+        def fallback(subreddit):
+            raise plugin_api._RedditFeedError(plugin_api._REDDIT_DETAILS["rate"], "rate")
+
+        monkeypatch.setattr(plugin_api, "_reddit_app_only_listing", fallback)
     with patch.object(plugin_api.time, "sleep") as sleep, pytest.raises(HTTPException) as exc:
         plugin_api._fetch_reddit(
             plugin_api.FeedRequest(url="https://www.reddit.com/r/demo")
@@ -497,19 +510,25 @@ def test_reddit_provider_request_uses_rss_reader_declared_signin(plugin_api, mon
         assert exc.value.kind == "config"
 
 
-def test_reddit_reading_never_imports_the_reddit_plugin():
-    """Neither the import-path mutation nor the Reddit plugin's credential store is read."""
-    for path in EDITIONS.values():
+def test_reddit_reading_keeps_import_path_unchanged_and_public_sdk_only():
+    """Neither edition mutates sys.path; public carries no Reddit plugin reach-in."""
+    for name, path in EDITIONS.items():
         source = path.read_text(encoding="utf-8")
-        for forbidden in (
-            "sys.path",
-            "reddit.client",
-            "reddit.login",
-            "load_credentials",
-            "load_token",
-            "grant_type",
-        ):
-            assert forbidden not in source, (path, forbidden)
+        assert "sys.path" not in source, path
+        assert "grant_type" not in source, path
+        if name == "public":
+            for forbidden in (
+                "reddit.client",
+                "reddit.login",
+                "load_credentials",
+                "load_token",
+                "_reddit_app_only_listing",
+                "_reddit_client_module",
+            ):
+                assert forbidden not in source, (path, forbidden)
+        else:
+            assert "def _reddit_app_only_listing(" in source
+            assert "def _reddit_client_module(" in source
         manifest = (path.parents[1] / "plugin.yaml").read_text(encoding="utf-8")
         assert "id: reddit" in manifest
         assert "authorize_url: https://www.reddit.com/api/v1/authorize" in manifest
@@ -517,6 +536,109 @@ def test_reddit_reading_never_imports_the_reddit_plugin():
         assert "client_secret_env: RSS_READER_REDDIT_CLIENT_SECRET" in manifest
         assert "- oauth.reddit.com" in manifest
         assert "RSS_READER_REDDIT_CLIENT_SECRET" in manifest
+
+
+class _FakeRedditSession:
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.calls = []
+
+    def request(self, method, path, params=None, app_only=False):
+        self.calls.append({
+            "method": method, "path": path,
+            "params": dict(params or {}), "app_only": app_only,
+        })
+        item = self.responses.pop(0)
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+
+def _patch_app_only(monkeypatch, api, responses, creds=None):
+    values = creds if creds is not None else {
+        "client_id": "REDDIT_APP_ID",
+        "client_secret": "REDDIT_APP_SECRET",
+        "user_agent": "rss-reader-test",
+    }
+    session = _FakeRedditSession(responses)
+    fake = SimpleNamespace(
+        load_credentials=lambda: dict(values),
+        Reddit=lambda creds: session,
+    )
+    monkeypatch.setattr(api, "_reddit_client_module", lambda: fake)
+    api._REDDIT_CACHE.clear()
+    return session
+
+
+def test_personal_unsigned_reddit_feed_falls_back_to_app_only_read(monkeypatch):
+    """Personal edition keeps public-subreddit reads when only the Reddit app is set."""
+    api = _load_edition("personal")
+
+    def unsigned(method, path, params=None):
+        raise api._RedditFeedError(api._REDDIT_DETAILS["signin"], "signin")
+
+    monkeypatch.setattr(api, "_reddit_provider_request", unsigned)
+    session = _patch_app_only(monkeypatch, api, [_reddit_listing(2)])
+    result = api.fetch_reddit(api.FeedRequest(url="https://www.reddit.com/r/demo"))
+    assert result["status"] == 200
+    assert "<entry>" in result["text"]
+    assert session.calls == [{
+        "method": "GET", "path": "/r/demo/new",
+        "params": {"limit": 25}, "app_only": True,
+    }]
+
+
+def test_personal_signed_in_reddit_feed_uses_own_signin_without_app_only(monkeypatch):
+    api = _load_edition("personal")
+    calls = []
+
+    def signed_in(method, path, params=None):
+        calls.append((method, path, dict(params or {})))
+        return FakeProviderResponse(200, _reddit_listing(1))
+
+    monkeypatch.setattr(api, "_reddit_provider_request", signed_in)
+
+    def forbidden_fallback(subreddit):
+        raise AssertionError("app-only fallback must not run while own sign-in succeeds")
+
+    monkeypatch.setattr(api, "_reddit_app_only_listing", forbidden_fallback)
+    result = api.fetch_reddit(api.FeedRequest(url="https://www.reddit.com/r/demo"))
+    assert result["status"] == 200
+    assert calls == [("GET", "/r/demo/new", {"limit": 25})]
+
+
+def test_personal_expired_own_signin_falls_back_to_app_only_read(monkeypatch):
+    api = _load_edition("personal")
+    monkeypatch.setattr(api, "_reddit_provider_request", lambda *a, **k: FakeProviderResponse(401))
+    session = _patch_app_only(monkeypatch, api, [_reddit_listing(1)])
+    result = api.fetch_reddit(api.FeedRequest(url="https://www.reddit.com/r/demo"))
+    assert result["status"] == 200
+    assert [call["app_only"] for call in session.calls] == [True]
+
+
+def test_personal_app_only_reports_missing_reddit_plugin(monkeypatch):
+    api = _load_edition("personal")
+
+    def unsigned(method, path, params=None):
+        raise api._RedditFeedError(api._REDDIT_DETAILS["signin"], "signin")
+
+    def missing():
+        raise api._RedditFeedError(api._REDDIT_DETAILS["plugin"], "plugin")
+
+    monkeypatch.setattr(api, "_reddit_provider_request", unsigned)
+    monkeypatch.setattr(api, "_reddit_client_module", missing)
+    with pytest.raises(HTTPException) as exc:
+        api._fetch_reddit(api.FeedRequest(url="https://www.reddit.com/r/demo"))
+    assert exc.value.status_code == 502
+    assert "Reddit plugin installed" in exc.value.detail
+
+
+def test_public_edition_provider_401_reports_expired_signin(monkeypatch):
+    api = _load_edition("public")
+    monkeypatch.setattr(api, "_reddit_provider_request", lambda *a, **k: FakeProviderResponse(401))
+    with pytest.raises(HTTPException) as exc:
+        api._fetch_reddit(api.FeedRequest(url="https://www.reddit.com/r/demo"))
+    assert "sign-in for RSS Reader expired" in exc.value.detail
 
 
 # --- Services tab: Reddit OAuth status and actions -------------------------

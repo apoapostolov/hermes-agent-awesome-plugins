@@ -16,6 +16,12 @@
 - **sidebar-manager:** The Inbox rail row now toggles hide/show in edit mode instead of opening the Inbox page.
 - **sidebar-manager:** Rail ids now come from stable rail attributes and registered ids, so translated labels and custom dashboard pages still toggle in edit mode.
 
+## [rss-reader 1.3.2] - 2026-12-15
+
+### Fixed
+
+- **rss-reader:** The personal edition again reads public subreddits through the configured Reddit plugin's app-only token when RSS Reader's own Reddit sign-in is unavailable or refused. The own-sign-in path stays first, the Reddit client loads without adding the plugins directory to the Python import path, and the public edition stays SDK-only.
+
 ## [rss-reader 1.3.1] - 2026-12-15
 
 ### Fixed

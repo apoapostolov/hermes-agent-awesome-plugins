@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import gzip
+import importlib.util
 import io
 import ipaddress
 import json
@@ -9,7 +10,9 @@ import logging
 import os
 import re
 import socket
+import sys
 import threading
+import types
 import time
 import zlib
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -333,6 +336,8 @@ class _RedditFeedError(Exception):
 
 
 _REDDIT_DETAILS = {
+    "plugin": "Reddit feeds need the Reddit plugin installed. Install it and run `hermes reddit setup`.",
+    "app": "No Reddit app is configured. Create a web app at https://www.reddit.com/prefs/apps and run `hermes reddit setup`.",
     "sdk": "Reddit feeds need a Hermes with plugin OAuth sign-in support (0.22.3 or newer).",
     "config": "Set RSS_READER_REDDIT_CLIENT_ID and RSS_READER_REDDIT_CLIENT_SECRET in this profile's .env, then run `hermes auth add rss-reader:reddit`.",
     "signin": "Reddit feeds need your Reddit sign-in for RSS Reader. Run `hermes auth add rss-reader:reddit`.",
@@ -346,6 +351,8 @@ _REDDIT_DETAILS = {
 
 def _reddit_error_kind(exc: Exception) -> str:
     text = str(exc).lower()
+    if "app token failed" in text or "no reddit app" in text or "client id" in text:
+        return "app"
     if "rate" in text or "429" in text or "retry after" in text or "budget exhausted" in text:
         return "rate"
     if "refresh" in text or "invalid_grant" in text or "revoked" in text or "401" in text:
@@ -386,6 +393,55 @@ def _reddit_provider_request(method: str, path: str, params: dict[str, object] |
     except Exception as exc:  # noqa: BLE001 - provider failures are mapped without their text
         kind = _reddit_error_kind(exc)
         raise _RedditFeedError(_REDDIT_DETAILS.get(kind, _REDDIT_DETAILS["failed"]), kind) from exc
+
+
+def _reddit_client_module():
+    """Load the Reddit plugin's client without changing the process import path."""
+    plugins = _hermes_home() / "plugins"
+    client_path = plugins / "reddit" / "client.py"
+    if not client_path.is_file():
+        raise _RedditFeedError(_REDDIT_DETAILS["plugin"], "plugin")
+    package_name = "_rss_reader_reddit_host"
+    if package_name not in sys.modules:
+        package = types.ModuleType(package_name)
+        package.__path__ = [str(plugins / "reddit")]
+        sys.modules[package_name] = package
+    module_name = f"{package_name}.client"
+    cached = sys.modules.get(module_name)
+    if cached is not None:
+        return cached
+    try:
+        spec = importlib.util.spec_from_file_location(module_name, client_path)
+        if spec is None or spec.loader is None:
+            raise ImportError("Reddit client module spec is missing")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[module_name] = module
+        spec.loader.exec_module(module)
+    except (ImportError, OSError, RuntimeError) as exc:
+        sys.modules.pop(module_name, None)
+        raise _RedditFeedError(_REDDIT_DETAILS["plugin"], "plugin") from exc
+    return module
+
+
+def _reddit_app_only_listing(subreddit: str) -> dict:
+    """Public-subreddit read through the Reddit plugin's app-only token."""
+    module = _reddit_client_module()
+    creds = module.load_credentials()
+    if not creds.get("client_id") or not creds.get("client_secret"):
+        raise _RedditFeedError(_REDDIT_DETAILS["app"], "app")
+    session = module.Reddit(creds=creds)
+    path = f"/r/{subreddit}/new"
+    params = {"limit": _REDDIT_FEED_LIMIT}
+    for attempt in range(3):
+        try:
+            return session.request("GET", path, params=params, app_only=True)
+        except Exception as exc:  # noqa: BLE001 - Reddit failures are mapped
+            kind = _reddit_error_kind(exc)
+            if kind == "rate" and attempt < 2:
+                time.sleep(min(2 ** attempt, 5))
+                continue
+            raise _RedditFeedError(_REDDIT_DETAILS.get(kind, _REDDIT_DETAILS["failed"]), kind) from exc
+    raise _RedditFeedError(_REDDIT_DETAILS["rate"], "rate")  # pragma: no cover
 
 
 def _xml_value(value: object, limit: int) -> str:
@@ -467,8 +523,8 @@ def _reddit_listing_to_atom(subreddit: str, listing: dict) -> str:
     )
 
 
-def _reddit_oauth_listing(subreddit: str) -> dict:
-    """One subreddit read through RSS Reader's own Reddit sign-in."""
+def _reddit_provider_listing(subreddit: str) -> dict:
+    """One subreddit read through RSS Reader's own declared Reddit sign-in."""
     path = f"/r/{subreddit}/new"
     params = {"limit": _REDDIT_FEED_LIMIT}
     # A 429 or a rate refusal backs off twice and stays bounded.
@@ -499,6 +555,16 @@ def _reddit_oauth_listing(subreddit: str) -> dict:
             raise _RedditFeedError(_REDDIT_DETAILS["rate"], "rate")
         raise _RedditFeedError(_REDDIT_DETAILS["failed"], "failed")
     raise _RedditFeedError(_REDDIT_DETAILS["rate"], "rate")  # pragma: no cover
+
+
+def _reddit_oauth_listing(subreddit: str) -> dict:
+    """Own declared sign-in first, then the Reddit plugin's app-only fallback."""
+    try:
+        return _reddit_provider_listing(subreddit)
+    except _RedditFeedError as exc:
+        if exc.kind not in {"sdk", "config", "signin", "expired", "rate"}:
+            raise
+        return _reddit_app_only_listing(subreddit)
 
 
 def _fetch_reddit(payload: FeedRequest) -> dict[str, str | int]:

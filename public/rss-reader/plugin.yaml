@@ -1,5 +1,5 @@
 name: "rss-reader"
-version: 1.3.1
+version: 1.3.2
 description: "Full-featured RSS reader page with reader-mode article capture, subscriptions edit mode with drag reorder, mute rules, saved searches, AI summaries and source checks, Google Reader style keyboard shortcuts, and an optional animated headline ticker with grade colors and tag pills. Reddit feeds use RSS Reader's own Reddit sign-in through Hermes (`hermes auth add rss-reader:reddit`) and are scheduled for retirement before March 2027."
 author: Apostol Apostolov
 license: MIT

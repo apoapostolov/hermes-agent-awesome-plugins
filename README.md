@@ -33,7 +33,7 @@
 
 ---
 
-**RSS Reader 1.3.1** reads Reddit feeds through RSS Reader's own Reddit sign-in managed by Hermes (`hermes auth add rss-reader:reddit`) instead of the separate Reddit plugin's saved app, and the plugin no longer adds the plugins folder to the Python import path. In chat digests, Save and Mute buttons now check the person pressing the button against the person who requested the digest, and a digest with no known requester keeps only Open buttons. Update the plugin and restart the backend once.
+**RSS Reader 1.3.2** restores public-subreddit reads in the personal edition through the configured Reddit plugin's app-only token when RSS Reader's own Reddit sign-in is unavailable, while keeping the own sign-in first and the public edition SDK-only. The Reddit client loads without adding the plugins folder to the Python import path, and the 1.3.1 chat digest sender check stays in place. Update the plugin and restart the backend once.
 
 Restart Hermes Desktop after updating; the Python and desktop halves do not reload in place.
 
