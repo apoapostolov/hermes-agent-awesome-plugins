@@ -43,6 +43,10 @@
     "Minimum document length",
     "Default: 200 words. Use 0 to check shorter text."
   ],
+  "unattended_mode": [
+    "Scheduled and headless runs",
+    "Log findings and finish, or keep the review turn going the way an interactive session does. A silent answer ([SILENT]) is never reviewed either way."
+  ],
   "vale_mode": [
     "Include Vale checks",
     "Add Vale findings when a document is reviewed, using the executable you approved with the Vale tool."
@@ -58,6 +62,14 @@
   "exceptions": [
     "File exceptions",
     "Write one rule per line as rule_name: file_pattern, file_pattern. For example, signposting: README.md, docs/** skips that check in README files and docs folders. Use * in filename patterns, or all: pattern to skip every check in matching files. Leaving this blank adds no exceptions."
+  ],
+  "quiet": [
+    "Quiet mode",
+    "Check only the files the allowlist names, and fix them without describing the review in the reply. Default off keeps the original behaviour."
+  ],
+  "only_paths": [
+    "Quiet mode file allowlist",
+    "One glob per line, used only by quiet mode. A row matches the file name, the whole path, or any folder suffix. A single * stays inside one folder and ** spans folders, so Sermon/** covers that tree. Leave blank to check every changed file."
   ],
   "tell_closing_offers": [
     "Offers to do more",

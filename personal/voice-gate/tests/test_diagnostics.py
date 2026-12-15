@@ -57,6 +57,13 @@ class DiagnosticsTests(unittest.TestCase):
         with patch.object(Path, 'mkdir', side_effect=OSError('disk full')):
             diag.emit('.', 'unwritable')
 
+    def test_summary_accepts_mapping_checks(self):
+        result = diag.summary({'ok': True, 'checks': {'meaning': 'guidance'}, 'patterns': []})
+        self.assertEqual(result['checks'], [])
+        listed = diag.summary({'ok': True, 'checks': [{'words': 10, 'tells': {'hedges': {'count': 2}}}]})
+        self.assertEqual(listed['checks'], [{'words': 10, 'context': None, 'eligible': None,
+                                             'rules': {'hedges': 2}}])
+
     def test_tool_logs_correlate_without_prose_paths_or_errors(self):
         with tempfile.TemporaryDirectory() as home:
             (Path(home) / 'config.yaml').touch()

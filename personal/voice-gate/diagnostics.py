@@ -129,12 +129,19 @@ def summary(payload):
     for key in ('checks', 'issues', 'reviewed', 'residuals', 'profiles', 'patterns'):
         if isinstance(payload.get(key), (list, dict)):
             result[key + '_count'] = len(payload[key])
-    result['checks'] = [
-        {'words': check.get('words'), 'context': check.get('context'),
-         'eligible': check.get('eligible_for_turn_gate'),
-         'rules': {key: tell.get('count', 0) for key, tell in check.get('tells', {}).items()
-                   if tell.get('count', 0)}}
-        for check in payload.get('checks', [])[:12] if isinstance(check, dict)]
+    checks = payload.get('checks', [])
+    if isinstance(checks, dict):
+        # review_plan returns the check list as a mapping of name to guidance
+        result['checks'] = []
+    elif isinstance(checks, list):
+        result['checks'] = [
+            {'words': check.get('words'), 'context': check.get('context'),
+             'eligible': check.get('eligible_for_turn_gate'),
+             'rules': {key: tell.get('count', 0) for key, tell in (check.get('tells') or {}).items()
+                       if isinstance(tell, dict) and tell.get('count', 0)}}
+            for check in checks[:12] if isinstance(check, dict)]
+    else:
+        result['checks'] = []
     return result
 
 
