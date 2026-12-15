@@ -16,6 +16,14 @@
 - **sidebar-manager:** The Inbox rail row now toggles hide/show in edit mode instead of opening the Inbox page.
 - **sidebar-manager:** Rail ids now come from stable rail attributes and registered ids, so translated labels and custom dashboard pages still toggle in edit mode.
 
+## [rss-reader 1.3.1] - 2026-12-15
+
+### Fixed
+
+- **rss-reader:** Reddit feeds read through RSS Reader's own Reddit sign-in declared in `plugin.yaml` with `hermes auth add rss-reader:reddit`, using Hermes's credentialed provider API instead of the separate Reddit plugin's credentials and token. The Services tab shows that sign-in's state.
+- **rss-reader:** The dashboard API no longer adds the plugins directory to the Python import path.
+- **rss-reader:** Save and Mute buttons in chat digests accept a press only from the person who requested the digest, and a digest with no known requester keeps only Open buttons.
+
 ## [hermes-next-steps 1.2.1] - 2026-12-09
 
 ### Fixed

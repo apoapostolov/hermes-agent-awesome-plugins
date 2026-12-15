@@ -45,6 +45,11 @@ _lock = threading.Lock()
 _run_bridge: Optional[Callable[..., str]] = None
 _enqueue_bridge: Optional[Callable[..., str]] = None
 
+#: Requester of each posted digest: (platform, chat_id, message_id) -> user id.
+#: Inline Save and Mute buttons are accepted only from this user.
+_requesters: dict[tuple[str, str, str], str] = {}
+_MAX_REQUESTERS = 256
+
 
 # ---------------------------------------------------------------------------
 # Blueprint
@@ -127,16 +132,17 @@ def _register_blueprint(ctx: Any) -> None:
 # ---------------------------------------------------------------------------
 
 def _tg_senders(native: Any) -> dict[str, Any]:
-    async def post(chat_id: str, thread_id: str, text: str, buttons: list) -> None:
+    async def post(chat_id: str, thread_id: str, text: str, buttons: list) -> str:
         from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
-        await native.bot.send_message(
+        sent = await native.bot.send_message(
             chat_id=chat_id,
             text=text[:_TG_TEXT_CAP],
             reply_markup=InlineKeyboardMarkup(_tg_rows(buttons)),
             message_thread_id=int(thread_id) if thread_id else None,
             disable_web_page_preview=True,
         )
+        return str(getattr(sent, "message_id", "") or "")
 
     async def edit(chat_id: str, message_id: str, text: str, buttons: Optional[list] = None) -> None:
         kwargs: dict[str, Any] = {
@@ -168,7 +174,7 @@ def _tg_rows(buttons: list) -> list:
 
 
 def _dc_senders(native: Any) -> dict[str, Any]:
-    async def post(chat_id: str, thread_id: str, text: str, buttons: list) -> None:
+    async def post(chat_id: str, thread_id: str, text: str, buttons: list) -> str:
         import discord
 
         channel = native.get_channel(int(chat_id))
@@ -185,7 +191,8 @@ def _dc_senders(native: Any) -> dict[str, Any]:
                     ))
                 else:
                     view.add_item(discord.ui.Button(label=label, url=url))
-        await channel.send(content=text[:_DC_TEXT_CAP], view=view)
+        sent = await channel.send(content=text[:_DC_TEXT_CAP], view=view)
+        return str(getattr(sent, "id", "") or "")
 
     async def edit(chat_id: str, message_id: str, text: str, buttons: Optional[list] = None) -> None:
         import discord
@@ -222,11 +229,14 @@ def _telegram_factory(native: Any, adapter: Any) -> None:
             if not data.startswith(_CALLBACK_PREFIX):
                 return
             message = getattr(query, "message", None)
+            user = getattr(query, "from_user", None)
             await _on_callback(
                 data,
                 chat_id=str(getattr(message, "chat_id", "") or ""),
                 message_id=str(getattr(message, "message_id", "") or ""),
                 ack=lambda note: query.answer(note),
+                platform="telegram",
+                actor_id=str(getattr(user, "id", "") or ""),
             )
         except Exception:
             # A broken button can never take the platform down.
@@ -250,11 +260,14 @@ def _discord_factory(native: Any, adapter: Any) -> None:
             if not custom_id.startswith(_CALLBACK_PREFIX):
                 return
             message = getattr(interaction, "message", None)
+            user = getattr(interaction, "user", None)
             await _on_callback(
                 custom_id,
                 chat_id=str(getattr(interaction, "channel_id", "") or ""),
                 message_id=str(getattr(message, "id", "") or ""),
                 ack=lambda note: interaction.response.send_message(note, ephemeral=True),
+                platform="discord",
+                actor_id=str(getattr(user, "id", "") or ""),
             )
         except Exception:
             pass
@@ -311,7 +324,7 @@ def _parse_articles(raw: str) -> list[dict[str, Any]]:
     return [row for row in articles if isinstance(row, dict)]
 
 
-def _render_digest(articles: list[dict[str, Any]], scope: str) -> tuple[str, list]:
+def _render_digest(articles: list[dict[str, Any]], scope: str, allow_actions: bool = True) -> tuple[str, list]:
     """Build the digest text plus one button row per article."""
     lines = [f"RSS digest ({scope}, {len(articles)} article{'s' if len(articles) != 1 else ''})", ""]
     buttons: list[list[tuple[str, str, str]]] = []
@@ -326,11 +339,12 @@ def _render_digest(articles: list[dict[str, Any]], scope: str) -> tuple[str, lis
         if url:
             lines.append(f"  {url}")
         if article_id and url:
-            buttons.append([
+            actions = [
                 ("Save", f"{_CALLBACK_PREFIX}s:{article_id}", ""),
                 ("Open", "", url),
                 ("Mute feed", f"{_CALLBACK_PREFIX}m:{article_id}", ""),
-            ])
+            ]
+            buttons.append(actions if allow_actions else [("Open", "", url)])
     hidden = len(articles) - _MAX_ARTICLES
     if hidden > 0:
         lines.append("")
@@ -358,19 +372,25 @@ def post_digest(scope: str = "unread", feed: str = "", limit: int = _MAX_ARTICLE
     platform = _session("HERMES_SESSION_PLATFORM")
     chat_id = _session("HERMES_SESSION_CHAT_ID")
     thread_id = _session("HERMES_SESSION_THREAD_ID")
+    requester = _session("HERMES_SESSION_USER_ID")
     sender = _senders.get(platform)
     if not platform or not chat_id or sender is None:
         text, _buttons = _render_digest(articles, scope)
         return text
 
-    text, buttons = _render_digest(articles, scope)
+    # Without a known requester the digest carries Open buttons only; Save and
+    # Mute stay unavailable so a group chat cannot change state for anyone.
+    allow_actions = bool(requester)
+    text, buttons = _render_digest(articles, scope, allow_actions=allow_actions)
     try:
         future = asyncio.run_coroutine_threadsafe(
             sender["post"](chat_id, thread_id, text, buttons), sender["loop"]
         )
-        future.result(timeout=_SEND_TIMEOUT)
+        message_id = str(future.result(timeout=_SEND_TIMEOUT) or "")
     except Exception as exc:
         return f"RSS digest could not post to {platform}: {exc.__class__.__name__}."
+    if allow_actions:
+        _remember_requester(platform, chat_id, message_id, requester)
     return f"RSS digest posted to {platform} ({len(articles[:_MAX_ARTICLES])} articles)."
 
 
@@ -381,7 +401,33 @@ def post_digest(scope: str = "unread", feed: str = "", limit: int = _MAX_ARTICLE
 _VERBS = {"s": "save", "m": "mute"}
 
 
-async def _on_callback(data: str, chat_id: str, message_id: str, ack) -> None:
+def _remember_requester(platform: str, chat_id: str, message_id: str, requester: str) -> None:
+    port = (platform, str(chat_id), str(message_id))
+    if not all(port) or not requester:
+        return
+    with _lock:
+        _requesters[port] = str(requester)
+        while len(_requesters) > _MAX_REQUESTERS:
+            _requesters.pop(next(iter(_requesters)), None)
+
+
+def _requester_allows(platform: str, chat_id: str, message_id: str, actor_id: str) -> bool:
+    if not (platform and chat_id and message_id and actor_id):
+        return False
+    with _lock:
+        requester = _requesters.get((platform, str(chat_id), str(message_id)))
+    return bool(requester) and requester == str(actor_id)
+
+
+async def _on_callback(
+    data: str,
+    chat_id: str,
+    message_id: str,
+    ack,
+    *,
+    platform: str = "",
+    actor_id: str = "",
+) -> None:
     """Act on one inline button press and refresh the message."""
     parts = data.split(":", 2)
     if len(parts) != 3 or not parts[2]:
@@ -389,6 +435,12 @@ async def _on_callback(data: str, chat_id: str, message_id: str, ack) -> None:
     verb, article_id = parts[1], parts[2]
     label = _VERBS.get(verb)
     if label is None or _enqueue_bridge is None:
+        return
+    if not _requester_allows(platform, chat_id, message_id, actor_id):
+        try:
+            await ack("Only the person who requested this digest can change it.")
+        except Exception:
+            pass
         return
     note = ""
     if label == "save":
@@ -408,8 +460,6 @@ async def _on_callback(data: str, chat_id: str, message_id: str, ack) -> None:
         pass
     if chat_id and message_id:
         try:
-            sender = _senders.get("telegram") or _senders.get("discord")
-            platform = "telegram" if "telegram" in _senders and sender is _senders.get("telegram") else "discord"
             sender = _senders.get(platform)
             if sender is not None:
                 await sender["edit"](chat_id, message_id, note or "Done.", buttons=[])

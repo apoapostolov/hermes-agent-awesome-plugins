@@ -268,7 +268,9 @@ def main() -> int:
 
     for match in re.finditer(r"^\s*(?:from|import)\s+hermes_cli[.\w]*", prod_py, re.M):
         line = prod_py.splitlines()[line_of(prod_py, match.start()) - 1]
-        if "plugin_events" in line or "secret_scope" in line:
+        if any(name in line for name in (
+            "plugin_events", "secret_scope", "plugin_provider_requests", "auth_constants",
+        )):
             continue
         found.add("FAIL", "rule-9", Path("."), 0, f"private hermes_cli import: {line.strip()[:70]}")
     schema_text = "\n".join(p.read_text(encoding="utf-8", errors="replace")

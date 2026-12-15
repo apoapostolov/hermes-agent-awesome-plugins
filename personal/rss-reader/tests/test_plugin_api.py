@@ -284,33 +284,38 @@ def test_fakeip_warning_is_logged_once_per_download(plugin_api, monkeypatch, cap
     assert all(row.levelno == logging.WARNING for row in warnings)
 
 
-class FakeRedditSession:
-    """Records the grant used and replays mocked Reddit listing responses."""
+class FakeProviderResponse:
+    """Minimal ProviderResponse shape returned by credentialed_provider_request."""
 
-    def __init__(self, responses, refresh=False):
-        self.responses = list(responses)
-        self.calls = []
-        self._refresh = refresh
+    def __init__(self, status, payload=None):
+        self.status = status
+        self._payload = payload
+        self.headers = {}
+        self.body = b""
 
-    @property
-    def has_refresh_token(self):
-        return self._refresh
+    def json(self):
+        if isinstance(self._payload, Exception):
+            raise self._payload
+        return self._payload
 
-    def request(self, method, path, params=None, app_only=False):
-        self.calls.append(
-            {
-                "method": method,
-                "path": path,
-                "params": dict(params or {}),
-                "app_only": app_only,
-            }
-        )
-        if not self.responses:
+
+def _patch_provider(monkeypatch, plugin_api, *responses):
+    """Stub the declared-sign-in request seam; every call is recorded, no network."""
+    calls = []
+    queue = list(responses)
+
+    def request(method, path, params=None):
+        calls.append({"method": method, "path": path, "params": dict(params or {})})
+        if not queue:
             raise AssertionError("unexpected extra Reddit read")
-        item = self.responses.pop(0)
+        item = queue.pop(0)
         if isinstance(item, Exception):
             raise item
         return item
+
+    monkeypatch.setattr(plugin_api, "_reddit_provider_request", request)
+    plugin_api._REDDIT_CACHE.clear()
+    return calls
 
 
 def _reddit_listing(count=25, start=0):
@@ -333,23 +338,6 @@ def _reddit_listing(count=25, start=0):
             }
         )
     return {"data": {"children": children}}
-
-
-def _patch_reddit(monkeypatch, plugin_api, session, creds=None):
-    """Stub the module loader so no real credential file is ever read."""
-    values = {
-        "client_id": "SENTINEL_CLIENT_ID",
-        "client_secret": "SENTINEL_SECRET_NEVER_EXPORT",
-        "user_agent": "rss-reader-test",
-    }
-    fake = SimpleNamespace(
-        load_credentials=lambda: dict(values if creds is None else creds),
-        Reddit=lambda creds: session,
-        RedditError=RuntimeError,
-    )
-    monkeypatch.setattr(plugin_api, "_reddit_client_module", lambda: fake)
-    plugin_api._REDDIT_CACHE.clear()
-    return values
 
 
 @pytest.mark.parametrize(
@@ -386,128 +374,58 @@ def test_reddit_atom_conversion_preserves_fields_and_is_well_formed(plugin_api):
     assert first.findtext("a:published", namespaces=ns).endswith("Z")
 
 
-def test_reddit_fetch_uses_app_only_when_logged_out(plugin_api, monkeypatch):
-    session = FakeRedditSession([_reddit_listing(2)])
-    _patch_reddit(monkeypatch, plugin_api, session)
+def test_reddit_fetch_reads_through_the_declared_oauth_path(plugin_api, monkeypatch):
+    calls = _patch_provider(monkeypatch, plugin_api, FakeProviderResponse(200, _reddit_listing(2)))
     result = plugin_api.fetch_reddit(
         plugin_api.FeedRequest(url="https://www.reddit.com/r/demo")
     )
     assert result["status"] == 200
     assert "<entry>" in result["text"]
     assert result["url"] == "https://oauth.reddit.com/r/demo/new"
-    assert session.calls == [
-        {
-            "method": "GET",
-            "path": "/r/demo/new",
-            "params": {"limit": 25},
-            "app_only": True,
-        }
-    ]
-
-
-def test_reddit_fetch_prefers_account_when_logged_in(plugin_api, monkeypatch):
-    session = FakeRedditSession([_reddit_listing(2)], refresh=True)
-    _patch_reddit(monkeypatch, plugin_api, session)
-    result = plugin_api._fetch_reddit(
-        plugin_api.FeedRequest(url="https://www.reddit.com/r/demo")
-    )
-    assert result["status"] == 200
-    assert [call["app_only"] for call in session.calls] == [False]
+    assert calls == [{"method": "GET", "path": "/r/demo/new", "params": {"limit": 25}}]
 
 
 @pytest.mark.parametrize(
-    "error, rate",
+    "status, expected",
     [
-        ("app token failed (400): invalid_client", False),
-        ("token refresh failed (400): invalid_grant", False),
-        ("Reddit API GET /r/demo/new -> 429: too many requests", True),
+        (401, "sign-in for RSS Reader expired"),
+        (403, "refused this read"),
+        (404, "private, banned or removed"),
+        (500, "could not provide this feed"),
     ],
 )
-def test_reddit_fetch_falls_back_to_app_only_on_auth_or_rate(
-    plugin_api, monkeypatch, error, rate
-):
-    """Account auth and rate refusals hand the read to the app-only grant."""
-    responses = [RuntimeError(error)] * 3 if rate else [RuntimeError(error)]
-    session = FakeRedditSession(responses + [_reddit_listing(1)], refresh=True)
-    _patch_reddit(monkeypatch, plugin_api, session)
-    with patch.object(plugin_api.time, "sleep") as sleep:
-        result = plugin_api._fetch_reddit(
-            plugin_api.FeedRequest(url="https://www.reddit.com/r/demo")
-        )
-    assert result["status"] == 200
-    assert [call["app_only"] for call in session.calls] == [False] * len(session.calls[:-1]) + [True]
-    assert [call.args[0] for call in sleep.call_args_list] == ([1, 2] if rate else [])
-
-
-@pytest.mark.parametrize(
-    "error, expected",
-    [
-        ("404 from Reddit: this subreddit is private", "private, banned or removed"),
-        ("403 from Reddit: insufficient scope", "refused this read"),
-        ("Reddit returned a broken body", "could not provide this feed"),
-    ],
-)
-def test_reddit_fetch_does_not_fall_back_on_hard_failures(
-    plugin_api, monkeypatch, error, expected
-):
-    """A clearly unavailable feed is reported, never retried on another grant."""
-    session = FakeRedditSession([RuntimeError(error)], refresh=True)
-    _patch_reddit(monkeypatch, plugin_api, session)
-    with pytest.raises(HTTPException) as exc:
-        plugin_api._fetch_reddit(
-            plugin_api.FeedRequest(url="https://www.reddit.com/r/demo")
-        )
-    assert expected in exc.value.detail
-    assert [call["app_only"] for call in session.calls] == [False]
-
-
-def test_reddit_fetch_reports_missing_app(plugin_api, monkeypatch):
-    session = FakeRedditSession([])
-    _patch_reddit(
-        monkeypatch,
-        plugin_api,
-        session,
-        creds={"client_id": "", "client_secret": "", "user_agent": "test"},
-    )
+def test_reddit_fetch_maps_provider_status_without_leaking(plugin_api, monkeypatch, status, expected):
+    _patch_provider(monkeypatch, plugin_api, FakeProviderResponse(status, {"error": "SENTINEL"}))
     with pytest.raises(HTTPException) as exc:
         plugin_api._fetch_reddit(
             plugin_api.FeedRequest(url="https://www.reddit.com/r/demo")
         )
     assert exc.value.status_code == 502
-    assert "No Reddit app" in exc.value.detail
+    assert expected in exc.value.detail
+    assert "SENTINEL" not in exc.value.detail
 
 
-def test_reddit_fetch_reports_expired_sign_in(plugin_api, monkeypatch):
-    session = FakeRedditSession(
-        [
-            RuntimeError("token refresh failed (400): invalid_grant"),
-            RuntimeError("401 from Reddit: unauthorized"),
-        ],
-        refresh=True,
+def test_reddit_rate_limit_retries_only_within_a_bounded_backoff(plugin_api, monkeypatch):
+    """A 429 backs off twice, then succeeds within the bound."""
+    calls = _patch_provider(
+        monkeypatch,
+        plugin_api,
+        FakeProviderResponse(429),
+        FakeProviderResponse(429),
+        FakeProviderResponse(200, _reddit_listing(1)),
     )
-    _patch_reddit(monkeypatch, plugin_api, session)
-    with pytest.raises(HTTPException) as exc:
-        plugin_api._fetch_reddit(
+    with patch.object(plugin_api.time, "sleep") as sleep:
+        result = plugin_api._fetch_reddit(
             plugin_api.FeedRequest(url="https://www.reddit.com/r/demo")
         )
-    assert "sign-in expired" in exc.value.detail
+    assert result["status"] == 200
+    assert len(calls) == 3
+    assert [call.args[0] for call in sleep.call_args_list] == [1, 2]
+    assert max(call.args[0] for call in sleep.call_args_list) <= 5
 
 
-def test_reddit_fetch_reports_private_subreddit(plugin_api, monkeypatch):
-    session = FakeRedditSession([RuntimeError("403 from Reddit: this subreddit is private")])
-    _patch_reddit(monkeypatch, plugin_api, session)
-    with pytest.raises(HTTPException) as exc:
-        plugin_api._fetch_reddit(
-            plugin_api.FeedRequest(url="https://www.reddit.com/r/private")
-        )
-    assert "private, banned or removed" in exc.value.detail
-
-
-def test_reddit_fetch_reports_rate_limit(plugin_api, monkeypatch):
-    session = FakeRedditSession(
-        [RuntimeError("Reddit API GET /r/demo/new -> 429: too many requests")] * 3
-    )
-    _patch_reddit(monkeypatch, plugin_api, session)
+def test_reddit_rate_limit_stops_after_the_retry_budget(plugin_api, monkeypatch):
+    _patch_provider(monkeypatch, plugin_api, *[FakeProviderResponse(429)] * 3)
     with patch.object(plugin_api.time, "sleep") as sleep, pytest.raises(HTTPException) as exc:
         plugin_api._fetch_reddit(
             plugin_api.FeedRequest(url="https://www.reddit.com/r/demo")
@@ -516,111 +434,99 @@ def test_reddit_fetch_reports_rate_limit(plugin_api, monkeypatch):
     assert [call.args[0] for call in sleep.call_args_list] == [1, 2]
 
 
-def test_reddit_rate_limit_retries_only_within_a_bounded_backoff(plugin_api, monkeypatch):
-    """A shared-budget refusal backs off twice, then a later 429 stops."""
-    session = FakeRedditSession(
-        [
-            RuntimeError("Shared Reddit rate budget exhausted; retry after 3 seconds"),
-            RuntimeError("Shared Reddit rate budget exhausted; retry after 3 seconds"),
-            _reddit_listing(1),
-        ]
-    )
-    _patch_reddit(monkeypatch, plugin_api, session)
-    with patch.object(plugin_api.time, "sleep") as sleep:
-        result = plugin_api._fetch_reddit(
-            plugin_api.FeedRequest(url="https://www.reddit.com/r/demo")
-        )
-    assert result["status"] == 200
-    assert len(session.calls) == 3
-    assert [call.args[0] for call in sleep.call_args_list] == [1, 2]
-    assert max(call.args[0] for call in sleep.call_args_list) <= 5
-
-
-def test_reddit_fetch_never_leaks_credentials(plugin_api, monkeypatch, caplog):
-    """Neither a success, a failure nor a log line carries app keys or tokens."""
-    session = FakeRedditSession([_reddit_listing(1)], refresh=True)
-    values = _patch_reddit(monkeypatch, plugin_api, session)
-    with caplog.at_level(logging.DEBUG):
-        result = plugin_api._fetch_reddit(
-            plugin_api.FeedRequest(url="https://www.reddit.com/r/demo")
-        )
-    assert all(secret not in repr(result) for secret in values.values())
-    assert all(secret not in row.getMessage() for row in caplog.records)
-
-    failure = FakeRedditSession(
-        [RuntimeError("403 from Reddit: insufficient scope")], refresh=True
-    )
-    _patch_reddit(monkeypatch, plugin_api, failure)
-    with pytest.raises(HTTPException) as exc:
-        plugin_api._fetch_reddit(
-            plugin_api.FeedRequest(url="https://www.reddit.com/r/demo")
-        )
-    assert all(secret not in exc.value.detail for secret in values.values())
-
-
 def test_reddit_cache_caps_reads_across_refreshes(plugin_api, monkeypatch):
-    session = FakeRedditSession([_reddit_listing(1)])
-    _patch_reddit(monkeypatch, plugin_api, session)
+    calls = _patch_provider(monkeypatch, plugin_api, FakeProviderResponse(200, _reddit_listing(1)))
     payload = plugin_api.FeedRequest(url="https://www.reddit.com/r/demo")
     first = plugin_api._fetch_reddit(payload)
     second = plugin_api._fetch_reddit(payload)
     assert first["text"] == second["text"]
-    assert len(session.calls) == 1
+    assert len(calls) == 1
 
 
-def test_reddit_credentials_never_reach_results_or_logs(plugin_api, monkeypatch, caplog):
-    session = FakeRedditSession([_reddit_listing(1)])
-    creds = _patch_reddit(monkeypatch, plugin_api, session)
-    with caplog.at_level(logging.DEBUG):
-        result = plugin_api.fetch_reddit(
-            plugin_api.FeedRequest(url="https://www.reddit.com/r/demo")
-        )
-    assert creds["client_id"] not in repr(result) + caplog.text
-    assert creds["client_secret"] not in repr(result) + caplog.text
+def test_reddit_provider_request_uses_rss_reader_declared_signin(plugin_api, monkeypatch):
+    """The request goes through credentialed_provider_request with provider 'reddit'."""
+    import sys
+    import types
 
-    failing = FakeRedditSession([RuntimeError("403 from Reddit: private")])
-    _patch_reddit(monkeypatch, plugin_api, failing, creds=creds)
-    with caplog.at_level(logging.DEBUG), pytest.raises(HTTPException) as exc:
-        plugin_api._fetch_reddit(
-            plugin_api.FeedRequest(url="https://www.reddit.com/r/demo")
-        )
-    assert creds["client_secret"] not in str(exc.value.detail) + caplog.text
+    calls = []
+    signed_in = type("ProviderNotSignedIn", (RuntimeError,), {})
+    auth_error = type("AuthError", (RuntimeError,), {"code": "oauth_client_id_missing"})
+
+    def fake_request(provider, method, url, **kwargs):
+        calls.append((provider, method, url, kwargs))
+        return FakeProviderResponse(200, {})
+
+    provider_module = types.ModuleType("hermes_cli.plugin_provider_requests")
+    provider_module.ProviderNotSignedIn = signed_in
+    provider_module.credentialed_provider_request = fake_request
+    auth_module = types.ModuleType("hermes_cli.auth_constants")
+    auth_module.AuthError = auth_error
+    host = types.ModuleType("hermes_cli")
+    host.plugin_provider_requests = provider_module
+    host.auth_constants = auth_module
+    with patch.dict(
+        sys.modules,
+        {
+            "hermes_cli": host,
+            "hermes_cli.plugin_provider_requests": provider_module,
+            "hermes_cli.auth_constants": auth_module,
+        },
+    ):
+        response = plugin_api._reddit_provider_request("GET", "/r/demo/new", {"limit": 25})
+        assert response.status == 200
+        assert calls[0][0] == "reddit"
+        assert calls[0][1] == "GET"
+        assert calls[0][2] == "https://oauth.reddit.com/r/demo/new?limit=25"
+
+        def not_signed_in(provider, method, url, **kwargs):
+            raise signed_in("Not signed in to reddit for plugin 'rss-reader'")
+
+        provider_module.credentialed_provider_request = not_signed_in
+        with pytest.raises(plugin_api._RedditFeedError) as exc:
+            plugin_api._reddit_provider_request("GET", "/r/demo/new")
+        assert "hermes auth add rss-reader:reddit" in exc.value.detail
+        assert exc.value.kind == "signin"
+
+        def missing_client(provider, method, url, **kwargs):
+            raise auth_error("RSS_READER_REDDIT_CLIENT_ID is not set")
+
+        provider_module.credentialed_provider_request = missing_client
+        with pytest.raises(plugin_api._RedditFeedError) as exc:
+            plugin_api._reddit_provider_request("GET", "/r/demo/new")
+        assert "RSS_READER_REDDIT_CLIENT_ID" in exc.value.detail
+        assert exc.value.kind == "config"
 
 
-def test_reddit_adapter_source_does_not_handle_credentials_itself():
-    """Token minting and secret reads stay in the Reddit plugin, both editions."""
+def test_reddit_reading_never_imports_the_reddit_plugin():
+    """Neither the import-path mutation nor the Reddit plugin's credential store is read."""
     for path in EDITIONS.values():
         source = path.read_text(encoding="utf-8")
-        assert "REDDIT_CLIENT_SECRET" not in source
-        assert "REDDIT_REFRESH_TOKEN" not in source
-        assert "grant_type" not in source
-        assert "https://www.reddit.com/r/{subreddit}/.rss" not in source
+        for forbidden in (
+            "sys.path",
+            "reddit.client",
+            "reddit.login",
+            "load_credentials",
+            "load_token",
+            "grant_type",
+        ):
+            assert forbidden not in source, (path, forbidden)
+        manifest = (path.parents[1] / "plugin.yaml").read_text(encoding="utf-8")
+        assert "id: reddit" in manifest
+        assert "authorize_url: https://www.reddit.com/api/v1/authorize" in manifest
+        assert "client_id_env: RSS_READER_REDDIT_CLIENT_ID" in manifest
+        assert "client_secret_env: RSS_READER_REDDIT_CLIENT_SECRET" in manifest
+        assert "- oauth.reddit.com" in manifest
+        assert "RSS_READER_REDDIT_CLIENT_SECRET" in manifest
 
 
 # --- Services tab: Reddit OAuth status and actions -------------------------
 
 
-def _service_client(monkeypatch, plugin_api, creds, token):
-    fake = SimpleNamespace(
-        load_credentials=lambda: dict(creds),
-        load_token=lambda: dict(token),
-    )
-    monkeypatch.setattr(plugin_api, "_reddit_client_module", lambda: fake)
-    return fake
-
-
 def test_reddit_service_status_has_no_secret_fields_or_values(plugin_api, monkeypatch):
-    creds = {
-        "client_id": "SENTINEL_CLIENT_ID",
-        "client_secret": "SENTINEL_SECRET_NEVER_EXPORT",
-        "user_agent": "rss-reader-test",
-    }
-    token = {"refresh_token": "SENTINEL_REFRESH_TOKEN", "username": "apo"}
-    _service_client(monkeypatch, plugin_api, creds, token)
+    _patch_provider(monkeypatch, plugin_api, FakeProviderResponse(200, {"name": "apo"}))
     result = plugin_api.reddit_service_status()
     assert result["badge"] == "Account connected"
     assert result["configured"] is True
-    assert result["public_reads"] is True
     assert result["logged_in"] is True
     assert result["username"] == "apo"
     forbidden = {
@@ -628,42 +534,32 @@ def test_reddit_service_status_has_no_secret_fields_or_values(plugin_api, monkey
         "config_file", "token_file", "config", "state", "code",
     }
     assert forbidden.isdisjoint(result)
-    text = repr(result)
-    for sentinel in ("SENTINEL_CLIENT_ID", "SENTINEL_SECRET_NEVER_EXPORT", "SENTINEL_REFRESH_TOKEN"):
-        assert sentinel not in text
+    assert "SENTINEL" not in repr(result)
 
 
 @pytest.mark.parametrize(
-    "configured, logged_in, expected",
+    "kind, logged_in, expected",
     [
-        (True, False, "App-only ready"),
-        (True, True, "Account connected"),
-        (False, False, "Not configured"),
+        ("signin", False, "Not signed in"),
+        ("config", False, "Not configured"),
+        ("sdk", False, "Unavailable"),
+        ("", True, "Account connected"),
     ],
 )
-def test_reddit_service_badge_follows_configured_and_login(
-    plugin_api, monkeypatch, configured, logged_in, expected
+def test_reddit_service_badge_follows_declared_signin(
+    plugin_api, monkeypatch, kind, logged_in, expected
 ):
-    _service_client(
-        monkeypatch,
-        plugin_api,
-        {"client_id": "id" if configured else "", "client_secret": "s" if configured else ""},
-        {"refresh_token": "t" if logged_in else "", "username": ""},
-    )
+    if kind:
+        _patch_provider(
+            monkeypatch,
+            plugin_api,
+            plugin_api._RedditFeedError(plugin_api._REDDIT_DETAILS.get(kind, "x"), kind),
+        )
+    else:
+        _patch_provider(monkeypatch, plugin_api, FakeProviderResponse(200, {"name": ""}))
     result = plugin_api.reddit_service_status()
+    assert result["logged_in"] is logged_in
     assert result["badge"] == expected
-    assert result["public_reads"] is configured
-
-
-def test_reddit_service_status_is_unavailable_when_plugin_cannot_load(plugin_api, monkeypatch):
-    def broken():
-        raise plugin_api._RedditFeedError("missing", "plugin")
-
-    monkeypatch.setattr(plugin_api, "_reddit_client_module", broken)
-    result = plugin_api.reddit_service_status()
-    assert result["badge"] == "Unavailable"
-    assert result["configured"] is False
-    assert result["logged_in"] is False
 
 
 def test_reddit_service_check_returns_only_a_mapped_state(plugin_api, monkeypatch):
@@ -686,52 +582,13 @@ def test_reddit_service_check_returns_only_a_mapped_state(plugin_api, monkeypatc
         assert "SENTINEL" not in repr(result)
 
 
-def test_reddit_service_login_routes_reuse_the_plugin_flow(plugin_api, monkeypatch):
-    calls = []
-
-    class FakeLogin:
-        def start(self):
-            calls.append("start")
-            return {
-                "status": "awaiting_approval",
-                "authorize_url": "https://www.reddit.com/api/v1/authorize?client_id=SENTINEL_CLIENT_ID&state=abc",
-                "expires_in_seconds": 900,
-                "state": "SENTINEL_STATE",
-                "redirect_uri": "SENTINEL_REDIRECT",
-                "listening_on": "SENTINEL_LISTENER",
-            }
-
-        def result(self):
-            calls.append("status")
-            return {
-                "status": "logged_in", "logged_in": True, "username": "apo",
-                "redirect_uri": "SENTINEL_REDIRECT", "token_file": "SENTINEL_PATH",
-            }
-
-        def logout(self):
-            calls.append("logout")
-            return {"status": "logged_out", "token_removed": True}
-
-    monkeypatch.setattr(plugin_api, "_reddit_login_module", lambda: FakeLogin())
-    started = plugin_api.reddit_service_login_start()
-    assert started["status"] == "awaiting_approval"
-    assert started["authorize_url"].startswith("https://www.reddit.com/")
-    assert "SENTINEL_STATE" not in repr(started)
-    assert "SENTINEL_REDIRECT" not in repr(started)
-    status = plugin_api.reddit_service_login_status()
-    assert status == {"status": "logged_in", "logged_in": True, "username": "apo"}
-    assert plugin_api.reddit_service_logout() == {
-        "status": "logged_out",
-        "message": plugin_api._REDDIT_SERVICE_MESSAGES["logged_out"],
-    }
-    assert calls == ["start", "status", "logout"]
-
-
-def test_reddit_service_route_source_has_no_credential_handling(plugin_api):
-    """Secret minting and raw config reads stay in the Reddit plugin."""
-    source = Path(plugin_api.__file__).read_text(encoding="utf-8")
-    block = source[source.index("def _reddit_service_badge"):]
-    for forbidden in ("grant_type", "client_secret =", "refresh_token =", "token_file"):
-        assert forbidden not in block
+def test_reddit_service_has_no_plugin_login_routes(plugin_api):
+    """Sign-in belongs to Hermes; the plugin exposes no login or logout routes."""
+    for name in (
+        "reddit_service_login_start",
+        "reddit_service_login_status",
+        "reddit_service_logout",
+    ):
+        assert not hasattr(plugin_api, name), name
     assert "March 2027" in plugin_api._REDDIT_SERVICE_API_NOTE
     assert "OAuth reads still work" in plugin_api._REDDIT_SERVICE_API_NOTE

@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import gzip
-import importlib
 import io
 import ipaddress
 import json
@@ -10,7 +9,6 @@ import logging
 import os
 import re
 import socket
-import sys
 import threading
 import time
 import zlib
@@ -18,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote, urljoin, urlparse
+from urllib.parse import quote, urlencode, urljoin, urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from xml.sax.saxutils import escape, quoteattr
 
@@ -335,11 +333,12 @@ class _RedditFeedError(Exception):
 
 
 _REDDIT_DETAILS = {
-    "plugin": "Reddit feeds need the Reddit plugin installed. Install it and run `hermes reddit setup`.",
-    "app": "No Reddit app is configured. Create a web app at https://www.reddit.com/prefs/apps and run `hermes reddit setup`.",
-    "expired": "The stored Reddit sign-in expired. Run `hermes reddit login` again.",
+    "sdk": "Reddit feeds need a Hermes with plugin OAuth sign-in support (0.22.3 or newer).",
+    "config": "Set RSS_READER_REDDIT_CLIENT_ID and RSS_READER_REDDIT_CLIENT_SECRET in this profile's .env, then run `hermes auth add rss-reader:reddit`.",
+    "signin": "Reddit feeds need your Reddit sign-in for RSS Reader. Run `hermes auth add rss-reader:reddit`.",
+    "expired": "The Reddit sign-in for RSS Reader expired or was revoked. Run `hermes auth add rss-reader:reddit` again.",
     "private": "That subreddit is private, banned or removed, so it has no public feed.",
-    "forbidden": "Reddit refused this read. Check the app's scopes with `hermes reddit status`.",
+    "forbidden": "Reddit refused this read. Sign in again with `hermes auth add rss-reader:reddit` so the app grant has the read scope.",
     "rate": "Reddit rate-limited this feed. Wait a few seconds, then refresh again.",
     "failed": "Reddit could not provide this feed. No articles were fetched.",
 }
@@ -347,11 +346,9 @@ _REDDIT_DETAILS = {
 
 def _reddit_error_kind(exc: Exception) -> str:
     text = str(exc).lower()
-    if "app token failed" in text or "no reddit app" in text or "client id" in text:
-        return "app"
     if "rate" in text or "429" in text or "retry after" in text or "budget exhausted" in text:
         return "rate"
-    if "refresh" in text or "invalid_grant" in text or "401" in text:
+    if "refresh" in text or "invalid_grant" in text or "revoked" in text or "401" in text:
         return "expired"
     if "404" in text or "banned" in text or "private" in text or "removed" in text:
         return "private"
@@ -360,18 +357,35 @@ def _reddit_error_kind(exc: Exception) -> str:
     return "failed"
 
 
-def _reddit_client_module():
-    """Import the Reddit plugin's client; secrets stay in that plugin's store."""
-    plugins = _hermes_home() / "plugins"
-    if not (plugins / "reddit" / "client.py").is_file():
-        raise _RedditFeedError(_REDDIT_DETAILS["plugin"], "plugin")
-    root = str(plugins)
-    if root not in sys.path:
-        sys.path.insert(0, root)
+def _reddit_provider_request(method: str, path: str, params: dict[str, object] | None = None):
+    """One Reddit API call through RSS Reader's own declared OAuth sign-in.
+
+    Hermes attaches the bearer and refreshes the grant; this plugin never reads,
+    stores or refreshes a Reddit credential.
+    """
     try:
-        return importlib.import_module("reddit.client")
-    except (ImportError, OSError, RuntimeError) as exc:
-        raise _RedditFeedError(_REDDIT_DETAILS["plugin"], "plugin") from exc
+        from hermes_cli.auth_constants import AuthError
+        from hermes_cli.plugin_provider_requests import (
+            ProviderNotSignedIn,
+            credentialed_provider_request,
+        )
+    except ImportError as exc:
+        raise _RedditFeedError(_REDDIT_DETAILS["sdk"], "sdk") from exc
+    url = "https://oauth.reddit.com" + path
+    if params:
+        url += "?" + urlencode(params)
+    try:
+        return credentialed_provider_request("reddit", method, url, timeout=20.0)
+    except ProviderNotSignedIn as exc:
+        raise _RedditFeedError(_REDDIT_DETAILS["signin"], "signin") from exc
+    except AuthError as exc:
+        code = str(getattr(exc, "code", "") or "")
+        if code in {"oauth_client_id_missing", "oauth_client_secret_missing"}:
+            raise _RedditFeedError(_REDDIT_DETAILS["config"], "config") from exc
+        raise _RedditFeedError(_REDDIT_DETAILS["expired"], "expired") from exc
+    except Exception as exc:  # noqa: BLE001 - provider failures are mapped without their text
+        kind = _reddit_error_kind(exc)
+        raise _RedditFeedError(_REDDIT_DETAILS.get(kind, _REDDIT_DETAILS["failed"]), kind) from exc
 
 
 def _xml_value(value: object, limit: int) -> str:
@@ -454,38 +468,37 @@ def _reddit_listing_to_atom(subreddit: str, listing: dict) -> str:
 
 
 def _reddit_oauth_listing(subreddit: str) -> dict:
-    """One public-subreddit read through the configured Reddit plugin."""
-    module = _reddit_client_module()
-    creds = module.load_credentials()
-    if not creds.get("client_id") or not creds.get("client_secret"):
-        raise _RedditFeedError(_REDDIT_DETAILS["app"], "app")
-    session = module.Reddit(creds=creds)
+    """One subreddit read through RSS Reader's own Reddit sign-in."""
     path = f"/r/{subreddit}/new"
     params = {"limit": _REDDIT_FEED_LIMIT}
-
-    def read(app_only: bool) -> dict:
-        # The Reddit client backs off its own 429s; this layer covers a shared
-        # budget refusal before that loop and stays bounded at two retries.
-        for attempt in range(3):
-            try:
-                return session.request("GET", path, params=params, app_only=app_only)
-            except Exception as exc:  # noqa: BLE001 - Reddit failures are mapped
-                kind = _reddit_error_kind(exc)
-                if kind == "rate" and attempt < 2:
-                    time.sleep(min(2 ** attempt, 5))
-                    continue
-                raise _RedditFeedError(_REDDIT_DETAILS[kind], kind) from exc
-        raise _RedditFeedError(_REDDIT_DETAILS["rate"], "rate")  # pragma: no cover
-
-    if session.has_refresh_token:
-        # A signed-in account has its own quota, so read with its grant first.
-        # Only an auth or rate refusal justifies falling back to the shared app.
+    # A 429 or a rate refusal backs off twice and stays bounded.
+    for attempt in range(3):
         try:
-            return read(False)
+            response = _reddit_provider_request("GET", path, params)
         except _RedditFeedError as exc:
-            if exc.kind not in {"app", "expired", "rate"}:
-                raise
-    return read(True)
+            if exc.kind == "rate" and attempt < 2:
+                time.sleep(min(2 ** attempt, 5))
+                continue
+            raise
+        status = int(getattr(response, "status", 0) or 0)
+        if status == 429 and attempt < 2:
+            time.sleep(min(2 ** attempt, 5))
+            continue
+        if status == 200:
+            try:
+                return response.json()
+            except ValueError as exc:
+                raise _RedditFeedError(_REDDIT_DETAILS["failed"], "failed") from exc
+        if status == 401:
+            raise _RedditFeedError(_REDDIT_DETAILS["expired"], "expired")
+        if status == 403:
+            raise _RedditFeedError(_REDDIT_DETAILS["forbidden"], "forbidden")
+        if status == 404:
+            raise _RedditFeedError(_REDDIT_DETAILS["private"], "private")
+        if status == 429:
+            raise _RedditFeedError(_REDDIT_DETAILS["rate"], "rate")
+        raise _RedditFeedError(_REDDIT_DETAILS["failed"], "failed")
+    raise _RedditFeedError(_REDDIT_DETAILS["rate"], "rate")  # pragma: no cover
 
 
 def _fetch_reddit(payload: FeedRequest) -> dict[str, str | int]:
@@ -525,29 +538,47 @@ def fetch_reddit(payload: FeedRequest) -> dict[str, str | int]:
     except (HTTPError, URLError, TimeoutError, OSError) as exc:
         raise HTTPException(status_code=502, detail=f"Reddit download failed: {exc}") from exc
 # Reddit service status for the Services settings tab. Every value here is a
-# boolean or a display name; app keys and tokens stay in the Reddit plugin.
+# boolean or a display name; Hermes owns the token and the plugin never sees it.
 _REDDIT_SERVICE_API_NOTE = (
     "Public RSS is retired, OAuth reads still work. This is a bridge until "
     "Data API access ends in March 2027."
 )
 _REDDIT_SERVICE_MESSAGES = {
-    "success": "Public subreddit read succeeded.",
-    "failure": "Public subreddit read failed.",
+    "success": "Reddit read succeeded.",
+    "failure": "Reddit read failed.",
     "rate": "Reddit rate-limited this read. Wait a few seconds and try again.",
-    "login_failed": "Sign-in failed. Check the Reddit plugin's app setup and try again.",
-    "logged_out": "Signed out of Reddit. Public reads still work.",
-    "unavailable": "The Reddit plugin is not available.",
+    "unavailable": "Reddit sign-in is not available in this Hermes.",
 }
 
 
 def _reddit_service_badge(status: dict) -> str:
     if not status.get("plugin"):
         return "Unavailable"
-    if not status.get("configured"):
-        return "Not configured"
     if status.get("logged_in"):
         return "Account connected"
-    return "App-only ready"
+    if not status.get("configured"):
+        return "Not configured"
+    return "Not signed in"
+
+
+def _reddit_account_probe() -> tuple[bool, str | None, str]:
+    """Read the profile name through the declared sign-in; returns (logged_in, username, kind)."""
+    try:
+        response = _reddit_provider_request("GET", "/api/v1/me")
+    except _RedditFeedError as exc:
+        return False, None, exc.kind
+    except Exception:  # noqa: BLE001 - status never carries exception text
+        return False, None, "failed"
+    if int(getattr(response, "status", 0) or 0) != 200:
+        return False, None, "expired"
+    try:
+        payload = response.json()
+    except ValueError:
+        payload = {}
+    username = None
+    if isinstance(payload, dict):
+        username = str(payload.get("name") or "")[:64] or None
+    return True, username, ""
 
 
 def _reddit_service_snapshot() -> dict:
@@ -561,19 +592,14 @@ def _reddit_service_snapshot() -> dict:
         "badge": "Unavailable",
         "api_note": _REDDIT_SERVICE_API_NOTE,
     }
-    try:
-        module = _reddit_client_module()
-        creds = module.load_credentials()
-        token = module.load_token()
-    except Exception:  # noqa: BLE001 - a broken plugin is reported as unavailable
+    logged_in, username, kind = _reddit_account_probe()
+    if kind == "sdk":
         return dict(unavailable)
-    configured = bool(creds.get("client_id") and creds.get("client_secret"))
-    username = str(token.get("username") or "")[:64] or None
     snapshot = {
         "plugin": True,
-        "configured": configured,
-        "public_reads": configured,
-        "logged_in": bool(token.get("refresh_token")),
+        "configured": kind != "config",
+        "public_reads": False,
+        "logged_in": logged_in,
         "username": username,
         "api_note": _REDDIT_SERVICE_API_NOTE,
     }
@@ -597,66 +623,6 @@ def reddit_service_check() -> dict:
     except Exception:  # noqa: BLE001 - the response never carries exception text
         state = "failure"
     return {"state": state, "message": _REDDIT_SERVICE_MESSAGES[state]}
-
-
-def _reddit_login_module():
-    try:
-        _reddit_client_module()
-        return importlib.import_module("reddit.login")
-    except Exception as exc:  # noqa: BLE001
-        raise HTTPException(
-            status_code=503, detail=_REDDIT_SERVICE_MESSAGES["unavailable"]
-        ) from exc
-
-
-@router.post("/reddit-service/login/start")
-def reddit_service_login_start() -> dict:
-    """Reuse the Reddit plugin's loopback OAuth flow; return only the consent URL."""
-    login = _reddit_login_module()
-    try:
-        started = login.start()
-    except Exception as exc:  # noqa: BLE001
-        raise HTTPException(
-            status_code=400, detail=_REDDIT_SERVICE_MESSAGES["login_failed"]
-        ) from exc
-    url = str(started.get("authorize_url") or "")
-    if not url.startswith("https://www.reddit.com/"):
-        raise HTTPException(
-            status_code=502, detail=_REDDIT_SERVICE_MESSAGES["login_failed"]
-        )
-    return {
-        "status": str(started.get("status") or "awaiting_approval"),
-        "authorize_url": url,
-        "expires_in_seconds": int(started.get("expires_in_seconds") or 900),
-    }
-
-
-@router.get("/reddit-service/login/status")
-def reddit_service_login_status() -> dict:
-    login = _reddit_login_module()
-    try:
-        result = login.result()
-    except Exception as exc:  # noqa: BLE001
-        raise HTTPException(
-            status_code=400, detail=_REDDIT_SERVICE_MESSAGES["login_failed"]
-        ) from exc
-    return {
-        "status": str(result.get("status") or "idle"),
-        "logged_in": bool(result.get("logged_in")),
-        "username": str(result.get("username") or "")[:64] or None,
-    }
-
-
-@router.post("/reddit-service/logout")
-def reddit_service_logout() -> dict:
-    login = _reddit_login_module()
-    try:
-        login.logout()
-    except Exception as exc:  # noqa: BLE001
-        raise HTTPException(
-            status_code=400, detail=_REDDIT_SERVICE_MESSAGES["login_failed"]
-        ) from exc
-    return {"status": "logged_out", "message": _REDDIT_SERVICE_MESSAGES["logged_out"]}
 
 
 @router.post("/article")

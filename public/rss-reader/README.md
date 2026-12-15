@@ -5,7 +5,7 @@
   <p>Folders, mute and search, reader-mode capture, YouTube and Substack feeds, optional Hermes tools, and an optional headline ticker.</p>
   <p>
     <a href="https://github.com/NousResearch/hermes-agent"><img src="https://img.shields.io/badge/Hermes%20Desktop-plugin-6f42c1" alt="Hermes Desktop plugin" /></a>
-    <a href="plugin.yaml"><img src="https://img.shields.io/badge/version-1.3.0-2ea44f" alt="Version 1.3.0" /></a>
+    <a href="plugin.yaml"><img src="https://img.shields.io/badge/version-1.3.1-2ea44f" alt="Version 1.3.1" /></a>
     <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license" /></a>
   </p>
 </div>
@@ -24,8 +24,8 @@
 
 ## What You Can Do
 
-- Subscribe to RSS 2.0 and Atom feeds, plus Reddit `r/...` communities, YouTube channels and playlists, and Substack pages. Reddit feeds need the configured Reddit app (run `hermes reddit setup`). The `r/name` shortcut still works. This bridge retires before March 2027. Starter pills help fill common sources, including YouTube and Substack.
-- Check Reddit sign-in from **Settings → Services**. Public subreddits work without signing in; the Services tab shows whether the Reddit app is ready and offers Check connection, Reddit settings, and sign-in actions.
+- Subscribe to RSS 2.0 and Atom feeds, plus Reddit `r/...` communities, YouTube channels and playlists, and Substack pages. Reddit feeds use RSS Reader's own Reddit sign-in (set `RSS_READER_REDDIT_CLIENT_ID` and `RSS_READER_REDDIT_CLIENT_SECRET` in your profile `.env`, then run `hermes auth add rss-reader:reddit`). The `r/name` shortcut still works. This bridge retires before March 2027. Starter pills help fill common sources, including YouTube and Substack.
+- Check Reddit sign-in from **Settings → Services**. The Services tab shows whether RSS Reader's Reddit sign-in is connected and offers a connection check. Hermes stores and refreshes the grant, so the plugin never receives the token.
 - Organize with folders and nested folders. Move feeds between them.
 - Work from unread, saved, feed, folder, mute, and search views without losing the article you have open.
 - Capture full articles into reader mode (images and tables kept when useful).
@@ -59,7 +59,7 @@ In Unread view, a selected story is marked read after one second but stays visib
 
 ## Install
 
-Requires [Hermes Agent](https://github.com/NousResearch/hermes-agent) **0.21.0 or newer**.
+Requires [Hermes Agent](https://github.com/NousResearch/hermes-agent) **0.22.3 or newer**.
 
 ```bash
 hermes plugins pack install https://raw.githubusercontent.com/apoapostolov/hermes-agent-awesome-plugins/main/hermes-pack.yaml
@@ -79,7 +79,7 @@ Desktop reader plus a local Python API for feed, article, grading, and preferenc
 
 - Subscriptions, articles, read/saved state, summaries, and folders stay in the local library.
 - Feed and article downloads are bounded. Public HTTP(S) only; no embedded credentials; private hosts blocked.
-- Reddit feeds need the Reddit plugin and its configured app. Reads are paced and cached, and support ends before March 2027.
+- Reddit feeds need RSS Reader's Reddit sign-in through Hermes (`hermes auth add rss-reader:reddit`). Reads are paced and cached, and support ends before March 2027.
 - An entry may be excerpt-only; full capture depends on the original page.
 - Small images (largest dimension 480 px or less) stay capped beside text. Larger images keep reading width.
 - Saved stories survive feed removal. Paywall bypass services are not used.

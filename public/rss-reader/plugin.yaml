@@ -1,10 +1,30 @@
 name: "rss-reader"
-version: 1.3.0
-description: "Full-featured RSS reader page with reader-mode article capture, subscriptions edit mode with drag reorder, mute rules, saved searches, AI summaries and source checks, Google Reader style keyboard shortcuts, and an optional animated headline ticker with grade colors and tag pills. Reddit feeds require the configured Reddit app and are scheduled for retirement before March 2027."
+version: 1.3.1
+description: "Full-featured RSS reader page with reader-mode article capture, subscriptions edit mode with drag reorder, mute rules, saved searches, AI summaries and source checks, Google Reader style keyboard shortcuts, and an optional animated headline ticker with grade colors and tag pills. Reddit feeds use RSS Reader's own Reddit sign-in through Hermes (`hermes auth add rss-reader:reddit`) and are scheduled for retirement before March 2027."
 author: Apostol Apostolov
 license: MIT
 manifest_version: 2
 api_version: 1
+requires_hermes: ">=0.22.3"
+optional_env:
+  - name: RSS_READER_REDDIT_CLIENT_ID
+    description: "Reddit app client ID for RSS Reader's Reddit sign-in."
+  - name: RSS_READER_REDDIT_CLIENT_SECRET
+    description: "Reddit app client secret for RSS Reader's Reddit sign-in."
+    secret: true
+oauth:
+  - id: reddit
+    authorize_url: https://www.reddit.com/api/v1/authorize
+    token_url: https://www.reddit.com/api/v1/access_token
+    scopes:
+      - identity
+      - read
+    client_id_env: RSS_READER_REDDIT_CLIENT_ID
+    client_secret_env: RSS_READER_REDDIT_CLIENT_SECRET
+    hosts:
+      - oauth.reddit.com
+    authorize_params:
+      duration: permanent
 homepage: https://github.com/apoapostolov/hermes-agent-awesome-plugins/tree/main/public/rss-reader
 tags:
   - desktop

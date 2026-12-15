@@ -4714,13 +4714,13 @@ function rssSettingsTabIndex(key, current, count) {
 }
 function redditServiceBadge(status) {
   if (!status || !status.plugin) return "Unavailable";
-  if (!status.configured) return "Not configured";
   if (status.logged_in) return "Account connected";
-  return "App-only ready";
+  if (!status.configured) return "Not configured";
+  return "Not signed in";
 }
 function redditServiceBadgeVariant(status) {
   const label = redditServiceBadge(status);
-  if (label === "Account connected" || label === "App-only ready") return "success";
+  if (label === "Account connected") return "success";
   return "muted";
 }
 function redditServiceRows(status) {
@@ -4729,17 +4729,13 @@ function redditServiceRows(status) {
     ? "Signed in" + (value.username ? " as " + String(value.username).slice(0, 64) : "")
     : "Not signed in";
   return [
-    { label: "App credentials", value: value.configured ? "Configured" : "Not configured" },
-    { label: "Public reads", value: value.public_reads ? "Available without login" : "Unavailable" },
-    { label: "Account", value: account },
+    { label: "Reddit sign-in", value: account },
+    { label: "Reads", value: value.logged_in ? "Use your Reddit sign-in" : "Sign-in required" },
     { label: "Reddit API access", value: "Bridge, retires March 2027" }
   ];
 }
 function redditServiceActions(status) {
-  const value = status || {};
-  const actions = ["check", "settings"];
-  if (value.plugin && value.configured) actions.push(value.logged_in ? "logout" : "login");
-  return actions;
+  return ["check"];
 }
 function redditServiceApiNote() {
   return "Public RSS is retired, OAuth reads still work. This is a bridge until Data API access ends in March 2027.";
@@ -4896,7 +4892,6 @@ function ReaderProfile({ ctx, owner }) {
   const [serviceStatus, setServiceStatus] = useState(null);
   const [serviceBusy, setServiceBusy] = useState("");
   const [serviceMessage, setServiceMessage] = useState("");
-  const [loginUrl, setLoginUrl] = useState("");
   useEffect(() => {
     if (!settingsOpen || settingsTab !== "services") return;
     let live = true;
@@ -4906,38 +4901,6 @@ function ReaderProfile({ ctx, owner }) {
     );
     return () => { live = false; };
   }, [settingsOpen, settingsTab]);
-  useEffect(() => {
-    if (!loginUrl) return;
-    let live = true;
-    let ticks = 0;
-    const poll = async () => {
-      if (!live) return;
-      try {
-        const result = await rssRest("/reddit-service/login/status", { method: "GET" });
-        if (!live) return;
-        if (result && result.status === "logged_in") {
-          setServiceStatus(previous => ({ ...(previous || {}), logged_in: true, username: result.username || null }));
-          setServiceMessage("Signed in" + (result.username ? " as " + result.username : "") + ".");
-          setLoginUrl("");
-          return;
-        }
-        if (result && result.status === "failed") {
-          setServiceMessage("Sign-in failed. Try again.");
-          setLoginUrl("");
-          return;
-        }
-      } catch {
-        // A gateway error is not a failed login: keep polling within the bound.
-      }
-      if (++ticks >= 60) {
-        if (live) { setServiceMessage("Sign-in timed out. Try again."); setLoginUrl(""); }
-        return;
-      }
-      window.setTimeout(() => { if (live) void poll(); }, 2000);
-    };
-    void poll();
-    return () => { live = false; };
-  }, [loginUrl]);
   const loadServiceStatus = async () => {
     try {
       setServiceStatus((await rssRest("/reddit-service/status", { method: "GET" })) || null);
@@ -4956,38 +4919,6 @@ function ReaderProfile({ ctx, owner }) {
     } finally {
       setServiceBusy("");
       void loadServiceStatus();
-    }
-  };
-  const openRedditSettings = () => {
-    if (typeof host.navigate === "function") host.navigate("/settings?tab=plugins&plugin=reddit");
-  };
-  const startRedditLogin = async () => {
-    setServiceBusy("login");
-    setServiceMessage("Starting Reddit sign-in...");
-    try {
-      const started = await rssRest("/reddit-service/login/start", { method: "POST" });
-      const url = String((started && started.authorize_url) || "");
-      if (!/^https:\/\/(www\.)?reddit\.com\//.test(url)) throw new Error("Reddit did not return a consent URL.");
-      setLoginUrl(url);
-      void ctx.os.openExternal(url);
-      setServiceMessage("Approve in the browser, then return here. Sign-in is checked automatically.");
-    } catch (error) {
-      setServiceMessage("Could not start Reddit sign-in: " + redditServiceErrorText(error));
-    } finally {
-      setServiceBusy("");
-    }
-  };
-  const logoutReddit = async () => {
-    setServiceBusy("logout");
-    setServiceMessage("Signing out of Reddit...");
-    try {
-      const result = await rssRest("/reddit-service/logout", { method: "POST" });
-      setServiceMessage(result && result.message ? result.message : "Signed out of Reddit.");
-      await loadServiceStatus();
-    } catch (error) {
-      setServiceMessage("Could not sign out: " + redditServiceErrorText(error));
-    } finally {
-      setServiceBusy("");
     }
   };
   const [settings, setSettings] = useState(() => readSettings(ctx, owner));
@@ -6144,7 +6075,7 @@ function ReaderProfile({ ctx, owner }) {
             ] }),
             jsx("p", {
               className: "rss-service-copy",
-              children: "RSS Reader reads public subreddits through the Reddit plugin's saved app. No client secret or refresh token is stored or shown here. Sign in only for private data or writes."
+              children: "RSS Reader reads subreddits through its own Reddit sign-in, stored and refreshed by Hermes. The plugin never receives the token. Sign in or refresh the grant from a terminal with `hermes auth add rss-reader:reddit`."
             }),
             jsxs("div", {
               className: "rss-service-grid",
@@ -6167,17 +6098,8 @@ function ReaderProfile({ ctx, owner }) {
                 onClick: checkRedditConnection,
                 children: serviceBusy === "check" ? "Checking..." : "Check connection"
               }),
-              jsx(Button, { type: "button", variant: "outline", onClick: openRedditSettings, children: "Open Reddit settings" }),
-              redditServiceActions(serviceStatus).includes("login") && jsx(Button, {
-                type: "button", variant: "ghost", disabled: !!serviceBusy, onClick: startRedditLogin,
-                children: serviceBusy === "login" ? "Signing in..." : "Log in"
-              }),
-              redditServiceActions(serviceStatus).includes("logout") && jsx(Button, {
-                type: "button", variant: "ghost", disabled: !!serviceBusy, onClick: logoutReddit,
-                children: serviceBusy === "logout" ? "Signing out..." : "Log out"
-              })
             ] }),
-            jsx("p", { className: "rss-muted rss-small", children: "Check connection performs one public subreddit read and reports only success, failure or rate-limit state." }),
+            jsx("p", { className: "rss-muted rss-small", children: "Check connection performs one Reddit read and reports only success, failure or rate-limit state." }),
             serviceMessage && jsx("p", { className: "rss-service-message", role: "status", children: serviceMessage })
           ] })
         ]
