@@ -1,10 +1,20 @@
+## [voice-gate 1.4.8] - 2026-12-15
+
+### Added
+
+- **voice-gate:** The personal edition gains **Quiet mode** and its **Quiet mode file allowlist**, the two settings the listed edition shipped in 1.4.7. With quiet mode on, the turn gate checks only the changed files that match an allowlist row, and the nudge names the rule families that fired without describing the review or quoting the document. A line is read verbatim, a row matches the file name, the whole path, or any folder suffix, `*` stays inside one folder and `**` spans folders, and an empty allowlist checks every changed file. Both settings are off by default.
+
+- **voice-gate:** The personal edition adds **Scheduled and headless runs** (`unattended_mode`, default `log`). A scheduled or headless turn logs its findings and finishes with the answer it already had, and setting `unattended_mode` to `review` keeps the interactive nudge. An answer of `[SILENT]` is never reviewed in either mode.
+
+### Fixed
+
+- **voice-gate:** A `voice_gate_review` plan is recorded without crashing. `diagnostics.summary` treated the check mapping returned by `action=plan` as a list and raised `KeyError: slice(...)` on every call.
+
 ## [Unreleased]
 
 ### Added
 
 - **voice-gate:** Version `1.4.7` adds **Quiet mode** and **Quiet mode file allowlist**, two off-by-default settings in the listed edition. With quiet mode on, the turn gate checks only changed files that match an allowlist row, and its nudge names the rule families that fired, asks for the edit, and leaves both the review description and any text from the document out of the reply. Write one glob per line; a row is read verbatim, so `#`, commas and semicolons stay part of the name, and it matches the file name, the whole path, or any folder suffix. A single `*` stays inside one folder and `**` spans folders, so `Sermon/**` covers that tree while `Sermon/*.md` covers only its top level. An empty allowlist checks every changed file, and quiet mode off keeps the wording, scope and behaviour of 1.4.6 exactly. Both editions carry quiet mode in 1.4.7.
-
-- **voice-gate:** The personal edition adds **Scheduled and headless runs** (`unattended_mode`, default `log`). A scheduled or headless turn no longer spends a review turn: findings go to the plugin log and the run finishes with its answer. An answer of `[SILENT]` is never reviewed in either mode, and setting `unattended_mode` to `review` keeps the interactive nudge.
 
 - **hermes-next-steps:** The `Multi-Step Grill Interviws` setting, off by default, gates `next_steps_grill`, `/grill-me`, the bundled interview skill and the grill prompt rule; a written `::grill` directive is removed while the setting is off.
 
@@ -15,7 +25,6 @@
 - **hermes-next-steps:** The Proceed setting is now labelled `Proceed Button on simple next step`; its default and behavior stay the same.
 ### Fixed
 
-- **voice-gate:** The personal edition records a `voice_gate_review` plan without crashing. `diagnostics.summary` treated the check mapping returned by `action=plan` as a list and raised `KeyError: slice(...)` on every call.
 - **sidebar-manager:** The Inbox rail row now toggles hide/show in edit mode instead of opening the Inbox page.
 - **sidebar-manager:** Rail ids now come from stable rail attributes and registered ids, so translated labels and custom dashboard pages still toggle in edit mode.
 

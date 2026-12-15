@@ -29,7 +29,7 @@
 ## Latest plugin update
 **Next Steps 1.2.1** (**UPDATED TO HERMES AGENT DESKTOP DEC-2026 RELEASE**) makes **Carry unanswered options forward** take effect when you turn it off. With the setting off, carried options no longer appear on new replies, and a next-step block that held only those options is removed instead of leaving an empty chip strip. Turning the setting back on keeps the carry behavior from earlier releases, and replies already stored in a chat are not rewritten. Install the pack for personal, or install `public/hermes-next-steps` by URL, then reload the window.
 
-**Voice Gate 1.4.7** adds **Quiet mode** and a **Quiet mode file allowlist** so the turn gate checks only the changed files you name and its nudge asks for the edit without describing the review or quoting the document in the reply, with both settings off by default so an install that leaves them alone behaves as in 1.4.6, and you install `public/voice-gate` by URL for the new settings, or the personal edition from your own source, then reload the window.
+**Voice Gate 1.4.8** gives the personal edition **Quiet mode**, the **Quiet mode file allowlist** and **Scheduled and headless runs** (`unattended_mode`, default `log`). A personal install can narrow the turn gate to the files it names, keep the findings in the plugin log when a scheduled turn has nobody to act on them, and skip any answer of `[SILENT]`. This release also records the `voice_gate_review` plan without the `diagnostics.summary` crash. Install `personal/voice-gate` from your own source, or `public/voice-gate` by URL, then reload the window.
 
 ---
 
