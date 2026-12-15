@@ -11,6 +11,7 @@ Exit code 0 means every check passed.
 from __future__ import annotations
 
 import importlib.util
+import logging
 import os
 import sys
 import tempfile
@@ -356,6 +357,9 @@ def main() -> int:
     check("the rows survive intact",
           module._only_paths() == ["Sermon/Plan#1.md", "Sermon/June, July.md", "Notes; Drafts.md"],
           str(module._only_paths()))
+    ctx.config["only_paths"] = '"Quoted Plan.md"\n  Indented Note.md\n\n   \n'
+    check("quoted and indented rows are read verbatim",
+          module._only_paths() == ['"Quoted Plan.md"', "  Indented Note.md"], str(module._only_paths()))
     ctx.config.update({"quiet": False, "only_paths": None})
 
     # ---- a silent answer and a scheduled or headless run are not nudged into a review
@@ -368,15 +372,27 @@ def main() -> int:
                                        final_response="The answer.")))
     previous_cron = os.environ.get("HERMES_CRON_SESSION")
     os.environ["HERMES_CRON_SESSION"] = "1"
+    records: list[str] = []
+
+    class _Capture(logging.Handler):
+        def emit(self, record):
+            records.append(record.getMessage())
+
+    capture = _Capture()
+    module.log.addHandler(capture)
     try:
         check("an unattended run logs instead of nudging",
               ctx.hooks["pre_verify"](attempt=0, changed_paths=[str(daily)], session_id="u0",
                                       final_response="The report.") is None)
+        check("the unattended log names rule families without document text",
+              bool(records) and "note.md" in records[0] and "tapestry" not in records[0]
+              and "In today's" not in records[0], " | ".join(records)[:200])
         ctx.config["unattended_mode"] = "review"
         check("unattended_mode review keeps the interactive nudge",
               bool(ctx.hooks["pre_verify"](attempt=0, changed_paths=[str(daily)], session_id="u1",
                                            final_response="The report.")))
     finally:
+        module.log.removeHandler(capture)
         if previous_cron is None:
             os.environ.pop("HERMES_CRON_SESSION", None)
         else:
