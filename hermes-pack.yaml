@@ -41,7 +41,7 @@ plugins:
     ref: b9ce7a694cf1526cf18093534cd18f096efe7dd6
   - repo: apoapostolov/hermes-agent-awesome-plugins
     subdir: personal/rss-reader
-    ref: 15be8b5d2d2c7578bf0c57363ee1a3106c2f20ec
+    ref: d986521bbd22c6b25ec349af4966a756b3efd192
   - repo: apoapostolov/hermes-agent-awesome-plugins
     subdir: personal/sidebar-manager
     ref: 88a99ac8f03080047f42e899961e5cea03f1a69c
