@@ -28,6 +28,20 @@ class Repair(unittest.TestCase):
         self.assertEqual(out.count("title="), 2)
         self.assertNotIn("} title=", out)
 
+    def test_consumes_stray_closing_braces(self):
+        self.assertEqual(
+            outbound.repair_directives('X\n::nextsteps{q1="a" q2="b"}}'),
+            'X\n::nextsteps{q1="a" q2="b"}',
+        )
+        self.assertEqual(
+            outbound.repair_directives('::nextsteps{q1="a"}}}'),
+            '::nextsteps{q1="a"}',
+        )
+        self.assertEqual(
+            outbound.repair_directives('::nextsteps{q1="a"} }'),
+            '::nextsteps{q1="a"}',
+        )
+
 
 class ChannelRender(unittest.TestCase):
     def test_desktop_keeps_the_directive(self):
@@ -58,6 +72,11 @@ class ChannelRender(unittest.TestCase):
         text = '::nextsteps{Title="Next" Q1="Push it"}'
         out = outbound.render_for_channel(text, platform="telegram")
         self.assertEqual(out.splitlines(), ["Next", "1. Push it"])
+
+    def test_a_mobile_turn_renders_a_list_even_on_desktop(self):
+        text = 'X\n::nextsteps{q1="Push it" q2="Open the PR"}'
+        out = outbound.render_for_channel(text, platform="desktop", mobile=True)
+        self.assertEqual(out, "X\n1. Push it\n2. Open the PR")
 
 
 class HookIntegration(unittest.TestCase):
@@ -100,6 +119,7 @@ class HookIntegration(unittest.TestCase):
                 raise RuntimeError("no classifier")
 
         ctx = Ctx()
+        self.ctx = ctx
         self.module.register(ctx)
         self.hook = ctx.hooks["transform_llm_output"]
 
@@ -110,6 +130,23 @@ class HookIntegration(unittest.TestCase):
         self.assertNotIn("} title=", desktop)
         telegram = self.hook(response_text=text, platform="telegram", session_id="s")
         self.assertEqual(telegram, "Next\n1. Push it")
+
+    def test_hook_uses_the_submitting_client_for_desktop_turns(self):
+        text = '::nextsteps{q1="Push it" q2="Open the PR"}'
+        self.ctx.turn_client = lambda: {"kind": "mobile"}
+        self.assertEqual(
+            self.hook(response_text=text, platform="desktop", session_id="m"),
+            "1. Push it\n2. Open the PR",
+        )
+        self.ctx.turn_client = lambda: {"name": "hermes-mobile-android"}
+        self.assertEqual(
+            self.hook(response_text=text, platform="local", session_id="m"),
+            "1. Push it\n2. Open the PR",
+        )
+        del self.ctx.turn_client
+        self.assertIn("::nextsteps", self.hook(response_text=text, platform="desktop", session_id="d"))
+        self.ctx.turn_client = lambda: (_ for _ in ()).throw(RuntimeError("probe"))
+        self.assertIn("::nextsteps", self.hook(response_text=text, platform="desktop", session_id="d"))
 
     def test_a_guard_exception_delivers_the_original_reply(self):
         text = '::nextsteps{q1="Push it"}'

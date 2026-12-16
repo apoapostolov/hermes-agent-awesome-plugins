@@ -30,9 +30,9 @@ except ImportError:  # pragma: no cover - flat import path used by tests
 # A brace-free body, the same bound the parser and the body cap use.
 _DIRECTIVE_RE = re.compile(r"::nextsteps\{([^{}]*)\}")
 
-# One or more key="value" pairs, plus the model's optional late closing brace,
-# glued directly after a prematurely closed directive.
-_TRAILING_ATTRS_RE = re.compile(r'((?:\s+[a-zA-Z][A-Za-z0-9_-]*="[^"]*")+\s*}?)')
+# One or more key="value" pairs with the model's late closing brace, or a bare
+# run of stray closing braces, glued directly after a directive.
+_TRAILING_ATTRS_RE = re.compile(r'((?:\s+[a-zA-Z][A-Za-z0-9_-]*="[^"]*")+\s*}?|\s*}+)')
 
 _ATTR_RE = re.compile(r'([a-zA-Z][A-Za-z0-9_-]*)="([^"]*)"')
 _QNUM_RE = re.compile(r"q(\d+)\Z")
@@ -57,7 +57,7 @@ def _fold_trailing(text: str) -> tuple[str, int]:
         if not trail:
             continue
         attrs = trail.group(1).strip()
-        if attrs.endswith("}"):
+        while attrs.endswith("}"):
             attrs = attrs[:-1].rstrip()
         body = (match.group(1) + " " + attrs).strip()
         parts.append(text[pos:match.start()])
@@ -102,10 +102,15 @@ def repair_directives(text: str) -> str:
     return repaired
 
 
-def render_for_channel(text: str, platform: str = "") -> str:
-    """Render directives as numbered lists where no chip renderer exists."""
+def render_for_channel(text: str, platform: str = "", mobile: bool = False) -> str:
+    """Render directives as numbered lists where no chip renderer can be read.
+
+    ``mobile`` is a per-turn fact from the submitting client. A phone that taps a
+    turn in a desktop-origin session still reads the reply on a screen without
+    chips, so the text form wins even though the session platform says desktop.
+    """
     if not isinstance(text, str) or "::nextsteps{" not in text:
         return text
-    if str(platform or "").strip().lower() in DRAWS:
+    if str(platform or "").strip().lower() in DRAWS and not mobile:
         return text
     return _DIRECTIVE_RE.sub(lambda match: _render_text(match.group(1)) or match.group(0), text)

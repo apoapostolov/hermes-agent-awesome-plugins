@@ -232,6 +232,36 @@ def register(ctx) -> None:
         emoji="🧩",
     )
 
+    # turn_client() is a per-turn fact: the same desktop-origin session can be
+    # answered by a phone tap, whose reader cannot see a chip card.
+    _seen_clients: set = set()
+
+    def _is_mobile_turn(platform: str) -> bool:
+        """Whether the submitting client announced a mobile app for this turn.
+
+        kind='mobile' is the declared signal; name hints catch apps that send no
+        kind. Detection is best-effort: a missing or broken probe must not change
+        the reply.
+        """
+        try:
+            client = ctx.turn_client() if hasattr(ctx, "turn_client") else None
+            if isinstance(client, dict) and str(platform or "").strip().lower() in DRAWS:
+                key = repr(sorted(client.items()))
+                if key not in _seen_clients:
+                    _seen_clients.add(key)
+                    logger.info(
+                        "hermes-next-steps: turn_client seen on a %s turn: %r",
+                        platform, client,
+                    )
+        except Exception:  # detection is advisory
+            return False
+        if not isinstance(client, dict):
+            return False
+        if str(client.get("kind", "")).lower() == "mobile":
+            return True
+        name = str(client.get("name", "")).lower()
+        return any(hint in name for hint in ("android", "ios", "iphone", "ipad"))
+
     def _transform(
         response_text: str = "", platform: str = "", session_id: str = "", **kwargs
     ) -> str | None:
@@ -272,6 +302,7 @@ def register(ctx) -> None:
             PENDING.forget(session_id)
             GRILL_PENDING.forget(session_id)
             return None
+        mobile = _is_mobile_turn(platform)
         try:
             auto_offers = bool(ctx.get_config(SETTING, False))
         except Exception:  # an unreadable setting must not break a reply
@@ -357,7 +388,7 @@ def register(ctx) -> None:
         changed = bound_body(changed)
         # Channel render comes last, so a directive produced by the tool or the
         # offer rewrite is converted too, not just one the model wrote.
-        changed = render_for_channel(changed, platform)
+        changed = render_for_channel(changed, platform, mobile=mobile)
         return changed if changed != response_text else None
 
     def transform(
