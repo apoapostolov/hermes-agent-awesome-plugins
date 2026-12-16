@@ -70,6 +70,14 @@ class RegisterTest(unittest.TestCase):
         self.assertEqual(ctx.sections[0][2]["max_chars"], plugin.MAX_CHARS)
         self.assertEqual(list(ctx.hooks), ["transform_llm_output"])
 
+    def test_authoring_skill_is_registered_without_the_grill_gate(self):
+        ctx = FakeCtx()
+        plugin.register(ctx)
+        path = ctx.skills["next-steps"]["path"]
+        self.assertEqual(path.name, "SKILL.md")
+        self.assertTrue(path.is_file(), "the authoring skill ships with the plugin")
+        self.assertIn("2048", path.read_text(encoding="utf-8"))
+
     def test_prompt_section_never_asks_for_a_directive_off_desktop(self):
         ctx = FakeCtx()
         plugin.register(ctx)
@@ -458,7 +466,7 @@ class GrillRegistrationTest(unittest.TestCase):
     def test_the_bundled_skill_and_slash_command_are_registered(self):
         ctx = FakeCtx(settings=self.ON)
         plugin.register(ctx)
-        self.assertEqual(list(ctx.skills), ["grill-me"])
+        self.assertEqual(list(ctx.skills), ["next-steps", "grill-me"])
         path = ctx.skills["grill-me"]["path"]
         self.assertEqual(path.name, "SKILL.md")
         self.assertTrue(path.is_file(), "the skill file ships with the plugin")
@@ -524,7 +532,7 @@ class GrillGateTest(unittest.TestCase):
 
     def test_off_registers_no_grill_surface(self):
         ctx = self.ctx()
-        self.assertEqual(ctx.skills, {})
+        self.assertEqual(list(ctx.skills), ["next-steps"])
         self.assertEqual(ctx.commands, {})
         self.assertEqual(sorted(ctx.tools), ["next_steps", "next_steps_recommend"])
 
@@ -572,7 +580,7 @@ class GrillGateTest(unittest.TestCase):
         ctx = self.ctx()
         ctx.settings["multi_step_grill_interviews"] = True
         self.assertNotIn("next_steps_grill", ctx.tools)
-        self.assertEqual(ctx.skills, {})
+        self.assertEqual(list(ctx.skills), ["next-steps"])
 
 if __name__ == "__main__":
     unittest.main()

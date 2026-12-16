@@ -1,3 +1,17 @@
+## [hermes-next-steps 1.2.2] - 2026-12-16
+
+### Added
+
+- **hermes-next-steps:** Both editions can name a next-step group with `title`, attach display-only per-option `tags`, and offer a free-text row for a remark outside the list. A bundled authoring skill carries the emit rules without growing the prompt past the host cap.
+
+### Fixed
+
+- **hermes-next-steps:** A premature closing brace no longer leaves trailing attributes under the card; the outbound guard folds them inside before the reply is stored. On surfaces without chips a directive becomes a numbered list instead of source text, and an overlong body drops decoration before any option. Tags follow their chip when alternates reorder, and a typed free-text remark survives a failed delivery.
+
+### Changed
+
+- **hermes-next-steps:** Accent-dependent surfaces follow the theme accent. Both editions are at 1.2.2.
+
 ## [rss-reader 1.3.3] - 2026-12-16
 
 ### Fixed
@@ -19,8 +33,6 @@
 ## [Unreleased]
 
 ### Added
-
-- **hermes-next-steps:** The personal edition repairs a premature closing brace before the reply is stored, renders a directive as a numbered list on surfaces without chips, and trims an overlong body without cutting an option. A reply can name its group with `title`, carry display-only per-option `tags`, and offer a free-text row for a remark outside the list. Accent-dependent surfaces follow the theme accent, and a bundled authoring skill carries the emit rules without growing the prompt past the host cap. No version bump or release yet.
 
 - **voice-gate:** Version `1.4.7` adds **Quiet mode** and **Quiet mode file allowlist**, two off-by-default settings in the listed edition. With quiet mode on, the turn gate checks only changed files that match an allowlist row, and its nudge names the rule families that fired, asks for the edit, and leaves both the review description and any text from the document out of the reply. Write one glob per line; a row is read verbatim, so `#`, commas and semicolons stay part of the name, and it matches the file name, the whole path, or any folder suffix. A single `*` stays inside one folder and `**` spans folders, so `Sermon/**` covers that tree while `Sermon/*.md` covers only its top level. An empty allowlist checks every changed file, and quiet mode off keeps the wording, scope and behaviour of 1.4.6 exactly. Both editions carry quiet mode in 1.4.7.
 
