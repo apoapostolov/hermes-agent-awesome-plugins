@@ -1,3 +1,9 @@
+## [rss-reader 1.3.3] - 2026-12-16
+
+### Fixed
+
+- **rss-reader:** Both editions resolve the Hermes home through the host's `get_hermes_home()` before falling back to `HERMES_HOME`, so a process serving several profiles writes settings, saved articles and tool flags under the profile that made the request instead of the launch profile. The env path stays as the fallback for hosts where core cannot be imported.
+
 ## [voice-gate 1.4.8] - 2026-12-15
 
 ### Added

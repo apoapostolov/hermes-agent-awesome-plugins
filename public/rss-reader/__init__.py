@@ -23,13 +23,24 @@ _LAST_EVENT: dict[str, Any] = {}
 
 
 def _hermes_home() -> Path:
-    configured = os.environ.get("HERMES_HOME")
-    if configured:
-        return Path(configured)
-    local_app_data = os.environ.get("LOCALAPPDATA")
-    if local_app_data:
-        return Path(local_app_data) / "hermes"
-    return Path.home() / ".hermes"
+    """Resolve the active profile's Hermes home; env is only a fallback.
+
+    The host knows which profile this process serves, so ``get_hermes_home()``
+    outranks ``HERMES_HOME`` when one process serves several profiles. The env
+    path stays for hosts where core cannot be imported.
+    """
+    try:
+        from hermes_constants import get_hermes_home
+
+        return Path(get_hermes_home())
+    except Exception:
+        configured = os.environ.get("HERMES_HOME")
+        if configured:
+            return Path(configured)
+        local_app_data = os.environ.get("LOCALAPPDATA")
+        if local_app_data:
+            return Path(local_app_data) / "hermes"
+        return Path.home() / ".hermes"
 
 
 def _usage() -> str:
