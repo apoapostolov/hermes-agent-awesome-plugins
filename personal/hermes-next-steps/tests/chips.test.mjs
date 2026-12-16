@@ -6,88 +6,15 @@
 // under the stubs, so calling one gives an element tree we can assert on.
 //
 //   node tests/chips.test.mjs
-import { mkdtempSync, mkdirSync, writeFileSync, copyFileSync, rmSync, readFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join, dirname, resolve } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { rmSync, readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
+import { createPluginEnv } from './plugin-stub.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const pluginSource = resolve(here, '..', 'desktop', 'plugin.js')
-const dir = mkdtempSync(join(tmpdir(), 'next-steps-test-'))
-const nm = join(dir, 'node_modules')
-
-function pkg(name, files) {
-  const root = join(nm, name)
-  mkdirSync(root, { recursive: true })
-  for (const [file, body] of Object.entries(files)) {
-    writeFileSync(join(root, file), body)
-  }
-}
-
-pkg('@hermes/plugin-sdk', {
-  'package.json': JSON.stringify({ name: '@hermes/plugin-sdk', type: 'module', main: 'index.js' }),
-  'index.js': [
-    "export const TRANSCRIPT_DIRECTIVE_AREA = 'transcript.directives'",
-    '// The test mutates this object the way the app would provide it.',
-    'export const host = { composer: { submit: () => false }, notify: () => {}, request: null, state: null }',
-    "export const Checkbox = 'Checkbox'",
-    "export const Input = 'Input'",
-  ].join('\n'),
-})
-
-// Minimal hooks: state is kept per call order so a component can be called again
-// and see the values the last call produced, which is enough for one flat tree.
-pkg('react', {
-  'package.json': JSON.stringify({
-    name: 'react',
-    type: 'module',
-    main: 'index.js',
-    exports: { '.': './index.js', './jsx-runtime': './jsx-runtime.js' },
-  }),
-  'index.js': [
-    'const states = new Map()',
-    'const effectDeps = new Map()',
-    'const cleanups = []',
-    'let cursor = 0',
-    'let effectCursor = 0',
-    'export function __reset() {',
-    '  cursor = 0',
-    '  effectCursor = 0',
-    '  states.clear()',
-    '  effectDeps.clear()',
-    '  while (cleanups.length) { const c = cleanups.pop(); try { c() } catch (e) {} }',
-    '}',
-    'export function useState(initial) {',
-    '  const slot = cursor++',
-    '  if (!states.has(slot)) states.set(slot, typeof initial === "function" ? initial() : initial)',
-    '  const set = (next) => { states.set(slot, typeof next === "function" ? next(states.get(slot)) : next) }',
-    '  return [states.get(slot), set]',
-    '}',
-    '// Effects run on the spot, honouring deps the way React would on a mount.',
-    'export function useEffect(fn, deps) {',
-    '  const slot = effectCursor++',
-    '  const key = deps ? JSON.stringify(deps) : null',
-    '  if (deps && effectDeps.get(slot) === key) return',
-    '  effectDeps.set(slot, key)',
-    '  const cleanup = fn()',
-    '  if (typeof cleanup === "function") cleanups.push(cleanup)',
-    '}',
-  ].join('\n'),
-  'jsx-runtime.js': [
-    'export function jsx(type, props, key) { return { type, props: props || {}, key } }',
-    'export const jsxs = jsx',
-    'export const Fragment = "Fragment"',
-  ].join('\n'),
-})
-
-writeFileSync(join(dir, 'package.json'), JSON.stringify({ type: 'module' }))
-const entry = join(dir, 'plugin.mjs')
-copyFileSync(pluginSource, entry)
-
-const sdk = await import(pathToFileURL(join(nm, '@hermes/plugin-sdk', 'index.js')).href)
-const react = await import(pathToFileURL(join(nm, 'react', 'index.js')).href)
-const plugin = (await import(pathToFileURL(entry).href)).default
+const { sdk, react, plugin, dir } = await createPluginEnv(pluginSource)
 
 /* ---- a renderer: expand function components into element trees ---------- */
 function render(node) {
@@ -507,7 +434,7 @@ test('a recommended chip is accented by default, even when it is not picked', ()
   )
   const recommended = chips(el)[1]
   assert.ok(recommended.props.className.includes('fu-recommended'), 'recommended chip carries the accent class')
-  assert.ok(/color-mix\(in srgb, var\(--dt-primary[\s\S]*70%/.test(recommended.props.style.border), 'accent border: ' + recommended.props.style.border)
+  assert.ok(/color-mix\(in srgb, var\(--ui-accent, var\(--dt-primary[\s\S]*70%/.test(recommended.props.style.border), 'accent border: ' + recommended.props.style.border)
   assert.ok(!chips(el)[0].props.className.includes('fu-recommended'), 'a plain chip is not accented')
 })
 
@@ -1831,6 +1758,102 @@ test('v12: geometry stays fixed on Q1, eight options, Q10 and after Back', () =>
   assert.equal(snap(), q1, 'Q10 keeps the same geometry')
   control(render(grillRegister(opts)), 'Back').props.onClick()
   assert.equal(snap(), q1, 'Back leaves the geometry unchanged')
+})
+
+test('a title draws a label above the row without changing what a click sends', () => {
+  const opts = { attrs: { title: 'Release steps', q1: 'Push', q2: 'Tag' }, sessionId: 'h-1', source: 'h-1' }
+  const el = render(register(opts))
+  const heading = el.props.children[0]
+  assert.equal(heading.props.children, 'Release steps', 'heading is the first row')
+  assert.ok(byClass(el, 'fu-chip').length >= 2, 'the chips are still there')
+  submits.length = 0
+  byClass(el, 'fu-chip').find((n) => n.props.className === 'fu-chip').props.onClick()
+  const confirm = byClass(render(register(opts)), 'fu-send')[0]
+  confirm.props.onClick()
+  assert.equal(submits[0][1], 'Push', 'the heading is not sent')
+})
+
+test('a tag is display-only and keeps its colour inside style', () => {
+  const opts = { attrs: { tags: '1:slow:~10 min; 2:best:recommended', q1: 'Push', q2: 'Tag' }, sessionId: 't-1', source: 't-1' }
+  const el = render(register(opts))
+  const tag = byClass(el, 'fu-tag')[0]
+  assert.equal(tag.props.children, '~10 min')
+  assert.ok(tag.props.style.color, 'the tone is painted in style')
+  assert.equal(tag.props.color, undefined, 'no stray colour prop reaches React')
+  submits.length = 0
+  markAndConfirm(opts)
+  assert.equal(submits[0][1], 'Push', 'the tag is not sent')
+})
+
+test('a destructive tag is suppressed on a chip already marked RISKY', () => {
+  const opts = { attrs: { risky: '1', tags: '1:risk:rewrites history', q1: 'Force push', q2: 'Add a note' }, sessionId: 't-2', source: 't-2' }
+  const el = render(register(opts))
+  assert.equal(byClass(el, 'fu-tag').length, 0, 'one warning is enough')
+  assert.equal(byClass(el, 'fu-risky').length, 1)
+})
+
+test('the other row sends its own turn and closes the block', () => {
+  const opts = { attrs: { other: '1', otherlabel: 'Anything else?', q1: 'Push', q2: 'Tag' }, sessionId: 'o-1', source: 'o-1' }
+  const first = walkNodes(render(register(opts)), []).find((n) => n.type === 'Input')
+  assert.ok(first, 'a free-text row is drawn')
+  assert.equal(first.props.placeholder, 'Anything else?')
+  first.props.onChange({ target: { value: 'Write docs' } })
+  submits.length = 0
+  const next = walkNodes(render(register(opts)), []).find((n) => n.type === 'Input')
+  next.props.onKeyDown({ key: 'Enter', shiftKey: false, preventDefault() {} })
+  assert.deepEqual(submits[0], ['o-1', 'Write docs'], 'the typed remark is its own turn')
+})
+
+test('a failed send keeps the typed other text for a retry', () => {
+  const original = sdk.host.composer.submit
+  sdk.host.composer.submit = () => false
+  try {
+    const opts = { attrs: { other: '1', q1: 'Push', q2: 'Tag' }, sessionId: 'o-fail', source: 'o-fail' }
+    const first = walkNodes(render(register(opts)), []).find((n) => n.type === 'Input')
+    first.props.onChange({ target: { value: 'Write docs' } })
+    submits.length = 0
+    const next = walkNodes(render(register(opts)), []).find((n) => n.type === 'Input')
+    next.props.onKeyDown({ key: 'Enter', shiftKey: false, preventDefault() {} })
+    assert.equal(submits.filter((s) => s[0] === 'o-fail').length, 0, 'nothing was sent')
+    const all = store.get('choices') || {}
+    const key = Object.keys(all).find((k) => k.indexOf('o-fail') !== -1)
+    assert.equal(all[key].other, 'Write docs', 'the draft survives a failed delivery')
+  } finally {
+    sdk.host.composer.submit = original
+  }
+})
+
+test('authored camelCase attributes are read when the app lowercases keys', () => {
+  const opts = { attrs: { title: 'Heading', other: '1', otherLabel: 'Speak up', q1: 'Push', q2: 'Tag' }, sessionId: 'o-2', source: 'o-2' }
+  const el = render(register(opts))
+  assert.equal(el.props.children[0].props.children, 'Heading')
+  const input = walkNodes(el, []).find((n) => n.type === 'Input')
+  assert.equal(input.props.placeholder, 'Speak up')
+})
+
+test('the arc chain starts with the theme accent, not a pinned amber', () => {
+  const source = readFileSync(pluginSource, 'utf8')
+  const arc = source.split('style.textContent = [')[1].split("].join('')")[0]
+  assert.ok(arc.includes('var(--ui-accent'), 'the arc reads the theme accent')
+  assert.ok(!arc.includes('#f59e0b'), 'no pinned amber precedes the token chain')
+  assert.ok(source.includes("const ACCENT_CHAIN = 'var(--ui-accent, var(--dt-primary"), 'one shared chain')
+})
+
+test('a root accent override reaches the block as a custom property', () => {
+  globalThis.document = {
+    documentElement: { appendChild() {} },
+    getElementById: () => ({}),
+    createElement: () => ({ style: {}, remove() {} }),
+  }
+  globalThis.getComputedStyle = () => ({ color: 'rgb(1, 2, 3)' })
+  try {
+    const el = render(register({ attrs: { q1: 'Push', q2: 'Tag' }, sessionId: 'th-1', source: 'th-1' }))
+    assert.equal(el.props.style['--arc-c1'], 'rgb(1, 2, 3)', 'the resolved accent drives the arc')
+    assert.ok(el.props.style['--arc-c0'].includes('rgb(1, 2, 3)'))
+  } finally {
+    delete globalThis.document
+    delete globalThis.getComputedStyle
+  }
 })
 
 for (const [name, fn] of cases) {

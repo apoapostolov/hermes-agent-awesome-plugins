@@ -40,7 +40,10 @@
 - Continue without typing confirmation. When a reply leaves a next action waiting on a bare yes, a decision classifier can draw one **Proceed** chip and a smaller **Request Alternative** that asks for different options instead. Completed reports, plain answers and replies that already offer chips are left alone.
 - See which options could cost you something. An option the classifier reads as able to damage files, a build or money carries an amber **RISKY** pill. Off by default.
 - Read a label that would otherwise mislead. The agent can attach a dim second line to any chip, clipped at two wrapped lines with the full text on hover.
+- Name the group in one line. A `title` draws a dim label above the card, so the agent never writes a prose heading that appears twice.
+- Attach a short tag to an option. A duration, a cost or a novelty hint rides under the label in display-only text; the tone picks a theme colour, and the tag is never sent with the click. A chip the classifier already marked RISKY shows one warning, not two.
 - Let two options exclude each other. Alternating options are drawn next to each other and picking one greys the other; the option that means leaving things alone closes the row.
+- Give the user a way out of the list. An opt-in free-text row lets someone type a remark none of the options covers; Enter sends it as the next turn and closes the block.
 
 ### Answer several questions
 
@@ -58,7 +61,7 @@
 
 ## How It Works
 
-The agent half registers the options through the `next_steps` tool, or writes a `::nextsteps` directive when tool calling is off, and a bundled prompt rule asks it to end a choice that way. The renderer half draws the row under the reply and sends the text back as a normal user turn. Every chip in a block shares one width, set by the longest option, and per-block state survives a reload.
+The agent half registers the options through the `next_steps` tool, or writes a `::nextsteps` directive when tool calling is off, and a bundled prompt rule asks it to end a choice that way. A bundled authoring skill carries the full emit rules without inflating the prompt. The outbound hook repairs a premature closing brace before the reply is stored, bounds an overlong directive body without cutting an option, and turns any directive that reaches a surface without chips into a plain numbered list. The renderer half draws the row under the reply and sends the text back as a normal user turn. Every chip in a block shares one width, set by the longest option, and per-block state survives a reload.
 
 The grilling interview uses the same two halves, but only when **Multi-Step Grill Interviws** is on. `next_steps_grill` registers up to ten questions, or the agent writes a `::grill` directive when tool calling is off; the renderer draws the rail and sends one final message with every answer. Type `/grill-me` to load the bundled interview skill and start the rail immediately. With the setting off, none of those surfaces register and the agent half removes a written `::grill` directive before the reply is stored.
 
@@ -89,7 +92,7 @@ The tool takes `options`, `multi`, `answer`, `recommend`, `alternates`, `risky` 
 ::nextsteps{multi="1" rec="1" risky="2" q1="Push the branch and open the PR" q2="Force-push over the review commit" q3="Write the release note first" d2="Rewrites origin, discarding the commit already there"}
 ```
 
-`q` attributes are the labels, `dN` a subtitle for option N, `rec` the recommended indexes, `alt` pairs that exclude each other, `risky` the indexes that carry the pill, `proceed="1"` marks a single confirmation block and draws Proceed with Request Alternative, `carry="1"` records the reply's options for later ones, and `steer="1"` changes what **Send** does on a busy chat. The **Steer** button needs no directive flag; it appears beside Send whenever a block has a finalisation row. `answer="1"` replaces the chip row with a checkbox and reply field per option; `kind="answer"`, the spelling used by Follow-up Chips, works too. `next_steps_recommend` returns the classifier's pick without drawing anything; its numbers go in `rec`, and a call or a `recommend=` attribute printed into the reply instead is removed before the reply is stored.
+`q` attributes are the labels, `dN` a subtitle for option N, `rec` the recommended indexes, `alt` pairs that exclude each other, `risky` the indexes that carry the pill, `title` a label above the card, `tags="1:slow:~10 min"` display-only tags, `other="1"` the free-text row with an optional `otherlabel`, `proceed="1"` marks a single confirmation block and draws Proceed with Request Alternative, `carry="1"` records the reply's options for later ones, and `steer="1"` changes what **Send** does on a busy chat. The **Steer** button needs no directive flag; it appears beside Send whenever a block has a finalisation row. `answer="1"` replaces the chip row with a checkbox and reply field per option; `kind="answer"`, the spelling used by Follow-up Chips, works too. `next_steps_recommend` returns the classifier's pick without drawing anything; its numbers go in `rec`, and a call or a `recommend=` attribute printed into the reply instead is removed before the reply is stored.
 
 ### Answer directive
 

@@ -28,6 +28,9 @@ class Ctx:
     def register_system_prompt_section(self, *args, **kwargs):
         pass
 
+    def register_skill(self, *args, **kwargs):
+        pass
+
     def register_tool(self, *args, **kwargs):
         pass
 

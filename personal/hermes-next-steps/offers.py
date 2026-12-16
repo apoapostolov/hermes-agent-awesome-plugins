@@ -283,6 +283,69 @@ def _clean_subs(subs: object) -> list[str]:
     return [normalize_subtitle(text) for text in subs]
 
 
+# Display-only decoration authored by the model. Lengths keep a single attribute
+# from turning a chip card into a paragraph or swallowing the 2048-character body.
+MAX_TITLE = 60
+MAX_TAG = 32
+MAX_OTHER_LABEL = 40
+
+
+def _sane_attr(value: object, limit: int) -> str:
+    text = " ".join(str(value or "").split())
+    text = text.replace('"', "'").replace("{", "(").replace("}", ")")
+    return text[:limit].rstrip()
+
+
+def normalize_title(value: object) -> str:
+    return _sane_attr(value, MAX_TITLE)
+
+
+def normalize_other_label(value: object) -> str:
+    return _sane_attr(value, MAX_OTHER_LABEL)
+
+
+def normalize_tag(value: object) -> str:
+    """One `tone:text` tag, safe to write inside the tags attribute."""
+    return _sane_attr(value, MAX_TAG)
+
+
+def parse_tags(value: object, count: int) -> list[str]:
+    """Tag text aligned to the chips, from `tags="1:best:go; 3:slow:~10 min"`.
+
+    First entry per chip wins, indexes are 1-based like `qN`, and garbage or
+    out-of-range entries leave that chip with no tag instead of shifting others.
+    """
+    out = [""] * max(count, 0)
+    if isinstance(value, str):
+        for entry in value.split(";"):
+            parts = entry.split(":")
+            if len(parts) < 2:
+                continue
+            try:
+                index = int(parts[0].strip()) - 1
+            except ValueError:
+                continue
+            if not 0 <= index < len(out) or out[index]:
+                continue
+            text = ":".join(parts[2:]).strip() if len(parts) > 2 else parts[1].strip()
+            out[index] = normalize_tag(text)
+        return out
+    if isinstance(value, (list, tuple)):
+        for index, text in enumerate(value[: len(out)]):
+            out[index] = normalize_tag(text)
+    return out
+
+
+def tag_attribute(tags: object, count: int) -> str:
+    """The `tags` attribute text, or "" when no entry survives validation."""
+    parts = [
+        "{}:{}".format(index, normalize_tag(text))
+        for index, text in enumerate(parse_tags(tags, count), start=1)
+        if text
+    ]
+    return "; ".join(parts)
+
+
 ALT_GROUP_RE = re.compile(r"alt\s*=\s*\"([^\"]*)\"")
 _MAX_ALT_GROUPS = 8
 
@@ -350,6 +413,10 @@ def directive(
     subs: object = (),
     proceed: bool = False,
     answer: bool = False,
+    title: str = "",
+    other: bool = False,
+    other_label: str = "",
+    tags: object = (),
 ) -> str:
     """The paragraph the renderer reads.
 
@@ -393,6 +460,17 @@ def directive(
         head += 'risky="{}" '.format(risky)
     if proceed:
         head += 'proceed="1" '
+    heading = normalize_title(title)
+    if heading:
+        head = 'title="{}" '.format(heading) + head
+    if other:
+        head += 'other="1" '
+        label = normalize_other_label(other_label)
+        if label:
+            head += 'otherlabel="{}" '.format(label)
+    tags_attr = tag_attribute(tags, len(options))
+    if tags_attr:
+        head += 'tags="{}" '.format(tags_attr)
     detail = subtitle_attribute(_clean_subs(subs))
     if detail:
         attrs += " " + detail
@@ -401,6 +479,53 @@ def directive(
 
 # One directive paragraph, balanced-ish: the renderer takes it to the closing brace.
 _DIRECTIVE_BODY_RE = re.compile(r"(::nextsteps\s*\{)([^}]*)(\})")
+
+# The renderer's hard body bound. A long body is trimmed by dropping display-only
+# attributes, never by cutting an option or an attribute value in half.
+MAX_BODY = 2048
+
+# Dropped in this order: decoration first, then marks that change presentation but
+# not the choice itself. `qN`, `sid`, `multi`, `answer` and `proceed` are kept.
+_BODY_DROP_ORDER = (
+    "d\\d*",
+    "tags",
+    "title",
+    "otherlabel",
+    "other",
+    "alt",
+    "rec",
+    "risky",
+    "carry",
+    "steer",
+    "accent",
+)
+_BODY_DROP_RE = tuple(re.compile(r"\s*" + name + r"\s*=\s*\"[^\"]*\"") for name in _BODY_DROP_ORDER)
+
+
+def bound_body(text: str) -> str:
+    """Keep every directive body inside MAX_BODY without losing an option.
+
+    Display-only attributes go first, in a fixed order. If the options alone still
+    exceed the cap the directive is left as written: truncating a `qN` would send a
+    different request than the model chose. Idempotent, and a no-op on prose.
+    """
+    if not isinstance(text, str) or not text or not DIRECTIVE_RE.search(text):
+        return text
+
+    def one(match: "re.Match[str]") -> str:
+        body = match.group(2)
+        if len(body) <= MAX_BODY:
+            return match.group(0)
+        for pattern in _BODY_DROP_RE:
+            body = pattern.sub("", body).lstrip()
+            if len(body) <= MAX_BODY:
+                return match.group(1) + body + match.group(3)
+        return match.group(0)
+
+    try:
+        return _DIRECTIVE_BODY_RE.sub(one, text)
+    except Exception:  # a hook must never break a reply
+        return text
 
 
 def stamp_accent(text: str, value: str = "0") -> str:
@@ -702,6 +827,7 @@ def _reordered_body(match: "re.Match[str]", deferrals: object = ()) -> str:
             )
     for attribute in ALT_NUMBER_ATTRS:
         new_body = _remap_numbers(new_body, attribute, moved)
+    new_body = _remap_tags(new_body, moved)
     moved_groups = []
     for group in groups:
         members = sorted({moved[n] for n in group})
@@ -713,6 +839,34 @@ def _reordered_body(match: "re.Match[str]", deferrals: object = ()) -> str:
     else:
         new_body = ALT_GROUP_RE.sub("", new_body, count=1)
     return match.group(1) + new_body + match.group(3)
+
+
+TAG_ATTR_RE = re.compile(r'\s*tags\s*=\s*"([^"]*)"')
+
+
+def _remap_tags(body: str, moved: dict[int, int]) -> str:
+    """Move an `index:tone:text` tag with the chip it describes.
+
+    `_remap_numbers` only understands comma-separated numbers, so tags need their
+    own pass: the entries keep their text and tone, and only the index changes.
+    """
+    found = TAG_ATTR_RE.search(body)
+    if not found:
+        return body
+    entries: list[str] = []
+    for entry in found.group(1).split(";"):
+        index, sep, text = entry.strip().partition(":")
+        if not sep:
+            continue
+        try:
+            old = int(index.strip())
+        except ValueError:
+            continue
+        if old not in moved:
+            continue
+        entries.append("{}:{}".format(moved[old], text.strip()))
+    replacement = ' tags="{}"'.format("; ".join(entries)) if entries else ""
+    return TAG_ATTR_RE.sub(replacement, body, count=1)
 
 
 def _remap_numbers(body: str, attribute: str, moved: dict[int, int]) -> str:

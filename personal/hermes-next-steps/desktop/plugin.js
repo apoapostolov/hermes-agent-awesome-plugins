@@ -23,16 +23,16 @@ function ensureArcStyle() {
     '.fu-chip .fu-arc{pointer-events:none;position:absolute;overflow:hidden;',
     'border-radius:calc(12px + 0.125rem);inset:-0.125rem;padding:0.078125rem;',
     'opacity:0;transition:opacity 160ms ease;',
-    '--arc-c0:color-mix(in srgb,var(--dt-primary,var(--accent,#f59e0b)) 0%,transparent);',
-    '--arc-c1:var(--dt-primary,var(--accent,#f59e0b));',
-    '--arc-c2:color-mix(in srgb,var(--dt-primary,var(--accent,#f59e0b)) 45%,transparent);',
+    '--arc-c0:color-mix(in srgb,var(--ui-accent,var(--dt-primary,var(--accent,var(--foreground)))) 0%,transparent);',
+    '--arc-c1:var(--ui-accent,var(--dt-primary,var(--accent,var(--foreground))));',
+    '--arc-c2:color-mix(in srgb,var(--ui-accent,var(--dt-primary,var(--accent,var(--foreground)))) 45%,transparent);',
     'mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);',
     '-webkit-mask-composite:xor;mask-composite:exclude;}',
     '.fu-chip:hover .fu-arc,.fu-chip.fu-running .fu-arc{opacity:1}',
     '.fu-chip.fu-chosen:not(.fu-running):not(:hover) .fu-arc{opacity:0}',
     '.fu-chip .fu-arc::before{content:"";position:absolute;top:0;left:0;width:240%;height:240%;',
     'background:repeating-linear-gradient(160deg,transparent 0%,transparent 18.75%,',
-    'var(--arc-c1,#f59e0b) 25%,var(--arc-c2,transparent) 31.25%,',
+    'var(--arc-c1,var(--ui-accent,var(--dt-primary,var(--accent,var(--foreground))))) 25%,var(--arc-c2,transparent) 31.25%,',
     'transparent 43.75%,transparent 50%);',
     'will-change:transform;animation:fu-arc-border 2.23s linear infinite;}',
   ].join('')
@@ -70,7 +70,7 @@ function persistChoice(key, g) {
   if (!storage) return
   try {
     const all = storage.get('choices', {}) || {}
-    all[key] = { chosen: g.chosen, picked: g.picked, texts: g.texts, sent: g.sent, touched: g.touched }
+    all[key] = { chosen: g.chosen, picked: g.picked, texts: g.texts, other: g.other, sent: g.sent, touched: g.touched }
     storage.set('choices', all)
   } catch (e) {
     /* persistence is best-effort */
@@ -101,6 +101,7 @@ function hydrate() {
               return typeof t === 'string' ? normalizeAnswer(t) : ''
             })
           }
+          if (typeof v.other === 'string') g.other = normalizeAnswer(v.other)
           if (v.sent === true) g.sent = true
         }
       })
@@ -114,7 +115,7 @@ function group(key) {
   pruneGroups()
   let g = groups.get(key)
   if (!g) {
-    g = { chosen: null, picked: [], texts: [], sent: false, touched: false, running: false, listeners: new Set() }
+    g = { chosen: null, picked: [], texts: [], other: '', sent: false, touched: false, running: false, listeners: new Set() }
     groups.set(key, g)
   }
   return g
@@ -501,6 +502,16 @@ function isOn(value) {
   return /^(1|true|yes|on)$/i.test(String(value).trim())
 }
 
+/* The app lowercases directive attribute keys. Read the lowercase spelling first
+   and the authored spelling second, so `otherLabel` cannot be silently missed. */
+function attr(attrs, name, authored) {
+  if (!attrs) return ''
+  for (const key of [name, name.toLowerCase(), authored]) {
+    if (key && typeof attrs[key] === 'string') return attrs[key]
+  }
+  return ''
+}
+
 /* accent="0" drops the recommended tint. Absent means on: the agent half only
    stamps the attribute when the owner turned the setting off, because renderer
    code cannot read plugin settings. */
@@ -588,6 +599,35 @@ function parseRec(value, count) {
   })
 }
 
+/* One accent chain for every accent-dependent surface. A theme that only sets
+   --ui-accent must still move the arc, the send button and the authored tags;
+   the older tokens stay as fallbacks for shells that do not define it. */
+const ACCENT_CHAIN = 'var(--ui-accent, var(--dt-primary, var(--accent, var(--foreground))))'
+
+/* Runtime resolution beats a guessed token chain when a theme writes its accent
+   inline on the root. Only root-scoped tokens are probed: no app-owned selector. */
+function probeVarChain(chain) {
+  if (typeof document === 'undefined' || !document.documentElement) return ''
+  try {
+    const probe = document.createElement('span')
+    probe.style.color = chain
+    document.documentElement.appendChild(probe)
+    const value = getComputedStyle(probe).color
+    probe.remove()
+    return value && value !== 'rgba(0, 0, 0, 0)' ? value : ''
+  } catch (e) {
+    return ''
+  }
+}
+
+function resolveAccent() {
+  const portal = probeVarChain('var(--portal-surface-brand, var(--portal-text-brand, rgba(0, 0, 0, 0)))')
+  if (portal) return portal
+  return probeVarChain(
+    'var(--sidebar-accent, var(--ui-control-active-background, var(--ui-accent, var(--dt-accent, var(--accent, silver)))))'
+  )
+}
+
 /* The risk pill reads as a caution, not a suggestion: amber, never the accent, so a
    step that could break something cannot be mistaken for a recommended one. */
 const RISK_TONE = 'var(--ui-warning, #b45309)'
@@ -619,6 +659,40 @@ const REC_MARK = {
   lineHeight: 1.35,
 }
 
+/* Authored tags read as information, not as a second decision. A destructive tag
+   is suppressed on a chip the classifier already marked RISKY: one warning is
+   enough, and two pills read as a contradiction. */
+const WARNING_TONES = new Set(['risk', 'risky', 'danger', 'destructive'])
+const TAG_TONES = {
+  risk: 'var(--dt-destructive, var(--ui-destructive, #b45309))',
+  risky: 'var(--dt-destructive, var(--ui-destructive, #b45309))',
+  danger: 'var(--dt-destructive, var(--ui-destructive, #b45309))',
+  destructive: 'var(--dt-destructive, var(--ui-destructive, #b45309))',
+  slow: 'var(--ui-warning, #b45309)',
+  cost: 'var(--ui-warning, #b45309)',
+  duration: 'var(--ui-warning, #b45309)',
+  best: 'var(--ui-accent, var(--dt-primary, var(--accent, var(--foreground))))',
+  recommended: 'var(--ui-accent, var(--dt-primary, var(--accent, var(--foreground))))',
+  new: 'var(--dt-accent, var(--accent, var(--foreground)))',
+  default: 'var(--ui-accent, var(--dt-primary, var(--accent, var(--foreground))))',
+}
+
+function parseTags(value, count) {
+  const out = new Array(count).fill(null)
+  if (typeof value !== 'string' || !value.trim()) return out
+  value.split(';').forEach(function (entry) {
+    const parts = entry.trim().split(':')
+    if (parts.length < 2) return
+    const n = parseInt(parts[0], 10)
+    if (!(n >= 1 && n <= count) || out[n - 1]) return
+    const tone = parts[1].trim().toLowerCase()
+    const text = (parts.slice(2).join(':') || parts[1]).trim().slice(0, 32)
+    if (!tone || !text) return
+    out[n - 1] = { tone: tone, text: text }
+  })
+  return out
+}
+
 /* An unanswered option from an earlier reply. The pill sends it; the badge says
    how many replies back it was offered and scrolls to that reply; the X drops it
    without sending anything. Three jobs, three separate targets, so nothing sends
@@ -632,7 +706,7 @@ function StaleChip(props) {
   const onJump = props.onJump
   ensureArcStyle()
   const [hover, setHover] = useState(false)
-  const primary = 'var(--dt-primary, var(--accent, var(--foreground)))'
+  const primary = ACCENT_CHAIN
   const stroke = hover ? 45 : 0
   const age = back + (back === 1 ? ' response ago' : ' responses ago')
   return jsx(
@@ -821,8 +895,9 @@ function Chip(props) {
   const isPicked = multi && picked.indexOf(idx) !== -1
   const isRunning = isChosen && runningState(sessionKey)
   const [hover, setHover] = useState(false)
-  const primary = 'var(--dt-primary, var(--accent, var(--foreground)))'
+  const primary = ACCENT_CHAIN
   const marked = isChosen || isPicked
+  const tag = props.tag && !(props.risky && WARNING_TONES.has(props.tag.tone)) ? props.tag : null
   /* A recommended option keeps the accent even when it is not picked, so the
      suggested steps read as one group. accent="0" (from the plugin setting) drops
      that tint and leaves the Recommended tag alone. */
@@ -907,6 +982,19 @@ function Chip(props) {
               style: { display: 'inline-flex', alignItems: 'baseline', columnGap: TICK_GAP },
               children: labelParts(q, marked),
             }),
+        tag
+          ? jsx('span', {
+              key: 'tag',
+              className: 'fu-tag',
+              style: Object.assign({}, REC_MARK, {
+                marginLeft: '6px',
+                color: TAG_TONES[tag.tone] || TAG_TONES.default,
+                background: 'color-mix(in srgb, ' + (TAG_TONES[tag.tone] || TAG_TONES.default) + ' 12%, transparent)',
+                border: '1px solid color-mix(in srgb, currentColor 45%, transparent)',
+              }),
+              children: tag.text,
+            })
+          : null,
         props.risky
           ? jsx('span', {
               key: 'risk',
@@ -965,7 +1053,7 @@ function Send(props) {
   ensureArcStyle()
   const isRunning = sent && runningState(sessionKey)
   const [hover, setHover] = useState(false)
-  const primary = 'var(--dt-primary, var(--accent, var(--foreground)))'
+  const primary = ACCENT_CHAIN
   const disabled = count === 0 || sent
   const live = hover && !disabled
   return jsx(
@@ -1021,7 +1109,7 @@ function SteerButton(props) {
   const sent = props.sent
   const onSteer = props.onSteer
   const disabled = count === 0 || sent
-  const primary = 'var(--dt-primary, var(--accent, var(--foreground)))'
+  const primary = ACCENT_CHAIN
   return jsx(
     'button',
     {
@@ -1060,7 +1148,7 @@ function QuietButton(props) {
   const sent = props.sent
   const onClick = props.onClick
   const disabled = Boolean(sent)
-  const primary = 'var(--dt-primary, var(--accent, var(--foreground)))'
+  const primary = ACCENT_CHAIN
   return jsx(
     'button',
     {
@@ -1196,6 +1284,30 @@ function AnswerRows(props) {
     },
     'answers'
   )
+}
+
+/* One free-text row for a remark the chips do not cover. It uses the same
+   delivery path as a chip, so the busy, queue and Steer rules cannot drift. */
+function OtherRow(props) {
+  const value = props.value || ''
+  return jsx(Input, {
+    type: 'text',
+    value: value,
+    placeholder: props.label || 'Type your own…',
+    spellCheck: false,
+    disabled: props.sent,
+    'aria-label': 'Another next step',
+    onChange: function (event) {
+      props.onChange(event && event.target ? event.target.value : '')
+    },
+    onKeyDown: function (event) {
+      if (event.key === 'Enter' && !event.shiftKey) {
+        event.preventDefault()
+        const text = value.trim()
+        if (text) props.onSend(text)
+      }
+    },
+  })
 }
 
 /* Shared submission path for both directives. An idle chat starts a turn; a busy
@@ -1381,6 +1493,10 @@ function normalizeSubtitle(text) {
 }
   const risky = parseRec(attrs.risky, qs.length)
   const subs = parseSubtitles(attrs, qs.length)
+  const tags = parseTags(attr(attrs, 'tags'), qs.length)
+  const heading = attr(attrs, 'title')
+  const otherOn = isOn(attr(attrs, 'other')) && !answerOn && !proceedOn && qs.length > 0
+  const otherLabel = attr(attrs, 'otherlabel', 'otherLabel') || 'Type your own…'
 
   const qsKey = qs.join('\n')
   /* Register what this reply proposes, once, so later replies can carry it. */
@@ -1466,7 +1582,7 @@ function normalizeSubtitle(text) {
 
   /* One turn carries either the picked chips or the typed answers, in q order.
      Both shapes share the delivery path, so the busy/steer rules cannot drift. */
-  function sendTurn(text, forceSteer) {
+  function sendTurn(text, forceSteer, after) {
     if (!text) return
     deliver(text, function () {
       const g = group(groupKey)
@@ -1479,6 +1595,7 @@ function normalizeSubtitle(text) {
       groups.forEach(function (_, k) {
         if (k !== groupKey) emit(k)
       })
+      if (typeof after === 'function') after()
     }, forceSteer)
   }
 
@@ -1606,6 +1723,7 @@ function normalizeSubtitle(text) {
       active: active,
       recommended: rec.indexOf(i) !== -1,
       risky: risky.indexOf(i) !== -1,
+      tag: tags[i] || null,
       subtitle: subs[i] || '',
       /* Greyed because a chip it is opposed to is already picked. */
       excluded: multi && alternatesOf(alt, i).some(function (n) {
@@ -1617,6 +1735,32 @@ function normalizeSubtitle(text) {
       onToggle: toggle,
     })
     })
+  }
+
+  if (otherOn && !sent) {
+    rows.push(
+      jsx(OtherRow, {
+        key: 'other',
+        label: otherLabel,
+        value: g.other || '',
+        sent: sent,
+        onChange: function (text) {
+          const state = group(groupKey)
+          state.other = normalizeAnswer(text)
+          persistChoice(groupKey, state)
+          emit(groupKey)
+        },
+        onSend: function (text) {
+          /* Clear the draft only after delivery succeeds. A refused steer or a
+             busy chat that cannot queue must leave the text for a retry. */
+          sendTurn(text, undefined, function () {
+            const state = group(groupKey)
+            state.other = ''
+            persistChoice(groupKey, state)
+          })
+        },
+      })
+    )
   }
 
   /* Older replies first, in the order they were offered: the newest reply shows
@@ -1730,10 +1874,18 @@ function normalizeSubtitle(text) {
     )
   }
 
+  const resolved = resolveAccent()
+  const accentVars = resolved
+    ? {
+        '--arc-c1': resolved,
+        '--arc-c0': 'color-mix(in srgb, ' + resolved + ' 0%, transparent)',
+        '--arc-c2': 'color-mix(in srgb, ' + resolved + ' 45%, transparent)',
+      }
+    : {}
   return jsx('div', {
     /* A carried chip scrolls back here, so the block has to be findable. */
     id: carryOn ? blockDomId(carrySession, ourN) : undefined,
-    style: {
+    style: Object.assign({
       /* One implicit column sized to the widest chip: every chip stretches to it,
          so all pills share a width and the narrowest option is not a stub. The
          single column also means a very long option is capped by the row, and its
@@ -1742,8 +1894,21 @@ function normalizeSubtitle(text) {
       gridTemplateColumns: 'minmax(0, max-content)',
       gap: '6px',
       margin: '6px 0 2px 0',
-    },
-    children: rows,
+    }, accentVars),
+    /* A heading names the group without a prose line the agent would echo. It
+       sits above every row, including a carried one, and costs no height when
+       no title was authored. */
+    children: heading
+      ? [jsx('div', {
+          key: 'heading',
+          style: {
+            fontSize: '0.78em',
+            fontWeight: 600,
+            color: 'var(--ui-text-tertiary, var(--muted-foreground, #666))',
+          },
+          children: heading,
+        })].concat(rows)
+      : rows,
   })
 }
 

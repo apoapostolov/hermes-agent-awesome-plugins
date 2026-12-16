@@ -20,25 +20,32 @@ from __future__ import annotations
 import re
 import threading
 import time
+from typing import NamedTuple
 
 try:  # the plugin loads this as a package; the test suite imports it top-level
     from .offers import (
-    DRAWS,
-    DIRECTIVE_RE,
-    alternate_attribute,
-    directive,
-    merge_alternates,
-    parse_subtitles,
-)
+        DRAWS,
+        DIRECTIVE_RE,
+        alternate_attribute,
+        directive,
+        merge_alternates,
+        normalize_other_label,
+        normalize_tag,
+        normalize_title,
+        parse_subtitles,
+    )
 except ImportError:
     from offers import (
-    DRAWS,
-    DIRECTIVE_RE,
-    alternate_attribute,
-    directive,
-    merge_alternates,
-    parse_subtitles,
-)
+        DRAWS,
+        DIRECTIVE_RE,
+        alternate_attribute,
+        directive,
+        merge_alternates,
+        normalize_other_label,
+        normalize_tag,
+        normalize_title,
+        parse_subtitles,
+    )
 
 # The prompt asks for 2 to 6, with 8 available when a grilling question needs it;
 # the classifier payload takes up to 8. A chip row past eight is a menu, and a menu
@@ -110,6 +117,27 @@ def rec_attribute(numbers: object, count: int) -> str:
     return ",".join(str(number) for number in kept)
 
 
+class ChipRequest(NamedTuple):
+    """The validated options and authored decoration for one pending reply."""
+
+    options: list[str]
+    multi: bool | None
+    rec: str
+    alt: str
+    risky: str
+    subs: list[str]
+    answer: bool
+    title: str
+    other: bool
+    other_label: str
+    tags: list[str]
+
+
+class Registration(NamedTuple):
+    created: float
+    request: ChipRequest
+
+
 class Pending:
     """One registration per session, consumed by the reply it belongs to.
 
@@ -121,7 +149,7 @@ class Pending:
         self._ttl = ttl
         self._clock = clock
         self._lock = threading.Lock()
-        self._entries: dict[str, tuple[float, list[str], bool | None, str, str, str]] = {}
+        self._entries: dict[str, Registration] = {}
 
     def put(
         self,
@@ -133,45 +161,57 @@ class Pending:
         risky: str = "",
         subs: object = (),
         answer: bool = False,
+        title: str = "",
+        other: bool = False,
+        other_label: str = "",
+        tags: object = (),
     ) -> None:
         key = str(session_id or "")
         with self._lock:
             options = list(options)
-            self._entries[key] = (
+            self._entries[key] = Registration(
                 self._clock(),
-                options,
-                multi,
-                rec,
-                alt,
-                risky,
-                parse_subtitles(subs, len(options)),
-                answer,
+                ChipRequest(
+                    options=options,
+                    multi=multi,
+                    rec=rec,
+                    alt=alt,
+                    risky=risky,
+                    subs=parse_subtitles(subs, len(options)),
+                    answer=answer,
+                    title=normalize_title(title),
+                    other=bool(other),
+                    other_label=normalize_other_label(other_label),
+                    tags=[
+                        normalize_tag(text)
+                        for text in (tags if isinstance(tags, (list, tuple)) else [])
+                    ][: len(options)],
+                ),
             )
 
     def has(self, session_id: str) -> bool:
         return self._fresh(session_id) is not None
 
-    def take(self, session_id: str) -> tuple[list[str], bool | None, str, str, str, list[str], bool] | None:
+    def take(self, session_id: str) -> ChipRequest | None:
         """Pop the registration, or None when there is none or it has expired."""
         key = str(session_id or "")
         with self._lock:
             entry = self._entries.pop(key, None)
         if entry is None:
             return None
-        created, options, multi, rec, alt, risky, subs, answer = entry
-        if self._clock() - created > self._ttl:
+        if self._clock() - entry.created > self._ttl:
             return None
-        return options, multi, rec, alt, risky, subs, answer
+        return entry.request
 
     def forget(self, session_id: str) -> None:
         with self._lock:
             self._entries.pop(str(session_id or ""), None)
 
-    def _fresh(self, session_id: str) -> tuple[float, list[str], bool | None, str, str, str, list[str], bool] | None:
+    def _fresh(self, session_id: str) -> Registration | None:
         key = str(session_id or "")
         with self._lock:
             entry = self._entries.get(key)
-        if entry is None or self._clock() - entry[0] > self._ttl:
+        if entry is None or self._clock() - entry.created > self._ttl:
             return None
         return entry
 
@@ -199,9 +239,11 @@ def attach(text: str, session_id: str, platform: str = "", pending: Pending | No
     entry = store.take(session_id)
     if entry is None:
         return None
-    options, multi, rec, alt, risky, subs, answer = entry
     return text.rstrip() + "\n\n" + directive(
-        options, multi=multi, rec=rec, alt=alt, risky=risky, subs=subs, answer=answer
+        entry.options, multi=entry.multi, rec=entry.rec, alt=entry.alt,
+        risky=entry.risky, subs=entry.subs, answer=entry.answer,
+        title=entry.title, other=entry.other, other_label=entry.other_label,
+        tags=entry.tags,
     )
 
 
@@ -241,6 +283,34 @@ NEXT_STEPS_SCHEMA = {
                     "keep it under a hundred characters; it renders dim under the label and "
                     "is clipped to two lines."
                 ),
+            },
+            "title": {
+                "type": "string",
+                "description": (
+                    "A short label above the card, at most 60 characters. Use it instead of "
+                    "writing a prose heading that would then appear twice."
+                ),
+            },
+            "tags": {
+                "type": "array",
+                "items": {"type": "string"},
+                "maxItems": MAX_OPTIONS,
+                "description": (
+                    "One display-only tag per option, in the same order as options, as "
+                    "'tone:text': 'slow:~10 min' or 'new'. Never restate the label. "
+                    "The tone picks a theme colour; an unknown tone uses the accent."
+                ),
+            },
+            "other": {
+                "type": "boolean",
+                "description": (
+                    "Add one free-text row under the chips for a remark none of the "
+                    "options covers. Enter sends the text as the next turn."
+                ),
+            },
+            "otherLabel": {
+                "type": "string",
+                "description": "Placeholder for the free-text row, at most 40 characters.",
             },
             "multi": {
                 "type": "boolean",
@@ -341,7 +411,15 @@ def handler(
                 numbers = []
             risky = rec_attribute(numbers, len(options))
         subs = parse_subtitles(params.get("subtitles"), len(options))
-        store.put(session_id, options, multi, rec, alt, risky, subs, answer)
+        title = str(params.get("title") or "")
+        other = params.get("other") is True
+        other_label = str(params.get("otherLabel") or "")
+        tags = params.get("tags")
+        store.put(
+            session_id, options, multi, rec, alt, risky, subs, answer,
+            title=title, other=other, other_label=other_label,
+            tags=tags if isinstance(tags, (list, tuple)) else (),
+        )
         shape = "answer fields" if answer else ("multi" if multi is not False else "one choice")
         detail = "%d options (%s)" % (len(options), shape)
         if alt:
@@ -352,6 +430,10 @@ def handler(
             detail += ", recommended %s" % rec
         elif wanted:
             detail += ", nothing cleared the bar"
+        if title:
+            detail += ", titled"
+        if other:
+            detail += ", free-text row"
         return (
             "Chips registered: %s. They render under this reply; do not also write a "
             "::nextsteps line." % detail

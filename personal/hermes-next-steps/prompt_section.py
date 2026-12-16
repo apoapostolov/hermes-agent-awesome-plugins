@@ -29,13 +29,13 @@ DRAWS = frozenset({"local", "desktop"})
 
 # Kept under the host's 2,200 cap so the whole section survives, and used as the
 # declared max_chars on registration.
-MAX_CHARS = 2_100
+MAX_CHARS = 2_185
 
 DESKTOP = (
     "\n"
-    "This chat draws Next Steps under a reply. When the next step is a choice, never ask in prose: no \"say the word\", \"want me to...?\", \"shall I...?\" or a list of options. Call next_steps with 2 to 6 imperative options under 120 characters, most likely first; write no ::nextsteps line: the chips attach to the reply. Several chips can be picked together, so pass multi=false only when options are exclusive. Pass alternates as 1-based pairs ([[1, 3]] means 1 and 3 exclude each other); an option meaning \"leave things as they are\" opposes every action, so say it in a label. Never offer an option you would not do. Without tool calls, end with this line alone, one qN per option, multi=\"0\" when exclusive, alt=\"1,3\" for conflicts:\n"
+    "Next Steps draws chips under replies here. When the next step is a choice, never ask in prose: no \"say the word\", \"want me to...?\", \"shall I...?\" or an option list. Call next_steps with 2 to 6 imperative options under 120 characters, most likely first; write no ::nextsteps line: the chips attach to the reply. Pass multi=false only when options are exclusive, and alternates as 1-based pairs ([[1, 3]] means they exclude each other). An option meaning \"leave things as they are\" opposes every action, so say it in a label. Never offer an option you would not do. Without tool calls, end with this line alone, one qN per option, multi=\"0\" when exclusive, alt=\"1,3\" for conflicts:\n"
     "::nextsteps{q1=\"Push the branch and open the PR\" q2=\"Add a CHANGELOG entry\"}\n"
-    "Never put a directive in a sentence, list or code block, never write it twice, and never follow it with a tool call or JSON. The prose says what you did; the chips carry what follows."
+    "One brace pair only: write every attribute inside it before closing; nothing after `}`. One block per reply, body under 2048 characters. Never put a directive in a sentence, list or code block, never write it twice, and never follow it with a tool call or JSON. The prose says what you did; the chips carry what follows."
 )
 
 OTHER = (

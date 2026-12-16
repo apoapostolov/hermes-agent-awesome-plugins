@@ -20,6 +20,7 @@ desktop-plugins/, where the model emits the directive on its own.
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 from .chips import NEXT_STEPS_SCHEMA, PENDING, attach, handler as chips_handler
@@ -33,6 +34,7 @@ from .grill import (
 )
 from .offers import (
     DIRECTIVE_RE,
+    bound_body,
     directive,
     directive_options,
     rewrite,
@@ -47,6 +49,7 @@ from .offers import (
     strip_recommend_attribute,
     strip_risky,
 )
+from .outbound import repair_directives, render_for_channel
 from .prompt_section import DRAWS, MAX_CHARS, chips_rule
 from .stray import strip_call
 from .proceed import wants_proceed
@@ -59,9 +62,14 @@ from .recommend import (
     picks_for,
 )
 
+logger = logging.getLogger(__name__)
+
 NAME = "hermes-next-steps"
 GRILL_SKILL_PATH = (
     Path(__file__).resolve().parent / "skills" / "grill-me" / "SKILL.md"
+)
+AUTHOR_SKILL_PATH = (
+    Path(__file__).resolve().parent / "skills" / "next-steps" / "SKILL.md"
 )
 # The toolset keeps the old spelling on purpose: platform tool lists and
 # `known_plugin_toolsets` in an existing config already name `next_steps`, and
@@ -147,6 +155,11 @@ def register(ctx) -> None:
         return section_text(session, recommends=recommends, risk=risk, proceed=proceed, grill=grill)
 
     ctx.register_system_prompt_section(NAME, section, max_chars=MAX_CHARS)
+    ctx.register_skill(
+        "next-steps",
+        AUTHOR_SKILL_PATH,
+        description="Authoring rules for Next Steps chips and the ::nextsteps directive.",
+    )
 
     if grill_enabled:
         ctx.register_skill(
@@ -222,10 +235,10 @@ def register(ctx) -> None:
         emoji="🧩",
     )
 
-    def transform(
+    def _transform(
         response_text: str = "", platform: str = "", session_id: str = "", **kwargs
     ) -> str | None:
-        """Eight jobs: seven gated by their own rule and read per call, one repair that always runs.
+        """Ten jobs: eight gated by a rule, two guards that always run.
 
         - next_steps: a registration from the tool becomes the reply's directive.
         - auto_offers: a closing offer written in prose becomes a directive.
@@ -246,6 +259,11 @@ def register(ctx) -> None:
           argument name written into the directive as `recommend=`, are removed
           (see stray.py): neither is text to show, and neither is the classifier's
           answer.
+        - always: a premature closing brace is repaired before the stamps run and
+          an overlong body is bounded without cutting an option (see outbound.py
+          and offers.bound_body).
+        - always off Desktop: a directive that survived is rendered as a plain
+          numbered list, so no reader sees directive source text.
 
         The tool's chips are attached before the stamps run, so the directive they
         produce picks up the accent and carry attributes exactly like a written one.
@@ -283,8 +301,9 @@ def register(ctx) -> None:
             grill_on = False
         if not grill_on:
             GRILL_PENDING.forget(session_id)
-        # Model noise first, so everything below reads a clean directive.
-        changed = strip_recommend_attribute(strip_call(response_text))
+        # Model noise first, then the brace repair, so every stamp below reads
+        # one well-formed directive instead of a block plus stray attributes.
+        changed = repair_directives(strip_recommend_attribute(strip_call(response_text)))
         if not grill_on:
             changed = strip_grill_directive(changed)
         if auto_offers:
@@ -338,6 +357,22 @@ def register(ctx) -> None:
         changed = stamp_session(changed, session_id)
         if grill_on:
             changed = grill_stamp_session(changed, session_id)
+        changed = bound_body(changed)
+        # Channel render comes last, so a directive produced by the tool or the
+        # offer rewrite is converted too, not just one the model wrote.
+        changed = render_for_channel(changed, platform)
         return changed if changed != response_text else None
+
+    def transform(
+        response_text: str = "", platform: str = "", session_id: str = "", **kwargs
+    ) -> str | None:
+        """The hook boundary: an internal guard error delivers the original reply."""
+        try:
+            return _transform(
+                response_text=response_text, platform=platform, session_id=session_id, **kwargs
+            )
+        except Exception:
+            logger.warning("hermes-next-steps: outbound transform failed", exc_info=True)
+            return None
 
     ctx.register_hook("transform_llm_output", transform)

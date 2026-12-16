@@ -145,6 +145,16 @@ class OrderTest(unittest.TestCase):
         self.assertIn('alt="2,3"', out, "the partner slid from slot 4 to slot 3")
         self.assertIn('q3="Recreate"', out)
 
+    def test_an_authored_tag_follows_its_chip(self):
+        text = (
+            '::nextsteps{alt="1,2" q1="Push" q2="leave it as it is" q3="Tag" '
+            'tags="2:slow:wait; 3:new"}'
+        )
+        out = offers.reorder_alternates(text, deferrals=[2])
+        self.assertIn('q2="Tag"', out)
+        self.assertIn('q3="leave it as it is"', out)
+        self.assertIn('tags="3:slow:wait; 2:new"', out, "the tag moved with its chip")
+
     def test_a_reorder_that_changes_nothing_returns_the_text(self):
         text = '::nextsteps{alt="1,2" q1="A" q2="B" q3="C"}'
         self.assertEqual(offers.reorder_alternates(text), text)

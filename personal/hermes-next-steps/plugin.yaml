@@ -10,8 +10,9 @@ description: >
   Next Steps extends Follow-up Chips with clickable options under a reply. Tick one or
   several and send them as one turn; an answer form collects typed replies. An optional
   classifier marks Recommended and RISKY choices, and unanswered offers can be carried
-  forward or steered into a running turn. The Proceed button and ten-question grill
-  interview are optional; grill is off by default.
+  forward or steered into a running turn. A reply can name its group, add display-only
+  tags and offer a free-text row for a remark outside the list. The Proceed button and
+  ten-question grill interview are optional; grill is off by default.
 tags: [desktop, ux, chat]
 provides_tools: [next_steps, next_steps_grill, next_steps_recommend]
 provides_hooks: [transform_llm_output]
