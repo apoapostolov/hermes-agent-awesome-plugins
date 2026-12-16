@@ -1,3 +1,13 @@
+## [hermes-next-steps 1.2.4] - 2026-12-17
+
+### Fixed
+
+- **hermes-next-steps:** The outbound guard now consumes stray closing braces on either side of late attributes. A reply ending in `...q1="a"} title="Next"}}` or `...}} title="Next"` becomes one clean directive instead of leaving a brace or an attribute outside the card.
+
+### Changed
+
+- **hermes-next-steps:** Both editions are at 1.2.4.
+
 ## [hermes-next-steps 1.2.3] - 2026-12-17
 
 ### Added
