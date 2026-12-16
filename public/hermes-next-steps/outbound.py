@@ -30,9 +30,13 @@ except ImportError:  # pragma: no cover - flat import path used by tests
 # A brace-free body, the same bound the parser and the body cap use.
 _DIRECTIVE_RE = re.compile(r"::nextsteps\{([^{}]*)\}")
 
-# One or more key="value" pairs with the model's late closing brace, or a bare
-# run of stray closing braces, glued directly after a directive.
-_TRAILING_ATTRS_RE = re.compile(r'((?:\s+[a-zA-Z][A-Za-z0-9_-]*="[^"]*")+\s*}?|\s*}+)')
+# Stray closing braces and key="value" pairs glued after a directive, in any
+# order: the model can close early, add attributes, then close again.
+_BRACE_RUN = r"(?:\s*}+)+"
+_ATTR_PAIR = r'\s+[a-zA-Z][A-Za-z0-9_-]*="[^"]*"'
+_TRAILING_ATTRS_RE = re.compile(
+    rf"((?:{_BRACE_RUN})?(?:{_ATTR_PAIR})+(?:{_BRACE_RUN})?|{_BRACE_RUN})"
+)
 
 _ATTR_RE = re.compile(r'([a-zA-Z][A-Za-z0-9_-]*)="([^"]*)"')
 _QNUM_RE = re.compile(r"q(\d+)\Z")
@@ -56,9 +60,11 @@ def _fold_trailing(text: str) -> tuple[str, int]:
         trail = _TRAILING_ATTRS_RE.match(text, match.end())
         if not trail:
             continue
-        attrs = trail.group(1).strip()
-        while attrs.endswith("}"):
-            attrs = attrs[:-1].rstrip()
+        # Rebuild the pairs instead of stripping braces by hand: a brace can
+        # appear before, between or after attributes, and never inside a value.
+        attrs = " ".join(
+            f'{key}="{value}"' for key, value in _ATTR_RE.findall(trail.group(1))
+        )
         body = (match.group(1) + " " + attrs).strip()
         parts.append(text[pos:match.start()])
         parts.append("::nextsteps{" + body + "}")

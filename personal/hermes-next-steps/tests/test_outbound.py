@@ -42,6 +42,22 @@ class Repair(unittest.TestCase):
             '::nextsteps{q1="a"}',
         )
 
+    def test_consumes_braces_and_attributes_in_either_order(self):
+        for text in (
+            '::nextsteps{q1="a"} title="Next"}}',
+            '::nextsteps{q1="a"}} title="Next"',
+            '::nextsteps{q1="a"}} title="Next"}}',
+            '::nextsteps{q1="a"}} title="Next"} }',
+        ):
+            self.assertEqual(
+                outbound.repair_directives(text),
+                '::nextsteps{q1="a" title="Next"}',
+            )
+        self.assertEqual(
+            outbound.repair_directives('::nextsteps{q1="a"} } }'),
+            '::nextsteps{q1="a"}',
+        )
+
 
 class ChannelRender(unittest.TestCase):
     def test_desktop_keeps_the_directive(self):
