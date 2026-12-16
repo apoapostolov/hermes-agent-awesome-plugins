@@ -6,7 +6,7 @@
 //   ::nextsteps{multi="1" q1="..." q2="..." q3="..."}
 // Add rec="1,3" (1-based q numbers) to mark the options a ranker put first:
 // those chips carry a Recommended tag and start out picked.
-import { TRANSCRIPT_DIRECTIVE_AREA, Checkbox, Input, host } from '@hermes/plugin-sdk'
+import { TRANSCRIPT_DIRECTIVE_AREA, Checkbox, Input, host, useValue } from '@hermes/plugin-sdk'
 import { useState, useEffect } from 'react'
 import { jsx } from 'react/jsx-runtime'
 
@@ -121,7 +121,13 @@ function snapshot(key) {
    dismissed. */
 const CARRY_STORAGE = 'carried'
 const CARRY_VERSION = 2
-const CARRY_LIMIT = 30
+const CARRY_LIMIT = 12
+/* A queue is a short reminder, not a second inbox. Only the newest five show
+   without a click; older rows collapse behind one toggle. Age retirement uses
+   the reply numbers already stored, so no extra field is needed. */
+const CARRY_VISIBLE = 5
+const CARRY_RETIRE_REPLIES = 8
+const CARRY_RETIRE_RECOMMENDED = 20
 const carryStates = new Map()
 function pruneCarryStates() {
   if (carryStates.size <= 16) return
@@ -134,6 +140,13 @@ function pruneCarryStates() {
   })
 }
 const carryListeners = new Map()
+/* Expansion is view state, not choice state, but it still has to survive the
+   re-render a click causes. Keep it beside the other per-block state. */
+const olderShown = new Set()
+function toggleOlder(key) {
+  if (olderShown.has(key)) olderShown.delete(key)
+  else olderShown.add(key)
+}
 
 function carryListenersFor(sessionId) {
   let set = carryListeners.get(sessionId)
@@ -391,12 +404,17 @@ function clearCarried(sessionId, keepKey) {
    offer itself, oldest first, each with the number of the reply that offered it. */
 function staleFor(sessionId, blockKey) {
   const state = carryState(sessionId)
+  const currentN = state.blocks[blockKey] || state.next || 0
   /* The youngest reply's proposals sit on top and the oldest sink to the bottom, so the
      row reads as a queue that empties downward as you work. Chips from the same reply keep
-     the order they were offered in. */
+     the order they were offered in. Unanswered work retires by reply age; a recommended
+     step is given longer because the classifier said it was worth doing. */
   return state.entries
     .filter(function (e) {
-      return !e.gone && e.key !== blockKey
+      if (e.gone || e.key === blockKey) return false
+      const age = currentN - (typeof e.n === 'number' ? e.n : currentN)
+      const limit = e.rec === true ? CARRY_RETIRE_RECOMMENDED : CARRY_RETIRE_REPLIES
+      return age < limit
     })
     .sort(function (a, b) {
       return (b.n || 0) - (a.n || 0) || (a.i || 0) - (b.i || 0)
@@ -772,8 +790,22 @@ function StaleChip(props) {
    every chip and the columns of the subtitle grid stay honest. */
 const TICK_GAP = '6px'
 
-function labelParts(q, marked) {
+/* Circled digits make the 1-9 shortcuts visible on the chips themselves.
+   Beyond nine a plain (n) still names the option without a missing glyph. */
+const HOTKEY_GLYPHS = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨']
+
+function labelParts(q, marked, idx) {
   return [
+    jsx('span', {
+      key: 'hotkey',
+      className: 'fu-hotkey',
+      'aria-hidden': 'true',
+      style: {
+        color: 'var(--ui-text-tertiary, var(--muted-foreground, #666))',
+        fontSize: '0.85em',
+      },
+      children: HOTKEY_GLYPHS[idx] || '(' + (idx + 1) + ')',
+    }),
     jsx('span', {
       key: 'tick',
       'aria-hidden': 'true',
@@ -822,6 +854,7 @@ function Chip(props) {
       type: 'button',
       className: className,
       'aria-pressed': multi ? isPicked : undefined,
+      'aria-label': 'Option ' + (idx + 1) + ': ' + q,
       onClick: function () {
         if (multi) onToggle(idx)
         else onChoose(idx)
@@ -871,7 +904,7 @@ function Chip(props) {
                 minWidth: 0,
                 flex: '1 1 auto',
               },
-              children: labelParts(q, marked).concat([
+              children: labelParts(q, marked, idx).concat([
                 jsx('span', {
                   key: 'sub',
                   className: 'fu-sub',
@@ -883,7 +916,7 @@ function Chip(props) {
           : jsx('span', {
               key: 'label',
               style: { display: 'inline-flex', alignItems: 'baseline', columnGap: TICK_GAP },
-              children: labelParts(q, marked),
+              children: labelParts(q, marked, idx),
             }),
         tag
           ? jsx('span', {
@@ -1005,6 +1038,18 @@ function Send(props) {
    steps go into the turn already running, so a busy chat is never quietly turned
    into a queued follow-up. It is opt-in per click and needs no directive flag. */
 function SteerButton(props) {
+  /* Steer is for a turn already running. On an idle chat it used to read as a
+     second Send, so the button appears only when this session is busy. The
+     focused chat uses its own atom; a background tile reads busyBySession. */
+  const state = host && host.state
+  const busyBySession = useValue(state && state.busyBySession)
+  const focusedBusy = useValue(state && state.busy)
+  const focusedId = useValue(state && state.focusedStoredSessionId)
+  const sessionId = props.sessionId || ''
+  const busy = focusedId === sessionId
+    ? Boolean(focusedBusy)
+    : Boolean(busyBySession && busyBySession[sessionId])
+  if (!busy) return null
   const count = props.count
   const sent = props.sent
   const onSteer = props.onSteer
@@ -1160,6 +1205,7 @@ function AnswerRows(props) {
             onSend: props.onSend,
           }),
           jsx(SteerButton, {
+            sessionId: props.sessionId,
             count: picked.length,
             sent: sent,
             onSteer: props.onSteer,
@@ -1359,6 +1405,7 @@ function Chips(props) {
      replies ago it was offered. */
   const ourN = carryOn ? carrySequence(carrySession, groupKey) : 0
   const [, bumpCarry] = useState(0)
+  const showOlder = olderShown.has(groupKey)
   useEffect(
     function () {
       if (!carryOn) return undefined
@@ -1422,7 +1469,9 @@ function normalizeSubtitle(text) {
   /* The single-select mark, read from the store the chips render from, so the
      Confirm button and the ticked chip can never disagree. */
   const chosen = multi ? null : snapshot(groupKey)
-  const stale = carryOn ? staleFor(carrySession, groupKey) : []
+  const staleAll = carryOn ? staleFor(carrySession, groupKey) : []
+  const stale = showOlder ? staleAll : staleAll.slice(0, CARRY_VISIBLE)
+  const staleHidden = staleAll.length - stale.length
   /* A reply that proposes nothing still has a block when carry is on, because
      that is the only slot the stale chips can draw in. Nothing at all means no
      chips and nothing to carry, and then no block is drawn. */
@@ -1606,6 +1655,7 @@ function normalizeSubtitle(text) {
         picked: picked,
         texts: texts,
         sent: sent,
+        sessionId: carrySession,
         sessionKey: groupKey,
         onToggle: toggle,
         onChange: setAnswer,
@@ -1683,6 +1733,34 @@ function normalizeSubtitle(text) {
     )
   })
 
+  if (staleHidden > 0) {
+    rows.push(
+      jsx('button', {
+        key: 'older',
+        type: 'button',
+        className: 'fu-older',
+        title: 'Show or hide the older unanswered proposals',
+        'aria-label': showOlder
+          ? 'Hide older proposals'
+          : 'Show ' + staleHidden + ' older proposals',
+        style: {
+          justifySelf: 'start',
+          background: 'transparent',
+          border: 'none',
+          padding: '2px 0',
+          font: 'inherit',
+          fontSize: '11px',
+          lineHeight: '1.5',
+          color: 'var(--ui-text-secondary, var(--muted-foreground, #666))',
+          cursor: 'pointer',
+          textDecoration: 'underline dotted',
+        },
+        onClick: function () { toggleOlder(groupKey); emit(groupKey) },
+        children: showOlder ? 'Hide older proposals ↑' : '+' + staleHidden + ' older proposals',
+      })
+    )
+  }
+
   /* Send and Steer close the block, after every row they would send: a carried
      chip sits between this reply's own options and the button that answers them,
      so the action never appears above entries it does not send.
@@ -1704,6 +1782,7 @@ function normalizeSubtitle(text) {
     footer.push(
       jsx(SteerButton, {
         key: 'steer',
+        sessionId: carrySession,
         sessionKey: groupKey,
         count: picked.length,
         sent: sent,
@@ -1769,6 +1848,23 @@ function normalizeSubtitle(text) {
   }
 
   return jsx('div', {
+    onKeyDown: function (event) {
+      if (!multi || sent || !event) return
+      const target = event.target
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return
+      const key = event.key
+      if (/^[1-9]$/.test(key)) {
+        const index = Number(key) - 1
+        if (index >= qs.length) return
+        if (typeof event.preventDefault === 'function') event.preventDefault()
+        toggle(index)
+        return
+      }
+      if (key === 'Enter' && picked.length > 0) {
+        if (typeof event.preventDefault === 'function') event.preventDefault()
+        sendPicked()
+      }
+    },
     style: {
       /* One implicit column sized to the widest chip: every chip stretches to it,
          so all pills share a width and the narrowest option is not a stub. The

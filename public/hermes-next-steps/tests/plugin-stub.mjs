@@ -24,9 +24,15 @@ export async function createPluginEnv(pluginSource) {
     'index.js': [
       "export const TRANSCRIPT_DIRECTIVE_AREA = 'transcript.directives'",
       '// The caller mutates this object the way the app would provide it.',
-      'export const host = { composer: { submit: () => false }, notify: () => {}, request: null, state: null }',
+      'export const emptyState = () => ({',
+      '  busy: { get: () => false },',
+      "  focusedStoredSessionId: { get: () => '' },",
+      '  busyBySession: { get: () => ({}) },',
+      '})',
+      'export const host = { composer: { submit: () => false }, notify: () => {}, request: null, state: emptyState() }',
       "export const Checkbox = 'Checkbox'",
       "export const Input = 'Input'",
+      'export const useValue = (atom) => (atom && typeof atom.get === \'function\' ? atom.get() : atom)',
     ].join('\n'),
   })
 
@@ -52,6 +58,7 @@ export async function createPluginEnv(pluginSource) {
       '  effectDeps.clear()',
       '  while (cleanups.length) { const c = cleanups.pop(); try { c() } catch (e) {} }',
       '}',
+      'export function useValue(atom) { return atom && typeof atom.get === \"function\" ? atom.get() : atom }',
       'export function useState(initial) {',
       '  const slot = cursor++',
       '  if (!states.has(slot)) states.set(slot, typeof initial === "function" ? initial() : initial)',

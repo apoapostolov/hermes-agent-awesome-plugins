@@ -39,7 +39,7 @@ function roots(el) {
     if (child && child.props && child.props.className === 'fu-footer') {
       const inner = child.props.children
       out.push(...(Array.isArray(inner) ? inner : [inner]))
-    } else out.push(child)
+    } else if (child) out.push(child)
   }
   return out
 }
@@ -55,11 +55,11 @@ function cleanButton(el) {
 }
 
 function chips(el) {
-  return roots(el).filter((c) => c.props.className.indexOf('fu-send') === -1)
+  return roots(el).filter((c) => c && c.props.className && c.props.className.indexOf('fu-send') === -1)
 }
 
 function send(el) {
-  return roots(el).find((c) => c.props.className.indexOf('fu-send') !== -1)
+  return roots(el).find((c) => c && c.props.className.indexOf('fu-send') !== -1)
 }
 
 function steer(el) {
@@ -96,6 +96,7 @@ function label(el) {
   if (Array.isArray(inner)) {
     return inner
       .filter((part) => !(part && part.props && part.props.className === 'fu-sub'))
+      .filter((part) => !(part && part.props && part.props.className === 'fu-hotkey'))
       .filter((part) => !(part && part.props && part.props.style && part.props.style.visibility === 'hidden'))
       .map((part) => (part && typeof part === 'object' ? part.props.children : part))
       /* The tick and the label are separate cells joined by a gap, so the reading is
@@ -255,6 +256,49 @@ test('multi renders a disabled send button until something is picked', () => {
   assert.ok(button, 'multi select shows a send button')
   assert.equal(button.props.disabled, true)
   assert.equal(label(button), 'Send')
+})
+
+test('chips carry circled number glyphs and accessible option labels', () => {
+  const el = render(register({ attrs: { multi: '1', q1: 'A', q2: 'B' }, sessionId: 'hk1', source: 'hk-a' }))
+  const glyphs = chips(el).map(function (chip) {
+    const body = chip.props.children[0]
+    const kids = Array.isArray(body.props.children) ? body.props.children : body.props.children.props.children
+    const hot = kids.find(function (k) { return k && k.props && k.props.className === 'fu-hotkey' })
+    return hot && hot.props.children
+  })
+  assert.deepEqual(glyphs, ['①', '②'])
+  assert.equal(chips(el)[0].props['aria-label'], 'Option 1: A')
+  assert.equal(chips(el)[1].props['aria-label'], 'Option 2: B')
+})
+
+test('number keys 1-9 toggle chips and Enter sends the picks', async () => {
+  submits.length = 0
+  const opts = { attrs: { multi: '1', q1: 'A', q2: 'B', q3: 'C' }, sessionId: 'hk2', source: 'hk-b' }
+  let el = render(register(opts))
+  const key = (value) => ({ key: value, preventDefault: function () {} })
+  el.props.onKeyDown(key('2'))
+  el = render(register(opts))
+  assert.ok(chips(el)[1].props.className.includes('fu-chosen'), '2 picks option B')
+  assert.ok(!chips(el)[0].props.className.includes('fu-chosen'), 'other chips are untouched')
+  el.props.onKeyDown(key('3'))
+  el = render(register(opts))
+  assert.ok(chips(el)[2].props.className.includes('fu-chosen'), '3 picks option C')
+  el.props.onKeyDown(key('Enter'))
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.deepEqual(submits, [['hk2', 'B\nC']])
+  resetHost()
+})
+
+test('keystrokes inside a text field do not toggle chips or send', () => {
+  submits.length = 0
+  const opts = { attrs: { multi: '1', q1: 'A', q2: 'B', other: '1' }, sessionId: 'hk3', source: 'hk-c' }
+  const el = render(register(opts))
+  const input = { tagName: 'INPUT' }
+  el.props.onKeyDown({ key: '2', target: input, preventDefault: function () {} })
+  el.props.onKeyDown({ key: 'Enter', target: input, preventDefault: function () {} })
+  const after = render(register(opts))
+  assert.deepEqual(chips(after).map((c) => c.props.className.includes('fu-chosen')), [false, false])
+  assert.deepEqual(submits, [])
 })
 
 test('multi chip click toggles instead of sending', () => {
@@ -592,6 +636,7 @@ test('carry: the send button sits below the carried chips, not above them', () =
   const s = 'order-send'
   /* multi="1" spelled out: this slice predates pickable-by-default, and the point
      here is the order of the rows, not how the row became pickable. */
+  busyIn(s, true)
   render(
     register({ attrs: { carry: '1', multi: '1', q1: 'Fresh A', q2: 'Fresh B' }, sessionId: s, source: 'ord-a' })
   )
@@ -654,32 +699,41 @@ test('carry: proposals stay inside their own session', () => {
   assert.equal(other, null)
 })
 
-test('carry: the queue is capped and keeps the newest options', () => {
+function olderButton(el) {
+  return roots(el).find((c) => c && c.props && c.props.className === 'fu-older') || null
+}
+
+test('carry: the stored queue is capped at twelve and shows five newest', () => {
   const s = 'carry-cap'
   const many = { carry: '1' }
   for (let i = 1; i <= 33; i += 1) many['q' + i] = 'Option ' + i
   render(register({ attrs: many, sessionId: s, source: 'cap1' }))
+  assert.equal(store.get('carried')[s].entries.length, 12, 'keeps 12 stored')
   const el = render(register({ attrs: { carry: '1' }, sessionId: s, source: 'cap2' }))
   const labels = staleRows(el).map((row) => label(staleButton(row)))
-  assert.equal(labels.length, 30, 'keeps 30')
-  assert.equal(labels[0], 'Option 4', 'the three oldest were retired; one reply keeps its own order')
-  assert.equal(labels[labels.length - 1], 'Option 33')
+  assert.equal(labels.length, 5, 'five newest show without a click')
+  assert.equal(labels[0], 'Option 22')
+  assert.equal(labels[labels.length - 1], 'Option 26')
+  assert.match(olderButton(el).props['aria-label'], /Show 7 older proposals/)
 })
 
-test('carry: at the cap a recommended proposal is not retired', () => {
+test('carry: at the cap a recommended proposal is kept behind the toggle', () => {
   const s = 'carry-rec'
   const many = { carry: '1', rec: '1,2,3' }
   for (let i = 1; i <= 33; i += 1) many['q' + i] = 'Option ' + i
   render(register({ attrs: many, sessionId: s, source: 'rc1' }))
-  const el = render(register({ attrs: { carry: '1' }, sessionId: s, source: 'rc2' }))
+  let el = render(register({ attrs: { carry: '1' }, sessionId: s, source: 'rc2' }))
+  assert.equal(olderButton(el), null === undefined ? null : olderButton(el), 'the toggle exists')
+  olderButton(el).props.onClick()
+  el = render(register({ attrs: { carry: '1' }, sessionId: s, source: 'rc2' }))
   const labels = staleRows(el).map((row) => label(staleButton(row)))
-  assert.equal(labels.length, 30)
+  assert.equal(labels.length, 12)
   assert.ok(labels.includes('Option 1'), 'the oldest recommended survives')
   assert.ok(labels.includes('Option 2'))
   assert.ok(labels.includes('Option 3'))
   assert.ok(!labels.includes('Option 4'), 'the oldest unmarked goes first')
   assert.ok(!labels.includes('Option 6'))
-  assert.ok(labels.includes('Option 7'))
+  assert.ok(labels.includes('Option 25'))
 })
 
 test('carry: once everything is recommended the oldest recommended retires', () => {
@@ -692,14 +746,34 @@ test('carry: once everything is recommended the oldest recommended retires', () 
   }
   many.rec = all.join(',')
   render(register({ attrs: many, sessionId: s, source: 'ar1' }))
-  const el = render(register({ attrs: { carry: '1' }, sessionId: s, source: 'ar2' }))
+  let el = render(register({ attrs: { carry: '1' }, sessionId: s, source: 'ar2' }))
+  olderButton(el).props.onClick()
+  el = render(register({ attrs: { carry: '1' }, sessionId: s, source: 'ar2' }))
   const labels = staleRows(el).map((row) => label(staleButton(row)))
-  assert.equal(labels.length, 30)
+  assert.equal(labels.length, 12)
   assert.ok(!labels.includes('Option 1'), 'the oldest recommendation retires next')
   assert.ok(labels.includes('Option 33'), 'and the newest recommended is shown')
-  assert.equal(labels[0], 'Option 4', 'one reply keeps its own order')
+  assert.equal(labels[0], 'Option 22')
 })
 
+test('carry: unanswered work retires by age, recommendations last longer', () => {
+  const s = 'carry-age-retire'
+  for (let i = 1; i <= 10; i += 1) {
+    render(register({
+      attrs: { carry: '1', q1: 'Reply ' + i, rec: i === 1 ? '1' : '' },
+      sessionId: s,
+      source: 'age-' + i,
+    }))
+  }
+  let el = render(register({ attrs: { carry: '1' }, sessionId: s, source: 'age-show' }))
+  olderButton(el).props.onClick()
+  el = render(register({ attrs: { carry: '1' }, sessionId: s, source: 'age-show' }))
+  const labels = staleRows(el).map((row) => label(staleButton(row)))
+  assert.ok(labels.includes('Reply 1'), 'a recommended first reply survives ten replies')
+  assert.ok(!labels.includes('Reply 2'), 'ordinary older work retires')
+  assert.ok(!labels.includes('Reply 3'))
+  assert.ok(labels.includes('Reply 4'))
+})
 
 test('carry: the youngest reply sits on top and the oldest sinks to the bottom', () => {
   const s = 'carry-order'
@@ -815,10 +889,14 @@ test('without steer="1" the request door is never used', async () => {
 
 /* ---- the busy queue ------------------------------------------------------ */
 function busyIn(sessionId, on) {
-  sdk.host.state = { busyBySession: { get: () => ({ [sessionId]: on }) } }
+  sdk.host.state = {
+    busy: { get: () => on },
+    focusedStoredSessionId: { get: () => sessionId },
+    busyBySession: { get: () => ({ [sessionId]: on }) },
+  }
 }
 function resetHost(submit) {
-  sdk.host.state = null
+  sdk.host.state = sdk.emptyState()
   sdk.host.request = null
   sdk.host.composer.submit = submit || ((sessionId, text) => { submits.push([sessionId, text]); return true })
 }
@@ -888,7 +966,8 @@ test('idle with steer="1": plain submit, no steer and no queue entry', async () 
 
 
 /* ---- the Steer button ---------------------------------------------------- */
-test('multi shows a small Steer button right after Send', () => {
+test('busy: multi shows a small Steer button right after Send', () => {
+  busyIn('sb1', true)
   const el = render(register({ attrs: { multi: '1', q1: 'A', q2: 'B' }, sessionId: 'sb1', source: 'src-sb1' }))
   const row = footerRow(el)
   const buttons = row.props.children.filter((c) => c && c.props.className && c.props.className.indexOf('fu-send') !== -1)
@@ -936,22 +1015,24 @@ test('busy: a refused Steer warns and leaves the block unsent', async () => {
   resetHost()
 })
 
-test('idle: Steer starts a normal turn', async () => {
+test('idle: no Steer button, and Send still starts a normal turn', async () => {
   const calls = []
   sdk.host.request = (method) => { calls.push(method); return Promise.resolve({ status: 'queued' }) }
   submits.length = 0
   busyIn('sb4', false)
   let el = render(register({ attrs: { multi: '1', q1: 'A', q2: 'B' }, sessionId: 'sb4', source: 'src-sb4' }))
+  assert.ok(!steer(el), 'an idle chat has no live turn to steer into')
   chips(el)[1].props.onClick()
   el = render(register({ attrs: { multi: '1', q1: 'A', q2: 'B' }, sessionId: 'sb4', source: 'src-sb4' }))
-  steer(el).props.onClick()
+  send(el).props.onClick()
   await new Promise((resolve) => setTimeout(resolve, 0))
   assert.deepEqual(calls, [], 'nothing is running, so there is nothing to steer')
   assert.deepEqual(submits, [['sb4', 'B']])
   resetHost()
 })
 
-test('answer mode draws Steer beside Send', () => {
+test('busy answer mode draws Steer beside Send', () => {
+  busyIn('sb5', true)
   const nodes = answerNodes(render(register({ attrs: { answer: '1', q1: 'One?', q2: 'Two?' }, sessionId: 'sb5', source: 'src-sb5' })))
   assert.equal(label(answerSend(nodes)), 'Send')
   assert.equal(label(answerSteer(nodes)), 'Steer')
@@ -1098,10 +1179,13 @@ test('carry: an entry stored before the flag is kept ahead of a confirmed unmark
   for (let i = 1; i <= 30; i += 1) labels.push('Old ' + i)
   seedLegacy(s, s + '::legacy-src', labels)
   const fresh = { carry: '1', q1: 'New A', q2: 'New B', q3: 'New C' }
-  const el = render(register({ attrs: fresh, sessionId: s, source: 'legacy-new' }))
+  let el = render(register({ attrs: fresh, sessionId: s, source: 'legacy-new' }))
+  assert.equal(staleRows(el).length, 5, 'only the newest five show')
+  olderButton(el).props.onClick()
+  el = render(register({ attrs: fresh, sessionId: s, source: 'legacy-new' }))
   const rows = staleRows(el).map((row) => label(staleButton(row)))
-  assert.equal(rows.length, 30)
-  assert.ok(rows.includes('Old 1'), 'an unknown verdict is not the first thing to go')
+  assert.equal(rows.length, 12)
+  assert.ok(rows.includes('Old 30'), 'unknown verdicts retire only after confirmed unmarked ones')
   assert.ok(!rows.includes('New A'), 'the new unmarked options are retired first')
 })
 
@@ -1188,8 +1272,9 @@ test('subtitle: the second line starts where the label starts, not under the tic
   assert.equal(String(body.props.style.display), 'grid', 'a grid, so the columns cannot drift')
   assert.equal(String(body.props.style.gridTemplateColumns), 'max-content minmax(0, 1fr)')
   assert.equal(String(mark.style.gridColumn), '2', 'the subtitle shares the label column')
-  assert.equal(body.props.children.length, 3, 'tick, label, subtitle')
-  assert.equal(body.props.children[0].props.children, '✓', 'the glyph carries no trailing space')
+  assert.equal(body.props.children.length, 4, 'hotkey, tick, label, subtitle')
+  assert.equal(body.props.children[0].props.className, 'fu-hotkey')
+  assert.equal(body.props.children[1].props.children, '✓', 'the glyph carries no trailing space')
   assert.equal(String(body.props.style.columnGap), '6px', 'the tick gap is a container gap')
   assert.equal(label(chip), 'Push it', 'the label text is still just the label')
 })

@@ -32,7 +32,7 @@
 ### Pick the next step
 
 - End a reply with two to six steps instead of "say the word and I'll push it"; a grilling question can need up to eight. A click marks that step, and **Confirm** under the list sends it back as a normal user turn, so the next message is already written and a stray click cannot start one.
-- Tick several and finish with two buttons. With two or more options the row is multi-select: **Send** carries a count, so three picks become one message with three lines rather than three queued turns, and the small **Steer** button beside it sends the same picks into the turn already running. A block registered with `multi="0"` closes with its own **Confirm** button, so both kinds of row read the same way: mark the choice, then send it.
+- Tick several and finish with two buttons. With two or more options the row is multi-select: **Send** carries a count, so three picks become one message with three lines rather than three queued turns, and the small **Steer** button beside it sends the same picks into the turn already running. Each chip carries a circled digit: press `1`–`9` to toggle an option and Enter to send the picks. A block registered with `multi="0"` closes with its own **Confirm** button, so both kinds of row read the same way: mark the choice, then send it.
 
 ### Mark and explain options
 
@@ -51,8 +51,8 @@
 
 ### Carry and steer
 
-- Pick up what earlier replies left unanswered. With carry on, every reply lists those options youngest reply first, each with how many replies back it was offered and an X to drop it, and the queue caps at thirty. A carried label jumps back to the reply that offered it.
-- Answer mid-turn. A step clicked while a turn is working joins the queue as the next turn; with steer on it also reaches the live turn so the text lands mid-request, and a refused steer still becomes that queued turn. **Steer** makes that choice per click: on a busy chat it addresses the live turn and never falls back to the queue, warning you instead if the turn refuses it so the block stays unsent and can be retried. On an idle chat it starts a normal turn.
+- Pick up what earlier replies left unanswered. With carry on, every reply shows the five newest unanswered options first, each with how many replies back it was offered and an X to drop it; the rest sit behind an `+N older proposals` row, the stored queue caps at twelve, and ordinary proposals retire after eight replies while recommended ones last twenty. A carried label jumps back to the reply that offered it.
+- Answer mid-turn. A step clicked while a turn is working joins the queue as the next turn; with steer on it also reaches the live turn so the text lands mid-request, and a refused steer still becomes that queued turn. **Steer** makes that choice per click: on a busy chat it addresses the live turn and never falls back to the queue, warning you instead if the turn refuses it so the block stays unsent and can be retried. On an idle chat the button is hidden; **Send** starts the normal turn.
 
 ### Grill a decision
 
