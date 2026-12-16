@@ -27,7 +27,7 @@
 </div>
 
 ## Latest plugin update
-**Next Steps 1.2.4** completes the stray-brace repair: brace runs before or after late attributes are both consumed, so a reply ending in `...q1="a"} title="Next"}}` becomes one clean directive instead of leaking a brace under the card. Install the pack for personal, or install `public/hermes-next-steps` by URL, then reload the window.
+**Next Steps 1.2.5** tightens the chip row: Steer now appears only while a turn is running, each chip carries a circled digit so `1`–`9` toggles and Enter sends, and carry shows five newest options with older ones behind a toggle. Install the pack for personal, or install `public/hermes-next-steps` by URL, then reload the window.
 
 **Voice Gate 1.4.8** gives the personal edition **Quiet mode**, the **Quiet mode file allowlist** and **Scheduled and headless runs** (`unattended_mode`, default `log`). A personal install can narrow the turn gate to the files it names, keep the findings in the plugin log when a scheduled turn has nobody to act on them, and skip any answer of `[SILENT]`. This release also records the `voice_gate_review` plan without the `diagnostics.summary` crash. Install `personal/voice-gate` from your own source, or `public/voice-gate` by URL, then reload the window.
 
