@@ -27,7 +27,7 @@
 </div>
 
 ## Latest plugin update
-**Next Steps 1.2.2** brings the same patch to both editions. A premature closing brace is repaired before the reply is stored, a directive on Telegram, WhatsApp, Discord, cron, TUI or CLI becomes a numbered list instead of source text, and an overlong body loses decoration before any option. Replies can name their group with `title`, add display-only per-option `tags`, and offer a free-text row for a remark outside the list; accent-dependent surfaces follow the theme accent, and a bundled skill carries the emit rules. Install the pack for personal, or install `public/hermes-next-steps` by URL, then reload the window.
+**Next Steps 1.2.3** follows the client that submitted the turn: a phone tap in a desktop-origin chat now gets a numbered list instead of a directive the phone cannot draw, while desktop typing keeps the chip card. The outbound guard also consumes stray closing braces after a directive, so a double brace no longer leaks under the card. Install the pack for personal, or install `public/hermes-next-steps` by URL, then reload the window.
 
 **Voice Gate 1.4.8** gives the personal edition **Quiet mode**, the **Quiet mode file allowlist** and **Scheduled and headless runs** (`unattended_mode`, default `log`). A personal install can narrow the turn gate to the files it names, keep the findings in the plugin log when a scheduled turn has nobody to act on them, and skip any answer of `[SILENT]`. This release also records the `voice_gate_review` plan without the `diagnostics.summary` crash. Install `personal/voice-gate` from your own source, or `public/voice-gate` by URL, then reload the window.
 
