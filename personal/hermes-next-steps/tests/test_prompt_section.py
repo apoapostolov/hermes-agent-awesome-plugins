@@ -42,7 +42,7 @@ class FitsTheHostCap(unittest.TestCase):
         text = ps.chips_rule({"platform": "local"}, True, False)
         for needle in (
             "next_steps", "::nextsteps", "multi=false", "alternates", "recommend=true", 'rec="1,3"',
-            "One brace pair only", "2048", "One block per reply",
+            "One brace pair only", "2048", "One block per reply", "A numbered list in earlier turns",
         ):
             self.assertIn(needle, text)
 

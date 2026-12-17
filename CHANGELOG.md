@@ -74,11 +74,15 @@
 
 ### Added
 
+- **hermes-next-steps:** The emit rule and authoring skill now warn against mimicking the numbered lists that earlier chip turns become after compaction; those lists are output, not directive syntax.
+
 - **voice-gate:** Version `1.4.7` adds **Quiet mode** and **Quiet mode file allowlist**, two off-by-default settings in the listed edition. With quiet mode on, the turn gate checks only changed files that match an allowlist row, and its nudge names the rule families that fired, asks for the edit, and leaves both the review description and any text from the document out of the reply. Write one glob per line; a row is read verbatim, so `#`, commas and semicolons stay part of the name, and it matches the file name, the whole path, or any folder suffix. A single `*` stays inside one folder and `**` spans folders, so `Sermon/**` covers that tree while `Sermon/*.md` covers only its top level. An empty allowlist checks every changed file, and quiet mode off keeps the wording, scope and behaviour of 1.4.6 exactly. Both editions carry quiet mode in 1.4.7.
 
 - **hermes-next-steps:** The `Multi-Step Grill Interviws` setting, off by default, gates `next_steps_grill`, `/grill-me`, the bundled interview skill and the grill prompt rule; a written `::grill` directive is removed while the setting is off.
 
 ### Changed
+
+- **hermes-next-steps:** The outbound guard trusts a desktop or webapp client over a drifting platform label, so a renderer-backed turn keeps its chips. Text degradations log the platform and client that caused them.
 
 - **vercel-agent-desktop-support:** version `1.4.1`. The plugin pins upstream agent-desktop 1.4.1 for both Windows targets alongside 1.0.2 and 1.2.0, and the default settings, manifest description, README and tests follow in both editions. Upstream 1.4.1 adds headless typing into native edits, refuses headless restore of a minimized window and clipboard writes, checks the state root's DACL, and widens Windows coverage; the QA gate asserts the new contract.
 

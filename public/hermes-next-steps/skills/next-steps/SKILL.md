@@ -69,3 +69,7 @@ No chips for one-line answers, pure Q&A, definitions, opinions, mid-task progres
 ## Other surfaces
 
 Telegram, WhatsApp, Discord, cron, TUI, CLI and phone clients cannot draw chips. Never write a directive or call `next_steps` there. End with a short numbered list of concrete options. The outbound guard turns any directive that still arrives into the same plain list, including a directive written for a desktop session when the turn was submitted from a phone, so the reply never shows directive source text.
+
+## Anti-mimicry (after compaction)
+
+After context compaction, earlier chip blocks can appear in history as plain `1. 2. 3.` lines because they were degraded for a phone or text channel. That list is output, never source syntax. On Desktop keep calling `next_steps` or emitting `::nextsteps{...}`; do not imitate the numbered lines you see in the transcript.

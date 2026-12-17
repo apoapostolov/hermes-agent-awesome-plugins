@@ -239,16 +239,27 @@ def register(ctx) -> None:
     # answered by a phone tap, whose reader cannot see a chip card.
     _seen_clients: set = set()
 
-    def _is_mobile_turn(platform: str) -> bool:
-        """Whether the submitting client announced a mobile app for this turn.
+    def _turn_client() -> dict | None:
+        """The submitting client's announced label, or None when unavailable."""
+        try:
+            return ctx.turn_client() if hasattr(ctx, "turn_client") else None
+        except Exception:  # detection is best-effort
+            return None
+
+    def _is_mobile_turn(client, platform: str) -> bool:
+        """Whether this turn came from a phone app that cannot draw chips.
 
         kind='mobile' is the declared signal; name hints catch apps that send no
-        kind. Detection is best-effort: a missing or broken probe must not change
-        the reply.
+        kind. The one-time log makes a wrong text degradation diagnosable.
         """
-        try:
-            client = ctx.turn_client() if hasattr(ctx, "turn_client") else None
-            if isinstance(client, dict) and str(platform or "").strip().lower() in DRAWS:
+        if not isinstance(client, dict):
+            return False
+        if str(client.get("kind", "")).lower() == "mobile":
+            return True
+        name = str(client.get("name", "")).lower()
+        mobile = any(hint in name for hint in ("android", "ios", "iphone", "ipad"))
+        if str(platform or "").strip().lower() in DRAWS:
+            try:
                 key = repr(sorted(client.items()))
                 if key not in _seen_clients:
                     _seen_clients.add(key)
@@ -256,14 +267,9 @@ def register(ctx) -> None:
                         "hermes-next-steps: turn_client seen on a %s turn: %r",
                         platform, client,
                     )
-        except Exception:  # detection is advisory
-            return False
-        if not isinstance(client, dict):
-            return False
-        if str(client.get("kind", "")).lower() == "mobile":
-            return True
-        name = str(client.get("name", "")).lower()
-        return any(hint in name for hint in ("android", "ios", "iphone", "ipad"))
+            except Exception:  # the log must not change the reply
+                pass
+        return mobile
 
     def _transform(
         response_text: str = "", platform: str = "", session_id: str = "", **kwargs
@@ -305,7 +311,12 @@ def register(ctx) -> None:
             PENDING.forget(session_id)
             GRILL_PENDING.forget(session_id)
             return None
-        mobile = _is_mobile_turn(platform)
+        client = _turn_client()
+        mobile = _is_mobile_turn(client, platform)
+        kind = str(client.get("kind", "")).lower() if isinstance(client, dict) else ""
+        # A renderer-backed submitter keeps chips even when the pipeline's
+        # platform label has drifted: the declared client outranks the label.
+        effective = "desktop" if kind in ("desktop", "webapp") else platform
         try:
             auto_offers = bool(ctx.get_config(SETTING, False))
         except Exception:  # an unreadable setting must not break a reply
@@ -391,7 +402,15 @@ def register(ctx) -> None:
         changed = bound_body(changed)
         # Channel render comes last, so a directive produced by the tool or the
         # offer rewrite is converted too, not just one the model wrote.
-        changed = render_for_channel(changed, platform, mobile=mobile)
+        before_render = changed
+        changed = render_for_channel(changed, effective, mobile=mobile)
+        if changed != before_render and (
+            str(platform or "").strip().lower() not in DRAWS or mobile
+        ):
+            logger.info(
+                "hermes-next-steps: degraded to list — platform=%r client=%r",
+                platform, client,
+            )
         return changed if changed != response_text else None
 
     def transform(

@@ -164,6 +164,18 @@ class HookIntegration(unittest.TestCase):
         self.ctx.turn_client = lambda: (_ for _ in ()).throw(RuntimeError("probe"))
         self.assertIn("::nextsteps", self.hook(response_text=text, platform="desktop", session_id="d"))
 
+    def test_hook_trusts_a_desktop_client_over_the_platform_label(self):
+        text = '::nextsteps{q1="Push it" q2="Open the PR"}'
+        for kind in ("desktop", "webapp"):
+            self.ctx.turn_client = lambda kind=kind: {"kind": kind}
+            out = self.hook(response_text=text, platform="telegram", session_id="c") or ""
+            self.assertIn("::nextsteps", out, kind)
+            self.assertNotIn("1. Push it", out, kind)
+        self.ctx.turn_client = lambda: {"kind": "unknown"}
+        out = self.hook(response_text=text, platform="telegram", session_id="c") or ""
+        self.assertNotIn("::nextsteps", out)
+        self.assertIn("1. Push it", out)
+
     def test_a_guard_exception_delivers_the_original_reply(self):
         text = '::nextsteps{q1="Push it"}'
         original = self.module.repair_directives
