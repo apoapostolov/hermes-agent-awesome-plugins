@@ -96,7 +96,6 @@ function label(el) {
   if (Array.isArray(inner)) {
     return inner
       .filter((part) => !(part && part.props && part.props.className === 'fu-sub'))
-      .filter((part) => !(part && part.props && part.props.className === 'fu-hotkey'))
       .filter((part) => !(part && part.props && part.props.style && part.props.style.visibility === 'hidden'))
       .map((part) => (part && typeof part === 'object' ? part.props.children : part))
       /* The tick and the label are separate cells joined by a gap, so the reading is
@@ -258,15 +257,13 @@ test('multi renders a disabled send button until something is picked', () => {
   assert.equal(label(button), 'Send')
 })
 
-test('chips carry circled number glyphs and accessible option labels', () => {
+test('chips keep only the tick slot and name options for screen readers', () => {
   const el = render(register({ attrs: { multi: '1', q1: 'A', q2: 'B' }, sessionId: 'hk1', source: 'hk-a' }))
-  const glyphs = chips(el).map(function (chip) {
+  for (const chip of chips(el)) {
     const body = chip.props.children[0]
     const kids = Array.isArray(body.props.children) ? body.props.children : body.props.children.props.children
-    const hot = kids.find(function (k) { return k && k.props && k.props.className === 'fu-hotkey' })
-    return hot && hot.props.children
-  })
-  assert.deepEqual(glyphs, ['①', '②'])
+    assert.ok(!kids.some(function (k) { return k && k.props && k.props.className === 'fu-hotkey' }))
+  }
   assert.equal(chips(el)[0].props['aria-label'], 'Option 1: A')
   assert.equal(chips(el)[1].props['aria-label'], 'Option 2: B')
 })
@@ -1312,9 +1309,8 @@ test('subtitle: the second line starts where the label starts, not under the tic
   assert.equal(String(body.props.style.display), 'grid', 'a grid, so the columns cannot drift')
   assert.equal(String(body.props.style.gridTemplateColumns), 'max-content minmax(0, 1fr)')
   assert.equal(String(mark.style.gridColumn), '2', 'the subtitle shares the label column')
-  assert.equal(body.props.children.length, 4, 'hotkey, tick, label, subtitle')
-  assert.equal(body.props.children[0].props.className, 'fu-hotkey')
-  assert.equal(body.props.children[1].props.children, '✓', 'the glyph carries no trailing space')
+  assert.equal(body.props.children.length, 3, 'tick, label, subtitle')
+  assert.equal(body.props.children[0].props.children, '✓', 'the glyph carries no trailing space')
   assert.equal(String(body.props.style.columnGap), '6px', 'the tick gap is a container gap')
   assert.equal(label(chip), 'Push it', 'the label text is still just the label')
 })

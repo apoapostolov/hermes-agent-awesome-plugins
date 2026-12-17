@@ -79,6 +79,8 @@
 - **hermes-next-steps:** The Proceed setting is now labelled `Proceed Button on simple next step`; its default and behavior stay the same.
 ### Fixed
 
+- **hermes-next-steps:** Removed the circled-number glyphs from chips. They occupied the tick column, pushed long labels onto a second line and broke the subtitle column; the `1`–`9` shortcuts and screen-reader option labels remain.
+
 - **sidebar-manager:** The Inbox rail row now toggles hide/show in edit mode instead of opening the Inbox page.
 - **sidebar-manager:** Rail ids now come from stable rail attributes and registered ids, so translated labels and custom dashboard pages still toggle in edit mode.
 

@@ -790,22 +790,8 @@ function StaleChip(props) {
    every chip and the columns of the subtitle grid stay honest. */
 const TICK_GAP = '6px'
 
-/* Circled digits make the 1-9 shortcuts visible on the chips themselves.
-   Beyond nine a plain (n) still names the option without a missing glyph. */
-const HOTKEY_GLYPHS = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨']
-
-function labelParts(q, marked, idx) {
+function labelParts(q, marked) {
   return [
-    jsx('span', {
-      key: 'hotkey',
-      className: 'fu-hotkey',
-      'aria-hidden': 'true',
-      style: {
-        color: 'var(--ui-text-tertiary, var(--muted-foreground, #666))',
-        fontSize: '0.85em',
-      },
-      children: HOTKEY_GLYPHS[idx] || '(' + (idx + 1) + ')',
-    }),
     jsx('span', {
       key: 'tick',
       'aria-hidden': 'true',
@@ -904,7 +890,7 @@ function Chip(props) {
                 minWidth: 0,
                 flex: '1 1 auto',
               },
-              children: labelParts(q, marked, idx).concat([
+              children: labelParts(q, marked).concat([
                 jsx('span', {
                   key: 'sub',
                   className: 'fu-sub',
@@ -916,7 +902,7 @@ function Chip(props) {
           : jsx('span', {
               key: 'label',
               style: { display: 'inline-flex', alignItems: 'baseline', columnGap: TICK_GAP },
-              children: labelParts(q, marked, idx),
+              children: labelParts(q, marked),
             }),
         tag
           ? jsx('span', {

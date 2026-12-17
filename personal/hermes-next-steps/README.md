@@ -32,7 +32,7 @@
 ### Pick the next step
 
 - End a reply with two to six steps instead of "say the word and I'll push it"; a grilling question can need up to eight. A click marks that step, and **Confirm** under the list sends it back as a normal user turn, so the next message is already written and a stray click cannot start one.
-- Tick several and finish with two buttons. With two or more options the row is multi-select: **Send** carries a count, so three picks become one message with three lines rather than three queued turns, and the small **Steer** button beside it sends the same picks into the turn already running. Each chip carries a circled digit: press `1`–`9` to toggle an option and Enter to send the picks. A block registered with `multi="0"` closes with its own **Confirm** button, so both kinds of row read the same way: mark the choice, then send it.
+- Tick several and finish with two buttons. With two or more options the row is multi-select: **Send** carries a count, so three picks become one message with three lines rather than three queued turns, and the small **Steer** button beside it sends the same picks into the turn already running. Press `1`–`9` to toggle an option and Enter to send the picks. A block registered with `multi="0"` closes with its own **Confirm** button, so both kinds of row read the same way: mark the choice, then send it.
 
 ### Mark and explain options
 
