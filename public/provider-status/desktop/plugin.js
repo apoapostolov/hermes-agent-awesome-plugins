@@ -5,14 +5,72 @@
  */
 import {
   cn, Codicon, Dialog, DialogContent, DialogHeader, DialogTitle, Button, Checkbox, Input,
-  Popover, PopoverContent, PopoverTrigger, Tip as Tooltip, StatusDot,
+  Popover, PopoverContent, PopoverTrigger, Tip as Tooltip, Tooltip as TipRoot,
+  TooltipTrigger, TooltipContent, StatusDot,
   STATUSBAR_AREAS, queryClient, useQuery,
 } from '@hermes/plugin-sdk'
 import { Fragment, jsx, jsxs } from 'react/jsx-runtime'
 import * as React from 'react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
-const _PS_BUILD = 'v13-deepseek-hours'
+// HOVER_HELPERS_START
+// The desktop shell no longer paints native title= hovers: the custom Tip
+// bubble is the only hover surface. Every hint in this file goes through Hint,
+// and every provider chip gets its full quota rows via chipTipLabel.
+function tipNode(text) {
+  return text ? jsx('span', { style: { whiteSpace: 'pre-line', maxWidth: '22rem' }, children: text }) : null
+}
+
+function Hint({ label, children, ...rest }) {
+  const node = typeof label === 'string' ? tipNode(label) : label
+  if (!node) return children
+  return jsx(Tooltip, { label: node, ...rest, children })
+}
+
+// For controls that already carry a Radix trigger (the renewal-day Popover),
+// stack TooltipTrigger on the SAME button. Wrapping PopoverTrigger in Tip puts
+// the hover handlers on a component instead of a DOM node, so no tip opens.
+function HintStack({ label, children }) {
+  const node = typeof label === 'string' ? tipNode(label) : label
+  if (!node) return children
+  return jsxs(TipRoot, {
+    delayDuration: 0,
+    children: [
+      jsx(TooltipTrigger, { asChild: true, children }),
+      jsx(TooltipContent, { children: node }),
+    ],
+  })
+}
+
+function chipTipLabel(id, status, active) {
+  const lines = []
+  const head = status?.name || id
+  if (status?.ok === false) {
+    const err = status.no_plan ? 'no plan' : status.needs_auth ? 'needs auth' : (status.error || 'error')
+    return tipNode(head + ' · ' + err)
+  }
+  const rawPct = status?.percent ?? status?.pct
+  const rawBal = status?.balance
+  const pct = Number(rawPct)
+  const bal = Number(rawBal)
+  const hasPct = rawPct != null && Number.isFinite(pct)
+  const hasBal = rawBal != null && Number.isFinite(bal)
+  let first = head
+  if (hasPct) first += ' · ' + (id === 'glm' ? Math.round(pct) + '% used' : Math.max(0, Math.round(100 - pct)) + '% left')
+  else if (hasBal) first += ' · $' + bal.toFixed(2) + ' left'
+  if (status?.detail) first += ' · ' + status.detail
+  if (active) first += ' · active model'
+  lines.push(first)
+  const quotas = _quotaText(_quotaData(status), id)
+  if (quotas) lines.push(quotas)
+  const meta = _chipTitle(id, status)
+  if (meta) lines.push(meta)
+  if (status?.stale) lines.push('cached reading')
+  return tipNode(lines.join('\n'))
+}
+// HOVER_HELPERS_END
+
+const _PS_BUILD = 'v13-custom-hovers'
 const STALE_MS = 0 // always refetch on mount — cheap endpoint
 const MANUAL_REFRESH_MS = 60_000 // min spacing between click-triggered refetches
 
@@ -217,9 +275,9 @@ function DeepSeekHours() {
   const gaugeColor = peak ? '#f59e0b' : 'var(--ui-text-tertiary)'
   const change = next ? (peak ? 'Off-peak in ' : 'Peak in ') + _scheduleDurationText(next / 1000 - nowMs / 1000) : ''
   const label = change
-  return jsx('span', {
-      title: label,
-      children: jsx('span', {
+  return jsx(Hint, {
+    label: tipNode([label, state.holiday ? 'China holiday: ' + state.holiday.name : '', 'DeepSeek ' + (peak ? 'peak' : 'off-peak') + ' pricing'].filter(Boolean).join('\n')),
+    children: jsx('span', {
       className: 'inline-flex shrink-0 items-center gap-0.5 align-middle',
       children: [jsx(SpeedGauge, { peak, color: gaugeColor })],
     }),
@@ -265,8 +323,8 @@ function GLMHours() {
   const next = _glmNextChange(nowMs, state.mode)
   const color = peak ? '#f59e0b' : 'var(--ui-text-tertiary)'
   const title = next ? (peak ? 'Off-peak in ' : 'Peak in ') + _scheduleDurationText(next / 1000 - nowMs / 1000) : ''
-  return jsx('span', {
-    title,
+  return jsx(Hint, {
+    label: tipNode([title, 'GLM peak 14:00–18:00 SGT on weekdays'].filter(Boolean).join('\n')),
     children: jsx('span', {
       className: 'inline-flex shrink-0 items-center gap-0.5 align-middle',
       children: jsx(SpeedGauge, { peak, color }),
@@ -389,10 +447,11 @@ function ProviderChip({ id, name, status, onRefresh, active }) {
   // multi-window providers don't show a separate headline value
   if (multi) { valueText = ''; valueCls = ''; valueStyle = { color: 'var(--ui-accent)' }; tag = '' }
 
-  return jsxs('span', {
-    className: 'inline-flex h-full items-center gap-1 px-1.5 text-[0.6875rem] tabular-nums cursor-pointer',
-    title: _chipTitle(id, status) + (active ? '  · active model' : ''),
-    onClick: async () => {
+  return jsx(Hint, {
+    label: chipTipLabel(id, status, active),
+    children: jsxs('span', {
+      className: 'inline-flex h-full items-center gap-1 px-1.5 text-[0.6875rem] tabular-nums cursor-pointer',
+      onClick: async () => {
       const ok = await onRefresh()
       if (!ok) return
       setOkFlash(true)
@@ -447,6 +506,7 @@ function ProviderChip({ id, name, status, onRefresh, active }) {
       // bar reads which key is in use; single-key providers stay clean.
       (Number(status?.poolSize) > 1 && status?.slot) ? jsx('span', { style: { color: 'var(--ui-text-quaternary)' }, children: '#' + status.slot }) : null,
     ],
+    }),
   })
 }
 
@@ -761,8 +821,8 @@ function ErrorChip({ label, detail }) {
   const copyErr = async () => {
     try { await navigator.clipboard.writeText(detail || label || ''); setCopied(true); setTimeout(() => setCopied(false), 1200) } catch {}
   }
-  return jsx(Tooltip, {
-    label: (detail || label || 'error') + '  (click to copy)',
+  return jsx(Hint, {
+    label: tipNode((label || 'error') + ' · ' + (detail || 'needs authentication') + '  (click to copy)'),
     children: jsx('button', {
       type: 'button', onClick: copyErr,
       className: cn('inline-flex h-full items-center gap-1 rounded-none px-1 text-[0.6875rem]',
@@ -819,17 +879,19 @@ function GearMenu() {
 
   return jsxs(Fragment, {
     children: [
-      jsx('button', {
-        type: 'button',
-        title: refreshing ? 'refreshing provider quotas…' : 'provider status setup',
-        className: cn(
-          'inline-flex h-full items-center gap-1 rounded-none px-1.5 text-[0.6875rem]',
-          'text-(--ui-text-tertiary) hover:bg-(--chrome-action-hover) hover:text-foreground'
-        ),
-        onClick: () => setOpen(true),
-        children: jsx(Codicon, {
-          name: refreshing ? 'refresh' : 'settings-gear', size: '0.7rem',
-          className: refreshing ? 'animate-spin' : undefined,
+      jsx(Hint, {
+        label: refreshing ? 'refreshing provider quotas…' : 'provider status setup',
+        children: jsx('button', {
+          type: 'button',
+          className: cn(
+            'inline-flex h-full items-center gap-1 rounded-none px-1.5 text-[0.6875rem]',
+            'text-(--ui-text-tertiary) hover:bg-(--chrome-action-hover) hover:text-foreground'
+          ),
+          onClick: () => setOpen(true),
+          children: jsx(Codicon, {
+            name: refreshing ? 'refresh' : 'settings-gear', size: '0.7rem',
+            className: refreshing ? 'animate-spin' : undefined,
+          }),
         }),
       }),
       jsx(Dialog, {
@@ -863,14 +925,17 @@ function GearMenu() {
                   className: 'h-6 w-12 rounded border bg-transparent px-1.5 text-[0.7rem] tabular-nums text-right',
                   style: { borderColor: 'var(--ui-border)', color: 'var(--ui-text-secondary)' } }),
                 jsx('span', { children: 'min' }),
-                jsx('a', {
-                  href: 'https://github.com/apoapostolov/hermes-agent-awesome-plugins',
-                  title: 'Source on GitHub',
-                  target: '_blank',
-                  rel: 'noreferrer',
-                  onClick: e => { e.preventDefault(); _openExternal?.('https://github.com/apoapostolov/hermes-agent-awesome-plugins') },
-                  className: 'inline-flex items-center ml-1.5 text-(--ui-text-quaternary) hover:text-(--ui-text-tertiary)',
-                  children: jsx(Codicon, { name: 'github', size: '0.7rem' }),
+                jsx(Hint, {
+                  label: 'Source on GitHub',
+                  children: jsx('a', {
+                    href: 'https://github.com/apoapostolov/hermes-agent-awesome-plugins',
+                    'aria-label': 'Source on GitHub',
+                    target: '_blank',
+                    rel: 'noreferrer',
+                    onClick: e => { e.preventDefault(); _openExternal?.('https://github.com/apoapostolov/hermes-agent-awesome-plugins') },
+                    className: 'inline-flex items-center ml-1.5 text-(--ui-text-quaternary) hover:text-(--ui-text-tertiary)',
+                    children: jsx(Codicon, { name: 'github', size: '0.7rem' }),
+                  }),
                 }),
               ]}),
             ]}),
@@ -919,15 +984,17 @@ function ExpGearMenu() {
 
   return jsxs(Fragment, {
     children: [
-      jsx('button', {
-        type: 'button',
-        title: 'provider status setup',
-        className: cn(
-          'inline-flex h-full items-center gap-1 rounded-none px-1.5 text-[0.6875rem]',
-          'text-(--ui-text-tertiary) hover:bg-(--chrome-action-hover) hover:text-foreground'
-        ),
-        onClick: () => { if (!refreshing) setOpen(true) },
-        children: jsx(Codicon, { name: 'settings-gear', size: '0.7rem' }),
+      jsx(Hint, {
+        label: 'provider status setup',
+        children: jsx('button', {
+          type: 'button',
+          className: cn(
+            'inline-flex h-full items-center gap-1 rounded-none px-1.5 text-[0.6875rem]',
+            'text-(--ui-text-tertiary) hover:bg-(--chrome-action-hover) hover:text-foreground'
+          ),
+          onClick: () => { if (!refreshing) setOpen(true) },
+          children: jsx(Codicon, { name: 'settings-gear', size: '0.7rem' }),
+        }),
       }),
       jsx(Dialog, {
         open,
@@ -954,14 +1021,17 @@ function ExpGearMenu() {
                   className: 'h-6 w-12 rounded border bg-transparent px-1.5 text-[0.7rem] tabular-nums text-right',
                   style: { borderColor: 'var(--ui-border)', color: 'var(--ui-text-secondary)' } }),
                 jsx('span', { children: 'min' }),
-                jsx('a', {
-                  href: 'https://github.com/apoapostolov/hermes-agent-awesome-plugins',
-                  title: 'Source on GitHub',
-                  target: '_blank',
-                  rel: 'noreferrer',
-                  onClick: e => { e.preventDefault(); _openExternal?.('https://github.com/apoapostolov/hermes-agent-awesome-plugins') },
-                  className: 'inline-flex items-center ml-1.5 text-(--ui-text-quaternary) hover:text-(--ui-text-tertiary)',
-                  children: jsx(Codicon, { name: 'github', size: '0.7rem' }),
+                jsx(Hint, {
+                  label: 'Source on GitHub',
+                  children: jsx('a', {
+                    href: 'https://github.com/apoapostolov/hermes-agent-awesome-plugins',
+                    'aria-label': 'Source on GitHub',
+                    target: '_blank',
+                    rel: 'noreferrer',
+                    onClick: e => { e.preventDefault(); _openExternal?.('https://github.com/apoapostolov/hermes-agent-awesome-plugins') },
+                    className: 'inline-flex items-center ml-1.5 text-(--ui-text-quaternary) hover:text-(--ui-text-tertiary)',
+                    children: jsx(Codicon, { name: 'github', size: '0.7rem' }),
+                  }),
                 }),
               ]}),
             ]}),
@@ -1101,16 +1171,20 @@ function _quotaData(status) {
   }
 
   // Some cached status responses retain only the numeric headline fields.
-  const used = Number(status?.percent)
-  const exhaust = Number(status?.exhaust_percent)
+  // A credit-only provider sends percent: null — treat that as absent, not 0,
+  // or its custom tip shows a made-up "5-Hours: 100%" row.
+  const rawUsed = status?.percent
+  const rawExhaust = status?.exhaust_percent
+  const used = Number(rawUsed)
+  const exhaust = Number(rawExhaust)
   const period = String(status?.period || '').toLowerCase()
   const numeric = []
-  if (Number.isFinite(used) && period !== 'weekly' && period !== 'monthly') numeric.push({ label: '5-Hours', percent: Math.max(0, Math.min(100, Math.round((100 - used) * 10) / 10)) })
-  if (Number.isFinite(exhaust)) numeric.push({ label: 'Weekly', percent: Math.max(0, Math.min(100, Math.round((100 - exhaust) * 10) / 10)) })
+  if (rawUsed != null && Number.isFinite(used) && period !== 'weekly' && period !== 'monthly') numeric.push({ label: '5-Hours', percent: Math.max(0, Math.min(100, Math.round((100 - used) * 10) / 10)) })
+  if (rawExhaust != null && Number.isFinite(exhaust)) numeric.push({ label: 'Weekly', percent: Math.max(0, Math.min(100, Math.round((100 - exhaust) * 10) / 10)) })
   if (numeric.length) return numeric
 
   // Grok returns one billing period and percent used.
-  if (Number.isFinite(used) && (period === 'weekly' || period === 'monthly')) {
+  if (rawUsed != null && Number.isFinite(used) && (period === 'weekly' || period === 'monthly')) {
     return [{ label: period === 'weekly' ? 'Weekly' : 'Monthly', percent: Math.max(0, Math.min(100, Math.round((100 - used) * 10) / 10)) }]
   }
   return []
@@ -1150,8 +1224,8 @@ function SignalDot({ pid, tone, reason, age, quotas, onCheck }) {
   // Plain string label: the chip hugs each wrapped line. A span child would be
   // forced inline-flex (atomic box) and the chip would paint one rectangle
   // behind it — trailing empty space on short wrapped lines.
-  return jsx(Tooltip, {
-    label: text,
+  return jsx(Hint, {
+    label: tipNode(text),
     children: jsx('span', {
       onMouseEnter: check,
       className: 'inline-block shrink-0 rounded-full',
@@ -1230,20 +1304,22 @@ function ProviderRow({ pid, pmeta, pc, st, onSave, probe, probeAge, onCheck, var
         open,
         onOpenChange: next => setDayMenuFor(next ? i : null),
         children: [
-          jsx(PopoverTrigger, {
-            asChild: true,
-            children: jsx('button', {
-              type: 'button',
-              'data-day-button': '',
-              title: 'Day of month this subscription renews on.\nSwitches to this key after the day passes.',
-              className: 'h-6 w-2.6rem rounded border px-0.5 text-[0.65rem] tabular-nums text-center ' + (open ? 'border-(--ui-accent) ' : ''),
-              style: {
-                width: '2.6rem',
-                background: 'transparent',
-                borderColor: open ? 'var(--ui-accent)' : 'var(--ui-border)',
-                color: val ? 'var(--ui-text-secondary, var(--foreground))' : 'var(--ui-text-quaternary, var(--foreground))',
-              },
-              children: val ? dayLabel(val) : 'None',
+          jsx(HintStack, {
+            label: 'Day of month this subscription renews on.\nSwitches to this key after the day passes.',
+            children: jsx(PopoverTrigger, {
+              asChild: true,
+              children: jsx('button', {
+                type: 'button',
+                'data-day-button': '',
+                className: 'h-6 w-2.6rem rounded border px-0.5 text-[0.65rem] tabular-nums text-center ' + (open ? 'border-(--ui-accent) ' : ''),
+                style: {
+                  width: '2.6rem',
+                  background: 'transparent',
+                  borderColor: open ? 'var(--ui-accent)' : 'var(--ui-border)',
+                  color: val ? 'var(--ui-text-secondary, var(--foreground))' : 'var(--ui-text-quaternary, var(--foreground))',
+                },
+                children: val ? dayLabel(val) : 'None',
+              }),
             }),
           }),
           jsx(PopoverContent, {
@@ -1315,19 +1391,21 @@ function ProviderRow({ pid, pmeta, pc, st, onSave, probe, probeAge, onCheck, var
     const n = Math.max(1, keys.map(s => s.trim()).filter(Boolean).length)
     if (n < 2) return null
     const active = i === activeIdx
-    return jsx('button', {
-      type: 'button',
-      title: active ? 'Active key' : 'Use this key',
-      onClick: () => {
-        if (active) return
-        setActiveIdx(i)
-        persist(undefined, undefined, { pool_index: i })
-        postJson('refresh', { providers: [pid] })
-      },
-      className: 'shrink-0 inline-flex items-center justify-center w-4 h-4 rounded-full border transition-colors ' +
-        (active ? 'border-(--ui-accent)' : 'border-(--ui-stroke-secondary) hover:border-(--ui-text-tertiary)'),
-      style: { background: active ? 'var(--ui-accent)' : 'transparent' },
-      children: active ? jsx('span', { className: 'w-1.5 h-1.5 rounded-full', style: { background: 'var(--background, #fff)' } }) : null,
+    return jsx(Hint, {
+      label: active ? 'Active key' : 'Use this key',
+      children: jsx('button', {
+        type: 'button',
+        onClick: () => {
+          if (active) return
+          setActiveIdx(i)
+          persist(undefined, undefined, { pool_index: i })
+          postJson('refresh', { providers: [pid] })
+        },
+        className: 'shrink-0 inline-flex items-center justify-center w-4 h-4 rounded-full border transition-colors ' +
+          (active ? 'border-(--ui-accent)' : 'border-(--ui-stroke-secondary) hover:border-(--ui-text-tertiary)'),
+        style: { background: active ? 'var(--ui-accent)' : 'transparent' },
+        children: active ? jsx('span', { className: 'w-1.5 h-1.5 rounded-full', style: { background: 'var(--background, #fff)' } }) : null,
+      }),
     })
   }
 
@@ -1396,7 +1474,7 @@ function ProviderRow({ pid, pmeta, pc, st, onSave, probe, probeAge, onCheck, var
       loginSlot = jsx('span', { className: 'text-[0.7rem] shrink-0', style: { color: 'var(--ui-text-tertiary)' }, children: 'Finish in the browser…' })
     } else if (flow?.user_code) {
       loginSlot = jsxs('span', { className: 'flex items-center gap-1.5 shrink-0', children: [
-        jsx(Tooltip, { label: 'click to copy', children: jsxs('code', { onClick: copyCode, className: 'font-mono text-[0.7rem] font-medium tracking-wider cursor-pointer select-all inline-flex items-center gap-1', style: { color: 'var(--ui-warning)' }, children: [
+        jsx(Hint, { label: 'click to copy', children: jsxs('code', { onClick: copyCode, className: 'font-mono text-[0.7rem] font-medium tracking-wider cursor-pointer select-all inline-flex items-center gap-1', style: { color: 'var(--ui-warning)' }, children: [
           flow.user_code,
           copied ? jsx('span', { style: { color: copied ? 'var(--ui-accent)' : 'inherit' }, children: '✓' }) : null,
         ] }) }),
@@ -1404,7 +1482,7 @@ function ProviderRow({ pid, pmeta, pc, st, onSave, probe, probeAge, onCheck, var
       ]})
     } else {
       loginSlot = pc.access_token
-        ? jsx(Button, { variant: 'secondary', size: 'sm', className: 'h-6 px-2.5 text-[0.7rem] shrink-0', onClick: logout, title: st?.email || pc.email || '', children: 'Log out' })
+        ? jsx(Hint, { label: st?.email || pc.email || '', children: jsx(Button, { variant: 'secondary', size: 'sm', className: 'h-6 px-2.5 text-[0.7rem] shrink-0', onClick: logout, children: 'Log out' }) })
         : jsx(Button, { variant: 'default', size: 'sm', className: 'h-6 px-3 text-[0.7rem] shrink-0', onClick: startLogin, disabled: busy, children: busy ? '…' : 'Log in' })
     }
   }
@@ -1469,18 +1547,20 @@ function ProviderRow({ pid, pmeta, pc, st, onSave, probe, probeAge, onCheck, var
       // ── header row ──
       jsxs('div', { 'data-ps-row': '', className: 'flex items-center gap-2 min-h-[28px]', children: [
         // HTML5 drag handle (only the gripper is draggable so inputs stay usable)
-        jsx('span', {
-          draggable: true,
-          title: 'Drag to reorder',
-          className: 'inline-flex h-6 w-5 shrink-0 cursor-grab items-center justify-center select-none text-(--ui-text-quaternary) active:cursor-grabbing',
-          onDragStart: e => {
-            e.dataTransfer.setData('text/plain', pid)
-            e.dataTransfer.setData('application/x-hermes-pid', pid)
-            e.dataTransfer.effectAllowed = 'move'
-            onDragStart && onDragStart(pid)
-          },
-          onDragEnd: () => { onDragEnd && onDragEnd() },
-          children: jsx(Codicon, { name: 'gripper', size: '0.85rem' }),
+        jsx(Hint, {
+          label: 'Drag to reorder',
+          children: jsx('span', {
+            draggable: true,
+            className: 'inline-flex h-6 w-5 shrink-0 cursor-grab items-center justify-center select-none text-(--ui-text-quaternary) active:cursor-grabbing',
+            onDragStart: e => {
+              e.dataTransfer.setData('text/plain', pid)
+              e.dataTransfer.setData('application/x-hermes-pid', pid)
+              e.dataTransfer.effectAllowed = 'move'
+              onDragStart && onDragStart(pid)
+            },
+            onDragEnd: () => { onDragEnd && onDragEnd() },
+            children: jsx(Codicon, { name: 'gripper', size: '0.85rem' }),
+          }),
         }),
         // provider name
         jsx('span', { className: 'font-medium text-sm shrink-0', children: pmeta.name }),
@@ -1499,12 +1579,12 @@ function ProviderRow({ pid, pmeta, pc, st, onSave, probe, probeAge, onCheck, var
         // status dot — right-aligned (tooltip notes when the value is a cached sweep)
         jsx(SignalDot, { pid, tone: (probe?.keys || []).find(k => k.index === 0)?.tone, reason: (probe?.keys || []).find(k => k.index === 0)?.reason, quotas: ((probe?.keys || []).find(k => k.index === 0)?.quotas?.length ? (probe?.keys || []).find(k => k.index === 0)?.quotas : _quotaData(st)), age: probeAge, onCheck }),
         // + button (env providers only) — square icon button with add glyph
-        !isOAuth && pmeta.env?.length ? jsx(Button, { variant: 'outline', size: 'icon-xs', className: 'shrink-0 items-center justify-center', onClick: addKey, title: 'add another key', children: jsx(Codicon, { name: 'add', size: '0.75rem' }) }) : null,
+        !isOAuth && pmeta.env?.length ? jsx(Hint, { label: 'add another key', children: jsx(Button, { variant: 'outline', size: 'icon-xs', className: 'shrink-0 items-center justify-center', onClick: addKey, children: jsx(Codicon, { name: 'add', size: '0.75rem' }) }) }) : null,
         // checkbox
         jsx(Checkbox, { checked: enabled, onCheckedChange: v => { setEnabled(v); persist(v) }, className: 'shrink-0', size: 'sm' }),
         // delete — rightmost. Two or more stored keys mean this deletes KEY #1
         // and keeps the provider; the last key removes the row.
-        jsx(Button, { variant: 'ghost', size: 'icon-xs', className: 'shrink-0 text-(--ui-text-quaternary) hover:text-destructive', onClick: () => onRemove && onRemove(pid), title: storedKeys > 1 ? 'delete key #1' : 'delete provider', children: jsx(Codicon, { name: 'trash', size: '0.75rem' }) }),
+        jsx(Hint, { label: storedKeys > 1 ? 'delete key #1' : 'delete provider', children: jsx(Button, { variant: 'ghost', size: 'icon-xs', className: 'shrink-0 text-(--ui-text-quaternary) hover:text-destructive', onClick: () => onRemove && onRemove(pid), children: jsx(Codicon, { name: 'trash', size: '0.75rem' }) }) }),
       ]}),
       // ── extra key rows ──
       keys.slice(1).map((k, i) => jsxs('div', { className: 'flex items-center gap-2', style: { paddingLeft: '1.75rem' }, children: [
@@ -1513,7 +1593,7 @@ function ProviderRow({ pid, pmeta, pc, st, onSave, probe, probeAge, onCheck, var
         jsx(Input, { type: 'password', value: k, onChange: e => setKeyAt(i + 1, e.target.value), onBlur: () => persist(), placeholder: `Key #${i + 2}`, size: 'sm', className: 'flex-1 h-6 font-mono text-[0.7rem]' }),
         resetDaySelect(i + 1),
         jsx(SignalDot, { pid, tone: (probe?.keys || []).find(row => row.index === i + 1)?.tone, reason: (probe?.keys || []).find(row => row.index === i + 1)?.reason, quotas: (probe?.keys || []).find(row => row.index === i + 1)?.quotas, age: probeAge, onCheck: c => checkProbe(pid, false, i + 1) }),
-        jsx(Button, { variant: 'ghost', size: 'icon-xs', className: 'text-destructive', onClick: () => delKey(i + 1), title: 'remove', children: jsx(Codicon, { name: 'close', size: '0.7rem' }) }),
+        jsx(Hint, { label: 'remove', children: jsx(Button, { variant: 'ghost', size: 'icon-xs', className: 'text-destructive', onClick: () => delKey(i + 1), children: jsx(Codicon, { name: 'close', size: '0.7rem' }) }) }),
       ]}, i + 1)),
       poolStrategyFooter,
     ],
@@ -1801,7 +1881,7 @@ function SetupBody({ variant } = {}) {
             }),
           ],
         }) }),
-        jsx(Button, { variant: 'outline', size: 'icon-xs', className: 'shrink-0 h-7 w-7 items-center justify-center', disabled: !toAdd, onClick: addProvider, title: 'add provider', children: jsx(Codicon, { name: 'add', size: '0.8rem' }) }),
+        jsx(Hint, { label: 'add provider', children: jsx(Button, { variant: 'outline', size: 'icon-xs', className: 'shrink-0 h-7 w-7 items-center justify-center', disabled: !toAdd, onClick: addProvider, children: jsx(Codicon, { name: 'add', size: '0.8rem' }) }) }),
       ] })
     : null
 
