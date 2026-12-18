@@ -27,6 +27,8 @@
 </div>
 
 ## Latest plugin update
+**Provider Status 1.6.12** moves every hover in the status bar and providers dialog onto the desktop shell's custom tooltip bubble: each provider chip now shows its value, all quota windows, refresh and checked times, and active or cached markers, while the DeepSeek/GLM gauges, error chip, status dots and setup controls keep their hints without a native `title`. A credit-only provider no longer invents a "5-Hours: 100%" row when it has no percent. Install the pack for personal, or install `public/provider-status` by URL, then reload the window.
+
 **Next Steps 1.2.7** hardens reply routing: a desktop or webapp client keeps its chips even when the platform label drifts, a phone turn still gets the text list, and the emit rule warns against imitating numbered lists left in a compacted transcript. Install the pack for personal, or install `public/hermes-next-steps` by URL, then reload the window.
 
 **Voice Gate 1.4.8** gives the personal edition **Quiet mode**, the **Quiet mode file allowlist** and **Scheduled and headless runs** (`unattended_mode`, default `log`). A personal install can narrow the turn gate to the files it names, keep the findings in the plugin log when a scheduled turn has nobody to act on them, and skip any answer of `[SILENT]`. This release also records the `voice_gate_review` plan without the `diagnostics.summary` crash. Install `personal/voice-gate` from your own source, or `public/voice-gate` by URL, then reload the window.

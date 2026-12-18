@@ -1,3 +1,13 @@
+## [provider-status 1.6.12] - 2026-12-18
+
+### Changed
+
+- **provider-status:** Both editions now paint every hover with the desktop shell's custom Tip bubble instead of a native `title`. Each provider chip's tip carries its value, every quota window, refresh and checked times, and the active-model and cached markers; the DeepSeek and GLM price-window gauges, error chip, status dots and setup controls carry their own custom tips. Multi-line labels wrap inside the bubble.
+
+### Fixed
+
+- **provider-status:** A credit-only provider reporting `percent: null` no longer shows an invented "5-Hours: 100%" row in its tooltip.
+
 ## [hermes-next-steps 1.2.7] - 2026-12-17
 
 ### Added
