@@ -917,6 +917,20 @@ test('busy: the click is admitted to the queue, not steered or interrupted', asy
   resetHost()
 })
 
+test('busy: a click event passed to Send cannot become a steer', async () => {
+  const calls = []
+  sdk.host.request = (method) => { calls.push(method); return Promise.resolve({ status: 'queued' }) }
+  busyIn('q1e', true)
+  const opts = { attrs: { multi: '1', q1: 'A', q2: 'B' }, sessionId: 'q1e', source: 'q-e' }
+  let el = render(register(opts))
+  chips(el)[1].props.onClick()
+  el = render(register(opts))
+  send(el).props.onClick({ type: 'click', preventDefault: function () {} })
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.deepEqual(calls, ['prompt.submit'], 'Send queues; only the explicit Steer path steers')
+  resetHost()
+})
+
 test('busy with steer="1": the live turn is steered and nothing is queued', async () => {
   const calls = []
   sdk.host.request = (method, params) => { calls.push([method, params]); return Promise.resolve({ status: 'queued' }) }

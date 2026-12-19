@@ -237,8 +237,6 @@ def register(ctx) -> None:
 
     # turn_client() is a per-turn fact: the same desktop-origin session can be
     # answered by a phone tap, whose reader cannot see a chip card.
-    _seen_clients: set = set()
-
     def _turn_client() -> dict | None:
         """The submitting client's announced label, or None when unavailable."""
         try:
@@ -250,7 +248,7 @@ def register(ctx) -> None:
         """Whether this turn came from a phone app that cannot draw chips.
 
         kind='mobile' is the declared signal; name hints catch apps that send no
-        kind. The one-time log makes a wrong text degradation diagnosable.
+        kind. Best-effort: a missing or broken probe must not change the reply.
         """
         if not isinstance(client, dict):
             return False
@@ -258,17 +256,6 @@ def register(ctx) -> None:
             return True
         name = str(client.get("name", "")).lower()
         mobile = any(hint in name for hint in ("android", "ios", "iphone", "ipad"))
-        if str(platform or "").strip().lower() in DRAWS:
-            try:
-                key = repr(sorted(client.items()))
-                if key not in _seen_clients:
-                    _seen_clients.add(key)
-                    logger.info(
-                        "hermes-next-steps: turn_client seen on a %s turn: %r",
-                        platform, client,
-                    )
-            except Exception:  # the log must not change the reply
-                pass
         return mobile
 
     def _transform(
@@ -402,15 +389,7 @@ def register(ctx) -> None:
         changed = bound_body(changed)
         # Channel render comes last, so a directive produced by the tool or the
         # offer rewrite is converted too, not just one the model wrote.
-        before_render = changed
         changed = render_for_channel(changed, effective, mobile=mobile)
-        if changed != before_render and (
-            str(platform or "").strip().lower() not in DRAWS or mobile
-        ):
-            logger.info(
-                "hermes-next-steps: degraded to list — platform=%r client=%r",
-                platform, client,
-            )
         return changed if changed != response_text else None
 
     def transform(

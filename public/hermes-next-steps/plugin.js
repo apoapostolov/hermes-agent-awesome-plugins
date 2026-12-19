@@ -1278,7 +1278,7 @@ function deliverTurn(sessionId, steerOn, text, done, forceSteer) {
     }
     /* The Steer button is explicit: it never degrades into a queue admission.
        A refused steer leaves the block unsent so the click can be retried. */
-    if (forceSteer) {
+    if (forceSteer === true) {
       if (typeof request !== 'function') {
         warnSteer()
         return
