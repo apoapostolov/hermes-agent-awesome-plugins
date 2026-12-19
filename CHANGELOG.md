@@ -1,3 +1,14 @@
+## [catalog-redesign 1.0.22] - 2026-12-19
+
+### Fixed
+
+- **catalog-redesign:** The local artwork scan works again in both editions: `installed_plugin_dirs` and `_icon_data_url` ship in the listed edition, so an installed plugin whose folder carries an image named `icon`, `logo`, `banner`, `hero`, `cover`, `thumbnail`, `preview` or `art` (up to 300 KB) shows it in place of initials. The public edition again drops the connector switch and its `hermes_cli` imports, so its `plugin_api.py` stays inside the plugin SDK.
+- **catalog-redesign:** Rows, caches and archive actions follow the host and profile selected in Hermes Desktop. Changing either clears the renderer cache and drops the open panel; the stored install scan and the backend catalog and artwork caches are keyed per Hermes home; every profile-bound route carries the selected profile and answers 409 instead of reading, returning or moving another profile's files. **Update all** accepts only plain plugin names.
+
+### Changed
+
+- **catalog-redesign:** The README and `LIMITATIONS.md` describe the local artwork the tree actually draws, the archive moves and restores the page performs, the profile binding, and what the plugin reads and writes before installation. Both editions share version 1.0.22.
+
 ## [provider-status 1.6.12] - 2026-12-18
 
 ### Changed

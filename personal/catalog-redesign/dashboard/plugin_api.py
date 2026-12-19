@@ -20,6 +20,12 @@ Routes (mounted at ``/api/plugins/hermes-catalog-redesign/``):
 * ``POST /servers/toggle`` — enable or disable one configured MCP server, the
   same config write the app's own Connectors tab performs. MCP exposes no
   JSON-RPC toggle, so the renderer needs this door to put a switch on a row.
+
+Every route that reads or writes profile-local state (the skills archive, the
+icon scan and the catalog caches) carries the selected ``profile`` query
+parameter and declines a request naming another profile than the home this
+backend serves, with 409, instead of touching that profile's files or returning
+its rows.
 """
 
 from __future__ import annotations
@@ -30,6 +36,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import threading
 import time
 import urllib.error
@@ -42,10 +49,6 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 router = APIRouter()
-
-import threading
-import subprocess
-import shutil
 
 _update_lock = threading.Lock()
 _update_job: dict[str, Any] = {"running": False, "progress": [], "done": False, "error": None}
@@ -91,23 +94,42 @@ def _run_update_worker(names: list[str]) -> None:
     _update_job["done"] = True
 
 
+def _update_targets(names: list[str]) -> list[str]:
+    """Only plain plugin names reach the argv: no flags, paths or blanks."""
+    targets: list[str] = []
+
+    for raw in names or []:
+        name = str(raw or "").strip()
+
+        if name and name not in targets and _PROFILE_NAME_RE.fullmatch(name):
+            targets.append(name)
+
+    return targets
+
+
 @router.post("/catalog/update-all")
-def update_all(req: UpdateAllRequest) -> dict[str, Any]:
+def update_all(req: UpdateAllRequest, profile: str | None = None) -> dict[str, Any]:
+    require_profile(profile)
+
     if _update_lock.locked():
         return {"status": "running", "progress": _update_job.get("progress", [])}
-    if not req.plugins:
+
+    targets = _update_targets(req.plugins)
+
+    if not targets:
         return {"status": "nothing", "progress": []}
 
     def worker():
         with _update_lock:
-            _run_update_worker(req.plugins)
+            _run_update_worker(targets)
 
     threading.Thread(target=worker, daemon=True).start()
-    return {"status": "started", "count": len(req.plugins)}
+    return {"status": "started", "count": len(targets)}
 
 
 @router.get("/catalog/update-all/status")
-def update_all_status() -> dict[str, Any]:
+def update_all_status(profile: str | None = None) -> dict[str, Any]:
+    require_profile(profile)
     return {
         "running": _update_job.get("running", False),
         "done": _update_job.get("done", False),
@@ -132,10 +154,12 @@ TAG_LIMIT = 4
 SLUG_RE = re.compile(r"[^a-z0-9]+")
 SCREENSHOT_LIMIT = 4
 
-# kind -> {"rows": [...], "at": float, "source": str, "error": str|None}
-_snapshots: dict[str, dict[str, Any]] = {}
+# (home key, kind) -> {"rows": [...], "at": float, "source": str, "error": str|None}
+_snapshots: dict[tuple[str, str], dict[str, Any]] = {}
 _snapshot_lock = threading.Lock()
-_icons: dict[str, Any] = {"at": 0.0, "rows": []}
+# home key -> {"at": float, "rows": [...]} for the local artwork scan
+_icons_by_home: dict[str, dict[str, Any]] = {}
+_PROFILE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
 ICONS_TTL = 900
 ICON_MAX_BYTES = 300_000
@@ -162,6 +186,51 @@ def hermes_home() -> Path:
         if win.exists():
             return win
     return Path.home() / ".hermes"
+
+
+def home_key() -> str:
+    """The resolved home path: every cache is keyed by it, never globally."""
+    home = hermes_home()
+    try:
+        return str(home.resolve())
+    except OSError:
+        return str(home)
+
+
+def bound_profile() -> str:
+    """The profile name this backend's home belongs to.
+
+    Hermes lays a named profile out at ``<home>/profiles/<name>``; a default or
+    isolated home is the launch profile, which Hermes' own API calls "default".
+    """
+    home = hermes_home()
+    try:
+        resolved = home.resolve()
+    except OSError:
+        resolved = home
+    if resolved.parent.name == "profiles" and _PROFILE_NAME_RE.fullmatch(resolved.name):
+        return resolved.name
+    return "default"
+
+
+def require_profile(profile: str | None) -> str:
+    """Bind a route to the selected profile, or decline a mismatch with 409.
+
+    The desktop sends the selected profile as the ``profile`` query parameter.
+    When it names another profile than this backend serves, the route refuses
+    instead of reading, returning or moving that other profile's files.
+    """
+    bound = bound_profile()
+    requested = str(profile or "").strip()
+    if requested and requested != bound:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"This catalog backend serves profile '{bound}', not '{requested}'. "
+                "Reload the window so the request follows the selected profile."
+            ),
+        )
+    return bound
 
 
 def cache_dir() -> Path:
@@ -333,8 +402,10 @@ def snapshot(kind: str, force: bool = False) -> tuple[list[dict[str, Any]], dict
     """
     now = time.time()
 
+    cache_key = (home_key(), kind)
+
     with _snapshot_lock:
-        cached = _snapshots.get(kind)
+        cached = _snapshots.get(cache_key)
 
         if cached and not force and now - cached["at"] < CATALOG_TTL:
             return cached["rows"], {"source": cached["source"], "fetched_at": cached["fetchedAt"], "error": cached["error"]}
@@ -361,7 +432,7 @@ def snapshot(kind: str, force: bool = False) -> tuple[list[dict[str, Any]], dict
             else datetime.fromtimestamp(_read_disk_snapshot(kind)[1] or now, timezone.utc).isoformat(timespec="seconds")
         )
 
-        _snapshots[kind] = {"rows": rows, "at": now, "source": source, "fetchedAt": fetched_at, "error": error}
+        _snapshots[cache_key] = {"rows": rows, "at": now, "source": source, "fetchedAt": fetched_at, "error": error}
 
         return rows, {"source": source, "fetched_at": fetched_at, "error": error}
 
@@ -386,10 +457,13 @@ def paged(rows: list[dict[str, Any]], page: int, size: int, query: str) -> dict[
 
 
 @router.get("/health")
-def health() -> dict[str, Any]:
+def health(profile: str | None = None) -> dict[str, Any]:
+    require_profile(profile)
+    home = home_key()
     return {
         "ok": True,
         "version": CACHE_VERSION,
+        "profile": bound_profile(),
         "catalogs": {
             kind: {
                 "rows": len(state["rows"]),
@@ -397,20 +471,32 @@ def health() -> dict[str, Any]:
                 "source": state["source"],
                 "error": state["error"],
             }
-            for kind, state in _snapshots.items()
+            for (state_home, kind), state in _snapshots.items()
+            if state_home == home
         },
         "cache_dir": str(cache_dir()),
     }
 
 
 @router.get("/catalog/plugins")
-def catalog_plugins(page: int = 1, size: int = DEFAULT_PAGE_SIZE, q: str = "", refresh: int = 0) -> dict[str, Any]:
+def catalog_plugins(
+    page: int = 1, size: int = DEFAULT_PAGE_SIZE, q: str = "", refresh: int = 0, profile: str | None = None
+) -> dict[str, Any]:
+    require_profile(profile)
     rows, meta = snapshot("plugins", force=bool(refresh))
     return {**paged(rows, page, size, q), **meta}
 
 
 @router.get("/catalog/skills")
-def catalog_skills(page: int = 1, size: int = DEFAULT_PAGE_SIZE, q: str = "", refresh: int = 0, sources: str = "") -> dict[str, Any]:
+def catalog_skills(
+    page: int = 1,
+    size: int = DEFAULT_PAGE_SIZE,
+    q: str = "",
+    refresh: int = 0,
+    sources: str = "",
+    profile: str | None = None,
+) -> dict[str, Any]:
+    require_profile(profile)
     rows, meta = snapshot("skills", force=bool(refresh))
     if sources:
         allowed = {s.strip() for s in sources.split(",") if s.strip()}
@@ -444,13 +530,15 @@ def _frontmatter(path: Path) -> dict[str, str]:
 
 
 @router.get("/skills/archive")
-def skills_archive() -> dict[str, Any]:
+def skills_archive(profile: str | None = None) -> dict[str, Any]:
     """Skills the curator moved to ``skills/.archive``, as rows the page can draw.
 
     Archiving is a directory move, not a registry entry, so the folder on disk is
     the only truth here: one subdirectory per archived skill, each carrying the
-    SKILL.md it was archived with.
+    SKILL.md it was archived with. The route serves only the profile home this
+    backend is bound to and declines a request naming another profile.
     """
+    require_profile(profile)
     root = hermes_home() / "skills" / ".archive"
     rows: list[dict[str, Any]] = []
 
@@ -482,7 +570,7 @@ def skills_archive() -> dict[str, Any]:
                 }
             )
 
-    return {"rows": rows, "total": len(rows), "root": str(root)}
+    return {"rows": rows, "total": len(rows), "root": str(root), "profile": bound_profile()}
 
 
 class ArchiveRequest(BaseModel):
@@ -502,7 +590,7 @@ def _skill_folder(value: str) -> str:
 
 
 @router.post("/skills/archive/add")
-def skills_archive_add(body: ArchiveRequest) -> dict[str, Any]:
+def skills_archive_add(body: ArchiveRequest, profile: str | None = None) -> dict[str, Any]:
     """Move an installed skill into ``skills/.archive``.
 
     The same move the curator makes when a skill goes unused, offered from the
@@ -510,6 +598,7 @@ def skills_archive_add(body: ArchiveRequest) -> dict[str, Any]:
     already in the archive gets a timestamp suffix instead of overwriting the
     copy that is there.
     """
+    require_profile(profile)
     folder = _skill_folder(body.name)
     live_dir = hermes_home() / "skills"
     source = live_dir / folder
@@ -533,7 +622,7 @@ def skills_archive_add(body: ArchiveRequest) -> dict[str, Any]:
     except OSError as exc:
         raise HTTPException(status_code=500, detail=f"{type(exc).__name__}: {exc}") from exc
 
-    return {"ok": True, "name": folder, "folder": target.name, "path": str(target)}
+    return {"ok": True, "name": folder, "folder": target.name, "path": str(target), "profile": bound_profile()}
 
 
 class RestoreRequest(BaseModel):
@@ -543,7 +632,7 @@ class RestoreRequest(BaseModel):
 
 
 @router.post("/skills/archive/restore")
-def skills_archive_restore(body: RestoreRequest) -> dict[str, Any]:
+def skills_archive_restore(body: RestoreRequest, profile: str | None = None) -> dict[str, Any]:
     """Move an archived skill back into ``skills/``.
 
     Archiving is a directory move, so restoring one is the move reversed: no
@@ -551,6 +640,7 @@ def skills_archive_restore(body: RestoreRequest) -> dict[str, Any]:
     name is a single path segment and the target must be free, so a crafted body
     cannot walk out of the skills directory or overwrite a live skill.
     """
+    require_profile(profile)
     folder = _skill_folder(body.folder)
     live_dir = hermes_home() / "skills"
     source = live_dir / ".archive" / folder
@@ -578,6 +668,7 @@ def skills_archive_restore(body: RestoreRequest) -> dict[str, Any]:
         "name": meta.get("name") or folder,
         "folder": folder,
         "path": str(target),
+        "profile": bound_profile(),
     }
 
 
@@ -635,8 +726,9 @@ def installed_plugin_dirs() -> list[tuple[str, str, Path]]:
     """Every installed plugin folder under the plugins directory.
 
     The manifests on disk are the list: a plugin is a directory carrying
-    ``plugin.yaml``, at the top level or nested one folder deep, which is how
-    the bundled packages are laid out.
+    ``plugin.yaml`` at any depth under ``plugins/`` (hidden folders,
+    ``__pycache__`` and ``node_modules`` skipped), which is how both a single
+    package and a nested bundle are laid out.
     """
     root = hermes_home() / "plugins"
     found: list[tuple[str, str, Path]] = []
@@ -703,12 +795,19 @@ def _icon_data_url(folder: Path | None) -> str:
 
 
 @router.get("/icons")
-def plugin_icons(refresh: int = 0) -> dict[str, Any]:
-    """Artwork for installed plugins, keyed by plugin name and registry key."""
+def plugin_icons(refresh: int = 0, profile: str | None = None) -> dict[str, Any]:
+    """Artwork for installed plugins, keyed by plugin name and registry key.
+
+    The scan reads only image files the installed plugin folders already carry
+    and is cached per Hermes home, so two profiles never share a row set.
+    """
+    require_profile(profile)
+    home = home_key()
+    state = _icons_by_home.get(home) or {"at": 0.0, "rows": []}
     now = time.time()
 
-    if not refresh and _icons["rows"] and now - _icons["at"] < ICONS_TTL:
-        return {"rows": _icons["rows"], "cached": True}
+    if not refresh and state["rows"] and now - state["at"] < ICONS_TTL:
+        return {"rows": state["rows"], "cached": True, "profile": bound_profile()}
 
     rows: list[dict[str, Any]] = []
 
@@ -719,8 +818,8 @@ def plugin_icons(refresh: int = 0) -> dict[str, Any]:
             if data:
                 rows.append({"name": name, "key": key, "data": data})
     except Exception as exc:  # a scan failure must not break the page
-        return {"rows": [], "error": f"{type(exc).__name__}: {exc}"}
+        return {"rows": [], "error": f"{type(exc).__name__}: {exc}", "profile": bound_profile()}
 
-    _icons.update({"at": now, "rows": rows})
+    _icons_by_home[home] = {"at": now, "rows": rows}
 
-    return {"rows": rows, "cached": False}
+    return {"rows": rows, "cached": False, "profile": bound_profile()}

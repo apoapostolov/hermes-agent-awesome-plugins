@@ -4,7 +4,7 @@
   <strong>One page for skills, plugins, connectors and tools.</strong>
   <p>A wide catalog with one row per item, a hover preview, and a detail panel that carries the artwork.</p>
   <p>
-    <a href="plugin.yaml"><img src="https://img.shields.io/badge/version-1.0.4-2ea44f" alt="Version 1.0.4" /></a>
+    <a href="plugin.yaml"><img src="https://img.shields.io/badge/version-1.0.22-2ea44f" alt="Version 1.0.22" /></a>
     <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license" /></a>
   </p>
 </div>
@@ -25,7 +25,7 @@ The catalog in the plugins view, with the panel open on a plugin that ships a he
 
 - Browse four kinds on one page. Plugins, Skills, Connectors and Tools switch with one control, and each kind keeps its own filters, its own search and its own count. Skills carry a third state: **Installed**, **Archive** and **Catalog**, because a skill the curator retired sits in `skills/.archive`, neither loading nor gone. The skill switch is that state: switching a skill off moves it into the archive, switching an archived skill on brings it back, and both directions work from the row and from the panel header. An archived skill also restores from **Restore skill** in its panel.
 - Read a row instead of a card. A row is a thumbnail, the name with its description, and a **Tags** column: an item's own tags for skills, connectors and tools, the normalized short name for a plugin, all under the same heading. Columns hold their position down the list, so the third column lines up as a column rather than a caption.
-- See artwork, not initials. A published plugin borrows the catalog's hero image; a plugin outside the catalog uses a logo its own folder ships (`icon`, `logo`, `banner`, `hero`, `cover`, `thumbnail` or `preview`, up to 300 KB). A plugin with neither keeps its initials.
+- See artwork, not initials. A plugin in the catalog borrows the catalog's hero image. An installed plugin outside the catalog shows an image its own folder already carries when one is named `icon`, `logo`, `banner`, `hero`, `cover`, `thumbnail`, `preview` or `art` with a `.png`, `.jpg`, `.jpeg`, `.webp`, `.gif` or `.svg` extension, up to 300 KB, in the plugin folder or its `assets`, `static`, `images`, `img`, `docs`, `media` or `desktop` subfolder; nothing is fetched for it. A plugin with neither keeps its initials. Local artwork needs the Python half running.
 - Preview without clicking. Resting on a row for 240 milliseconds opens a card under it with the hero image as a 16:9 band, the description, provider, version, stars and what the item includes. Near the bottom edge the card flips above the row, and it never takes the pointer.
 - Open the full record. Clicking a row slides in a panel at 380 to 462px with the hero image across its top, a metadata list, and only the sections that kind has: Overview, Capabilities, Install and Actions for a plugin; Overview, Install and Actions for a skill; Connection for a connector; Tools for a toolset.
 - Reach any section from the rail. A 44px icon rail sits on the panel's left edge, and hovering it opens a labelled sheet over the panel. Each icon is also a plain click target.
@@ -48,11 +48,26 @@ Open the page's gear or **Settings, Plugins, Catalog Redesign**.
 
 ## How it works
 
-The plugin has two halves. The renderer draws the page, the hover card and the panel, and registers its own route, sidebar row and palette command. The Python half answers five routes: the two published catalogs, the skills archive, the artwork found in each installed plugin's folder, and the connector switch.
+The plugin has two halves. The renderer draws the page, the hover card and the panel, and registers its own route, sidebar row and palette command. The Python half answers this plugin's own namespace: the two published catalogs, the skills archive (list, archive and restore), the artwork found in each installed plugin's folder, the connector switch, the **Update all** job and a health probe.
 
 The catalogs come from `nousresearch.github.io/hermes-agent/docs/api`: `plugins.json` and `skills.json`, the same snapshots the native page fetches whole. Pulling 66 MB of skills into a renderer on every window is a cost this page does not pay, so the Python half downloads a snapshot once, keeps the projected rows for thirty minutes, and returns one page of 150. A query runs over that whole snapshot on the server side, which is why search matches rows a reader has not scrolled to yet.
 
 The list paints in two tiers. `plugins.list` answers in milliseconds from the in-memory manager, so rows and the header count appear at once, and `plugins.manage list` follows in the background to add descriptions, sources, update flags and desktop-half facts. A slow detail scan never blanks a painted list, and a snapshot of the last scan lets the next window paint before the scan starts.
+
+Rows, caches and archive actions follow the host and profile selected in Hermes Desktop. Changing either clears the page's cached rows and drops the open panel; the stored install scan is keyed by host and profile, and each profile-bound route carries the selected profile so the backend declines a request naming another profile than the home it serves.
+
+## What It Reads and Writes
+
+Read this before installing.
+
+- **Network.** The Catalog filters fetch the two published Hermes snapshots from `nousresearch.github.io/hermes-agent/docs/api` (`plugins.json` and `skills.json`). The catalog view sends no other request off the machine, and the installed and archive views need no network. Plugin installs and updates download from the source the Hermes plugin manager uses.
+- **Catalog cache.** The Python half writes each fetched snapshot to `<Hermes home>/cache/hermes-catalog-redesign/plugins.json` and `skills.json` under the profile it serves, so an offline window paints the last good catalog.
+- **Plugin settings and scan.** The page keeps its two settings and the last installed-plugin scan in the plugin's own `ctx.storage` namespace: `settings.v1` and `installed.v1:<host>::<profile>`, keyed by the selected host and profile.
+- **Skill archive.** Archiving a skill moves its folder from `<Hermes home>/skills/<name>` to `<Hermes home>/skills/.archive/<name>`; a name already in the archive gets a timestamp suffix. Restoring moves it back. Nothing is deleted and no registry is edited.
+- **Switches, installs and updates.** Plugin, skill and toolset controls call the Hermes gateway's own `plugins.manage`, `skills.manage`, `host.skills` and `host.toolsets` doors, the same actions the native Capabilities page performs and with the same effects on the profile it serves.
+- **Update all.** The **Update all** button starts `hermes plugins update <name>` once per installed plugin it listed with an update available, and polls the job's status until it ends.
+- **Connector switch.** This personal edition keeps the connector switch: it posts to `/servers/toggle` and writes one MCP server's `enabled` flag through the same guarded config write the app's Connectors tab performs. The public edition drops that switch and writes no config.
+- **Profile binding.** Every request for profile-local state carries the selected profile. The backend serves the profile home it is bound to and answers 409 instead of reading or moving files when a request names a different profile. Changing the profile or host in Hermes Desktop clears the cached rows and drops the open panel.
 
 ## Install
 
@@ -68,7 +83,7 @@ Or this plugin alone:
 hermes plugins install apoapostolov/hermes-agent-awesome-plugins/personal/catalog-redesign
 ```
 
-Enable **Catalog Redesign** under **Capabilities, Plugins**, then `Ctrl+K` and **Reload window** so the renderer half loads. Restart the app once so the gateway mounts the five routes; until then the page shows rows from the installed list and no catalog.
+Enable **Catalog Redesign** under **Capabilities, Plugins**, then `Ctrl+K` and **Reload window** so the renderer half loads. Restart the app once so the gateway mounts the plugin routes; until then the page shows rows from the installed list and no catalog.
 
 The page needs Hermes 0.22.0 or newer for `ctx.registerSettingsPage` and the `Switch` control.
 

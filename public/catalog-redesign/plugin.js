@@ -9,9 +9,9 @@
  * and carries its own icon rail; the rail expands into a labelled overlay sheet
  * on demand.
  *
- * Personal edition. Every control here sits on a public SDK surface: the page
- * registers its own route, sidebar row and palette entry and never touches the
- * core Capabilities row.
+ * Listed (public) edition. Every control here sits on a public SDK surface: the
+ * page registers its own route, sidebar row and palette entry and never touches
+ * the core Capabilities row.
  */
 import {
   Badge,
@@ -37,7 +37,7 @@ const ID = 'hermes-catalog-redesign'
 // MCP has no SDK or JSON-RPC door for enabling a server, so the connector
 // switch exists only where the plugin may write the config itself. The public
 // edition drops it and points at the native page instead.
-const CAN_TOGGLE_CONNECTORS = true
+const CAN_TOGGLE_CONNECTORS = false
 const ROUTE = '/catalog'
 const SKILL_SOURCES = ['ClawHub','skills.sh','GitHub','LobeHub','browse.sh','NVIDIA','optional','gstack','built-in','OpenAI','HuggingFace','Anthropic','Qdrant','Pinecone','Airtable','Notion']
 const SETTINGS_KEY = 'settings.v1'
@@ -95,6 +95,8 @@ let settings = { alwaysShowInstalled: true, kindOrder: KIND_IDS }
 
 // Renderer-side cache: the page unmounts on every navigation and the catalog
 // is a megabyte-scale payload, so it survives a remount instead of refetching.
+// Every row in it belongs to one selected (host, profile) scope: changing the
+// scope clears the cache, and loaders cancel writes started under an older one.
 const cache = {
   catalog: null,
   catalogAt: 0,
@@ -102,6 +104,8 @@ const cache = {
   installed: null,
   installedAt: 0,
   installedError: null,
+  quickInstalled: null,
+  quickAt: 0,
   skills: null,
   skillsAt: 0,
   toolsets: null,
@@ -115,7 +119,57 @@ const cache = {
   skillsCatalogAt: 0,
   skillsCatalogTotal: 0,
   archived: null,
-  archivedAt: 0
+  archivedAt: 0,
+  icons: null,
+  iconsAt: 0
+}
+
+let cacheScope = ''
+let cacheProfile = 'default'
+let cacheEpoch = 0
+
+/** One key for the selected host and profile: the cache, the stored install
+ *  snapshot and every profile-bound route follow it. */
+function scopeKey(profile, connectionId) {
+  return `${connectionId || 'local'}::${profile || 'default'}`
+}
+
+/** The stored installed-plugin scan is keyed by scope so one host or profile
+ *  never hydrates another's page. */
+function installedSnapshotKey(scope) {
+  return `installed.v1:${scope}`
+}
+
+/** The profile query every profile-bound plugin route receives: sent always,
+ *  default included, so the backend can decline a mismatch. */
+function profileQuery(profile = cacheProfile) {
+  const params = new URLSearchParams()
+  params.set('profile', profile || 'default')
+  return `?${params.toString()}`
+}
+
+function clearCache() {
+  for (const key of Object.keys(cache)) {
+    cache[key] = typeof cache[key] === 'number' ? 0 : null
+  }
+
+  cacheEpoch += 1
+  warming.clear()
+}
+
+/** Bind the cache to the selected host and profile. Returns true when the
+ *  scope changed and the cache was cleared. */
+function bindCacheScope(profile, connectionId) {
+  const scope = scopeKey(profile, connectionId)
+  cacheProfile = profile || 'default'
+
+  if (scope === cacheScope) {
+    return false
+  }
+
+  cacheScope = scope
+  clearCache()
+  return true
 }
 
 /** Read a plugin-state atom without assuming the app's store library: `get`
@@ -382,7 +436,6 @@ const PLUGINS_MS = 150000
 const GATEWAY_WAIT_MS = 20000
 // A scan this expensive is worth keeping longer than the other caches.
 const INSTALLED_CACHE_MS = 15 * 60 * 1000
-const INSTALLED_SNAPSHOT_KEY = 'installed.v1'
 
 async function loadCatalogPage(kind, { page = 1, size = PAGE_SIZE, query = '', force = false, sources = '' } = {}) {
   if (typeof ctxRef?.rest !== 'function' || restUnavailable) {
@@ -403,6 +456,8 @@ async function loadCatalogPage(kind, { page = 1, size = PAGE_SIZE, query = '', f
   if (force) {
     params.set('refresh', '1')
   }
+
+  params.set('profile', cacheProfile)
 
   const payload = await withTimeout(
     ctxRef.rest(`/catalog/${kind}?${params.toString()}`),
@@ -432,7 +487,12 @@ async function loadCatalogPlugins(force = false) {
     return cache.catalog
   }
 
+  const epoch = cacheEpoch
   const result = await loadCatalogPage('plugins', { page: 1, force })
+
+  if (epoch !== cacheEpoch) {
+    return result.rows
+  }
 
   cache.catalog = result.rows
   cache.catalogAt = Date.now()
@@ -448,7 +508,12 @@ async function loadCatalogSkillsOnce(force = false) {
     return cache.skillsCatalog
   }
 
+  const epoch = cacheEpoch
   const result = await loadCatalogPage('skills', { page: 1, force })
+
+  if (epoch !== cacheEpoch) {
+    return result.rows
+  }
 
   cache.skillsCatalog = result.rows
   cache.skillsCatalogAt = Date.now()
@@ -463,15 +528,26 @@ async function loadArchivedSkills(force = false) {
     return cache.archived
   }
 
+  const epoch = cacheEpoch
+  const params = new URLSearchParams()
+
+  params.set('profile', cacheProfile)
+
+  if (force) {
+    params.set('refresh', '1')
+  }
+
   const payload = await withTimeout(
-    ctxRef.rest(`/skills/archive${force ? '?refresh=1' : ''}`),
+    ctxRef.rest(`/skills/archive?${params.toString()}`),
     REST_MS,
     'The plugin catalog service'
   )
   const rows = Array.isArray(payload?.rows) ? payload.rows : []
 
-  cache.archived = rows
-  cache.archivedAt = Date.now()
+  if (epoch === cacheEpoch) {
+    cache.archived = rows
+    cache.archivedAt = Date.now()
+  }
 
   return rows
 }
@@ -487,6 +563,7 @@ async function loadInstalledPluginsQuick(profile) {
     return cache.quickInstalled
   }
 
+  const epoch = cacheEpoch
   const startedAt = Date.now()
   const result = await ask('plugins.list', {}, RPC_MS, 'plugins.list')
   const rows = Array.isArray(result?.plugins) ? result.plugins : []
@@ -495,8 +572,11 @@ async function loadInstalledPluginsQuick(profile) {
     throw new Error('plugins.list returned no entries')
   }
 
-  cache.quickInstalled = rows
-  cache.quickAt = Date.now()
+  if (epoch === cacheEpoch) {
+    cache.quickInstalled = rows
+    cache.quickAt = Date.now()
+  }
+
   console.info('[catalog] fast list:', rows.length, 'plugins in', Date.now() - startedAt, 'ms')
 
   return rows
@@ -509,17 +589,23 @@ async function loadInstalledPlugins(profile, force = false) {
 
   // The socket has its own 30s default; a 70s manifest walk needs its own budget
   // on the request itself, or the socket times out before the gateway answers.
+  const epoch = cacheEpoch
+  const scope = cacheScope
   const startedAt = Date.now()
   const result = await ask('plugins.manage', { action: 'list', ...scopeParam(profile) }, PLUGINS_MS, 'plugins.manage')
   const rows = Array.isArray(result?.plugins) ? result.plugins : []
   console.info('[catalog] detail scan:', rows.length, 'plugins in', Date.now() - startedAt, 'ms')
+
+  if (epoch !== cacheEpoch) {
+    return rows
+  }
 
   cache.installed = rows
   cache.installedAt = Date.now()
   cache.installedError = null
 
   try {
-    ctxRef?.storage?.set?.(INSTALLED_SNAPSHOT_KEY, { rows, at: cache.installedAt })
+    ctxRef?.storage?.set?.(installedSnapshotKey(scope), { scope, rows, at: cache.installedAt })
   } catch {
     // A full store just means the next window waits for the scan.
   }
@@ -532,16 +618,20 @@ async function loadInstalledSkills(profile, force = false) {
     return cache.skills
   }
 
+  const epoch = cacheEpoch
   const rows = await withTimeout(
     host.skills.list(profile && profile !== 'default' ? profile : undefined),
     RPC_MS,
     'The gateway (skills.list)'
   )
+  const list = Array.isArray(rows) ? rows : []
 
-  cache.skills = Array.isArray(rows) ? rows : []
-  cache.skillsAt = Date.now()
+  if (epoch === cacheEpoch) {
+    cache.skills = list
+    cache.skillsAt = Date.now()
+  }
 
-  return cache.skills
+  return list
 }
 
 /** Toolsets: what the agent can already do, and whether each one is on. */
@@ -550,16 +640,20 @@ async function loadToolsets(profile, force = false) {
     return cache.toolsets
   }
 
+  const epoch = cacheEpoch
   const rows = await withTimeout(
     host.toolsets.list(profile && profile !== 'default' ? profile : undefined),
     RPC_MS,
     'The gateway (toolsets.list)'
   )
+  const list = Array.isArray(rows) ? rows : []
 
-  cache.toolsets = Array.isArray(rows) ? rows : []
-  cache.toolsetsAt = Date.now()
+  if (epoch === cacheEpoch) {
+    cache.toolsets = list
+    cache.toolsetsAt = Date.now()
+  }
 
-  return cache.toolsets
+  return list
 }
 
 /** Connectors are MCP servers: the profile's configured set, or the curated presets. */
@@ -568,6 +662,7 @@ async function loadServers(profile, force = false) {
     return cache.servers
   }
 
+  const epoch = cacheEpoch
   const result = await withTimeout(
     host.request('mcp.servers.list', scopeParam(profile)),
     RPC_MS,
@@ -575,8 +670,10 @@ async function loadServers(profile, force = false) {
   )
   const rows = Array.isArray(result?.servers) ? result.servers : []
 
-  cache.servers = rows
-  cache.serversAt = Date.now()
+  if (epoch === cacheEpoch) {
+    cache.servers = rows
+    cache.serversAt = Date.now()
+  }
 
   return rows
 }
@@ -586,6 +683,7 @@ async function loadMcpCatalog(profile, force = false) {
     return cache.mcpCatalog
   }
 
+  const epoch = cacheEpoch
   const result = await withTimeout(
     host.request('mcp.catalog', scopeParam(profile)),
     RPC_MS,
@@ -593,8 +691,10 @@ async function loadMcpCatalog(profile, force = false) {
   )
   const rows = Array.isArray(result?.servers) ? result.servers : []
 
-  cache.mcpCatalog = rows
-  cache.mcpCatalogAt = Date.now()
+  if (epoch === cacheEpoch) {
+    cache.mcpCatalog = rows
+    cache.mcpCatalogAt = Date.now()
+  }
 
   return rows
 }
@@ -677,7 +777,8 @@ async function loadPluginIcons() {
     return new Map()
   }
 
-  const payload = await withTimeout(ctxRef.rest('/icons'), RPC_MS, 'The plugin icon service')
+  const epoch = cacheEpoch
+  const payload = await withTimeout(ctxRef.rest(`/icons${profileQuery()}`), RPC_MS, 'The plugin icon service')
   const icons = new Map()
 
   for (const row of Array.isArray(payload?.rows) ? payload.rows : []) {
@@ -696,8 +797,10 @@ async function loadPluginIcons() {
     }
   }
 
-  cache.icons = icons
-  cache.iconsAt = Date.now()
+  if (epoch === cacheEpoch) {
+    cache.icons = icons
+    cache.iconsAt = Date.now()
+  }
 
   return icons
 }
@@ -1844,7 +1947,7 @@ function DetailPanel({ item, profile, onClose, onChanged, onToggle }) {
     run(
       'Archived',
       async () => {
-        await ctxRef.rest('/skills/archive/add', {
+        await ctxRef.rest(`/skills/archive/add${profileQuery(profile)}`, {
           method: 'POST',
           body: { name: item.folder || item.key }
         })
@@ -1862,7 +1965,7 @@ function DetailPanel({ item, profile, onClose, onChanged, onToggle }) {
     run(
       'Restored to skills',
       async () => {
-        await ctxRef.rest('/skills/archive/restore', {
+        await ctxRef.rest(`/skills/archive/restore${profileQuery(profile)}`, {
           method: 'POST',
           body: { folder: item.folder || item.key }
         })
@@ -2615,6 +2718,10 @@ const PLACEHOLDER = {
 
 export function CatalogPage() {
   const profile = useAtomValue(host.state.profile) || 'default'
+  const connectionId = useAtomValue(host.state.connectionId) || ''
+  // Bind the module caches to the selected host and profile before any count
+  // reads them, so switching either never paints the previous scope's rows.
+  bindCacheScope(profile, connectionId)
   const [kind, setKind] = useState('plugins')
   const [filter, setFilter] = useState(settings.alwaysShowInstalled ? 'installed' : 'catalog')
   const [query, setQuery] = useState('')
@@ -2650,6 +2757,16 @@ export function CatalogPage() {
   useEffect(() => {
     setFilter(settings.alwaysShowInstalled || kind === 'tools' ? 'installed' : 'catalog')
   }, [kind])
+
+  // A different host or profile is a different list: drop the panel, the hover
+  // card and the page cursor that belonged to the previous scope.
+  useEffect(() => {
+    setItems([])
+    setSelected(null)
+    setHover(null)
+    setPage(1)
+    setLimit(PAGE_SIZE)
+  }, [profile, connectionId])
 
   useEffect(() => {
     let alive = true
@@ -2923,7 +3040,7 @@ export function CatalogPage() {
       alive = false
       cancelRun()
     }
-  }, [kind, effectiveFilter, query, page, profile, reloadKey])
+  }, [kind, effectiveFilter, query, page, profile, connectionId, reloadKey])
 
   useEffect(() => {
     setLimit(PAGE_SIZE)
@@ -3128,6 +3245,7 @@ export function CatalogPage() {
    *  through this plugin's own Python half because MCP has no JSON-RPC toggle. */
   const toggleRow = useCallback(
     (item, enable) => {
+      const profileParam = profileQuery(profile)
       if (item.kind === 'plugin') {
         return togglePlugin(item, enable)
       }
@@ -3161,7 +3279,7 @@ export function CatalogPage() {
             item,
             enable,
             async () => {
-              await ctxRef.rest('/skills/archive/restore', { method: 'POST', body: { folder } })
+              await ctxRef.rest(`/skills/archive/restore${profileParam}`, { method: 'POST', body: { folder } })
 
               cache.archived = null
               cache.archivedAt = 0
@@ -3180,7 +3298,7 @@ export function CatalogPage() {
           item,
           enable,
           async () => {
-            await ctxRef.rest('/skills/archive/add', { method: 'POST', body: { name: folder } })
+            await ctxRef.rest(`/skills/archive/add${profileParam}`, { method: 'POST', body: { name: folder } })
 
             cache.skills = null
             cache.skillsAt = 0
@@ -3192,6 +3310,10 @@ export function CatalogPage() {
       }
 
       if (item.kind === 'connector') {
+        if (!CAN_TOGGLE_CONNECTORS) {
+          return null
+        }
+
         return flipRow(
           item,
           enable,
@@ -3206,7 +3328,7 @@ export function CatalogPage() {
 
       return null
     },
-    [flipRow, scopedProfile, togglePlugin]
+    [flipRow, profile, scopedProfile, togglePlugin]
   )
 
   const openRow = item => {
@@ -3313,12 +3435,12 @@ export function CatalogPage() {
               const list = toUpdate.length ? toUpdate : []
               setUpdateProgress({ running: true, progress: list.map(n => ({ name: n, status: 'pending' })) })
               try {
-                await ctxRef.rest('/catalog/update-all', { method: 'POST', body: { plugins: list } })
+                await ctxRef.rest(`/catalog/update-all${profileQuery(profile)}`, { method: 'POST', body: { plugins: list } })
               } catch (e) { /* ignore */ }
               // poll
               const poll = async () => {
                 try {
-                  const st = await ctxRef.rest('/catalog/update-all/status')
+                  const st = await ctxRef.rest(`/catalog/update-all/status${profileQuery(profile)}`)
                   setUpdateProgress(st)
                   if (st.running) setTimeout(poll, 2000)
                   else { setReloadKey(k => k + 1); setTimeout(() => setUpdateProgress(null), 3000) }
@@ -3626,10 +3748,24 @@ export default {
     savedSettings()
 
     try {
-      const snapshot = ctx.storage?.get?.(INSTALLED_SNAPSHOT_KEY)
+      const readAtom = atom => {
+        try {
+          return atom?.get?.()
+        } catch {
+          return undefined
+        }
+      }
+      const initialProfile = readAtom(host.state?.profile) || 'default'
+      const initialConnection = readAtom(host.state?.connectionId) || ''
+      const initialScope = scopeKey(initialProfile, initialConnection)
 
-      if (Array.isArray(snapshot?.rows) && snapshot.rows.length) {
-        // Paint the last scan now, refresh it behind the paint.
+      bindCacheScope(initialProfile, initialConnection)
+
+      const snapshot = ctx.storage?.get?.(installedSnapshotKey(initialScope))
+
+      if (snapshot?.scope === initialScope && Array.isArray(snapshot?.rows) && snapshot.rows.length) {
+        // Paint the last scan for this same host and profile now, refresh it
+        // behind the paint.
         cache.installed = snapshot.rows
         cache.installedAt = 0
       }

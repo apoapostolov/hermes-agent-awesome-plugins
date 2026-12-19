@@ -27,6 +27,8 @@
 </div>
 
 ## Latest plugin update
+**Catalog Redesign 1.0.22** fixes the local artwork scan the listed edition lost and binds rows, caches and skill archive actions to the selected host and profile: switching either clears the cached rows and drops the open panel, the stored install scan and backend caches are keyed per Hermes home, and a request naming another profile is refused with 409 instead of reading or moving that profile's files. The public edition again carries no connector switch or `hermes_cli` imports, and the README and `LIMITATIONS.md` describe the local artwork the tree draws, the archive moves and restores, and what the plugin reads and writes before installation. Install the pack for personal, or install `public/catalog-redesign` by URL, then restart Hermes Desktop so the Python half mounts.
+
 **Provider Status 1.6.12** moves every hover in the status bar and providers dialog onto the desktop shell's custom tooltip bubble: each provider chip now shows its value, all quota windows, refresh and checked times, and active or cached markers, while the DeepSeek/GLM gauges, error chip, status dots and setup controls keep their hints without a native `title`. A credit-only provider no longer invents a "5-Hours: 100%" row when it has no percent. Install the pack for personal, or install `public/provider-status` by URL, then reload the window.
 
 **Next Steps 1.2.7** hardens reply routing: a desktop or webapp client keeps its chips even when the platform label drifts, a phone turn still gets the text list, and the emit rule warns against imitating numbered lists left in a compacted transcript. Install the pack for personal, or install `public/hermes-next-steps` by URL, then reload the window.
