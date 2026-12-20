@@ -1,6 +1,6 @@
 # Voice Gate
 
-![Version](https://img.shields.io/badge/version-1.4.11-blue)
+![Version](https://img.shields.io/badge/version-1.5.0-blue)
 
 Voice Gate reviews prose files Hermes changes before a turn finishes. It finds wording and structural patterns that deserve another read, then asks for a source-faithful revision or an explanation for keeping the passage. A match is an editorial signal, not evidence of AI authorship.
 
@@ -18,11 +18,15 @@ Markdown, plain text, reStructuredText, AsciiDoc, Org, LaTeX, HTML, and simple t
 
 ## Settings
 
-![Voice Gate settings with review controls and a five-row file exceptions editor](docs/settings.png)
+![Voice Gate settings](docs/settings.png)
 
-Personal edition shown. The public edition omits the Writing profile field.
+The screenshot shows the earlier settings layout; Quiet mode, Scheduled and headless runs, and the multiline allowlist are described below.
 
-Open Settings, Plugins, Voice Gate. Everyday review settings and file exceptions stay visible. Vale, bots, and individual checks sit in collapsed sections; Advanced rules groups the checks by purpose. Settings are saved for the profile named on the page. The installed-plugin inventory can take more than 30 seconds on a large installation. Loading and saving allow up to two minutes, and a failed load offers Try again. Repeated mounts share the same pending load.
+Personal edition shown. The public edition omits the Writing profile field, the `voice_gate_profile` and `voice_gate_learn` tools, the voice-profile-builder skill, the scheduled-run mode, the personal agent switches, and local diagnostics.
+
+Open Settings, Plugins, Voice Gate. Everyday review settings and file exceptions stay visible. Vale, agents, and individual checks sit in collapsed sections; Advanced rules groups the checks by purpose. Settings are saved for the profile named on the page through the host's plugin settings scope, and the page reloads when Hermes broadcasts its settings-changed event. Loading uses the Desktop query cache, so repeated mounts share one request; a failed load shows an error state with Try again.
+
+Voice Gate contributes no status-bar surface; its only desktop surface is the settings page. The redesign caveat is that status-bar items have no strip in the redesigned shell and appear only in its rail's System popover in Advanced mode, so Voice Gate has no status-bar presence in either shell. The page's copy follows the redesign's Agents and Routines labels.
 
 Prose em dashes are flagged by default. A bullet label separator such as `- Status — Ready` is formatting and remains allowed. A Markdown table with its delimiter row is protected, so its cells are not scanned; a lone line with pipes is still prose. This avoids a finding that requires an edit the review would refuse. A prose sentence in a bullet still follows the prose policy. Code, quotes, and literal examples remain protected.
 
@@ -38,7 +42,8 @@ all: vendor/**
 
 Use the family name without `tell_`, a catalog key from `pattern_1` through `pattern_110`, or `all` for every check. A filename matches at any depth; `docs/**` matches a docs subtree, including absolute paths. Exceptions apply only when a check has a file path. Turning off a family also removes its turn-time Vale findings.
 
-**Quiet mode** narrows the turn gate and keeps its findings out of the reply. With it on, a changed file is checked only when it matches a row in **Quiet mode file allowlist**. Write one glob per line; a row matches the file name, the whole path, or any folder suffix. A single `*` stays inside one folder and `**` spans folders, so `Sermon/**` covers that tree, `Sermon/*.md` covers only its top level, and `*bulletin*.md` covers a file at any depth. A line is read verbatim, so `#`, commas and semicolons stay part of the name. The nudge names the families that fired and asks for the edit without describing the review, so the answer the reader already received is not followed by a second message about prose. Both settings are off by default, so an install that leaves them alone behaves exactly as before, and an empty allowlist checks every changed file.
+**Quiet mode** narrows the turn gate and keeps its findings out of the reply. With it on, a changed file is checked only when it matches a row in **Quiet mode file allowlist**. Write one glob per line; a row matches the file name, the whole path, or any folder suffix. A single `*` stays inside one folder and `**` spans folders, so `Sermon/**` covers that tree, `Sermon/*.md` covers only its top level, and `*bulletin*.md` covers a file at any depth. A line is read verbatim, so `#`, commas and semicolons stay part of the name. The nudge names the families that fired and asks for the edit without describing the review, so the answer the reader already received is not followed by a second message about prose. Both settings are off by default, and an empty allowlist checks every changed file.
+
 
 ## Tools
 
@@ -50,7 +55,7 @@ Use the family name without `tell_`, a catalog key from `pattern_1` through `pat
 
 [Vale](https://github.com/vale-cli/vale#install) is a local prose style checker. It is an independent project; the Microsoft writing style can be installed as a Vale style package. The settings page explains Vale above its controls and links to its GitHub installation guide.
 
-Leave **Vale executable** blank to use the plugin-managed copy. The bundled style pack needs no download. Optional installation verifies the archive against a digest pinned in the plugin before extracting it. Checking and installation request approval before starting a program; status only reports state and grants no consent. Only the pinned binary inside the plugin data directory can be approved or run, and approval is checked against a freshly read digest, so a replacement asks again. Approval directives need Hermes v2026.7.7 (semver 0.18.1); this plugin requires Hermes 0.22.0 or newer.
+Leave **Vale executable** blank to use the plugin-managed copy. The bundled style pack needs no download. Optional installation verifies the archive against a digest pinned in the plugin before extracting it. Checking and installation request approval before starting a program; status only reports state and grants no consent. Only the pinned binary inside the plugin data directory can be approved or run, and approval is checked against a freshly read digest, so a replacement asks again. Approval directives need Hermes v2026.7.7 (semver 0.18.1); this plugin requires Hermes 1.0.8 or newer.
 
 Vale is off by default. Its turn-time findings respect family switches and file exceptions; standalone Vale uses the generic pack and does not reproduce a personal profile. The Python checker works without Vale or model review.
 
@@ -66,4 +71,6 @@ Restart Hermes Desktop after updating so both halves load the same version.
 
 Run the Python scripts in `tests/`, `python scripts/check_style_pack.py`, and `node tests/test_settings_page.mjs`. Set `HERMES_AGENT_ROOT` to a Hermes checkout with Desktop dependencies installed for the settings test. The test mounts the actual page with an SDK fixture and checks scoped loading, editing, validation, and saving; it is not a screenshot test.
 
-The public edition uses the built-in rules and does not register personal-profile inspection, learning, or the profile-builder skill. Both editions share the checker, contextual review, Vale pack, and settings implementation.
+Both editions are generated from one canonical source under `source/voice-gate/` in the plugin repository. Run `python scripts/generate_voice_gate_editions.py` and `python scripts/check_voice_gate_editions.py` from the repository root after editing the canonical files; the parity check fails when either committed edition drifts.
+
+The public edition uses the built-in rules and does not register personal-profile inspection or learning, the voice-profile-builder skill, or local diagnostics. Both editions share the checker, contextual review, Vale pack, and settings implementation.

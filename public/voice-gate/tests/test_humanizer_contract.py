@@ -1,6 +1,7 @@
 """Regression checks for the humanizer comparison and gate's editorial contract."""
 import importlib.util
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -137,6 +138,68 @@ class HumanizerContract(unittest.TestCase):
         broken = gate.editorial.preservation(before, deleted)
         self.assertFalse(broken['ok'])
         self.assertIn('quotes', broken['errors'])
+
+    def test_quiet_mode_scopes_files_and_keeps_document_text_out_of_the_nudge(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'Sermon').mkdir()
+            (root / 'Daily').mkdir()
+            sermon = root / 'Sermon' / 'note.md'
+            daily = root / 'Daily' / 'note.md'
+            for path in (sermon, daily):
+                path.write_text("Great question. In today's fast-paced world we delve into the tapestry.\n", encoding='utf-8')
+            self.ctx.config.update({'quiet': True, 'only_paths': 'Sermon/**', 'min_words': 5})
+            self.assertTrue(gate._in_scope(sermon))
+            self.assertFalse(gate._in_scope(daily))
+            self.assertIsNone(gate._on_pre_verify(attempt=0, session_id='q0', changed_paths=[str(daily)]))
+            out = gate._on_pre_verify(attempt=0, session_id='q1', changed_paths=[str(sermon)])
+            message = (out or {}).get('message', '')
+            self.assertIn('voice-gate quiet', message)
+            self.assertIn('Do not mention this check', message)
+            self.assertNotIn('tapestry', message)
+            self.assertNotIn('pivotal', message)
+
+    def test_silent_turn_is_never_reviewed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            file = Path(tmp) / 'notes.md'
+            file.write_text('Great question.\n', encoding='utf-8')
+            self.assertIsNone(gate._on_pre_verify(
+                attempt=0, session_id='silent', changed_paths=[str(file)], final_response='[SILENT]'))
+            self.assertIsNotNone(gate._on_pre_verify(
+                attempt=0, session_id='report', changed_paths=[str(file)], final_response='Report body.'))
+
+
+    def test_only_paths_rows_are_read_verbatim(self):
+        self.ctx.config['only_paths'] = '"Quoted Plan.md"\n  Indented Note.md\n\n   \n'
+        self.assertEqual(gate._only_paths(), ['"Quoted Plan.md"', '  Indented Note.md'])
+        self.assertTrue(gate._in_scope(Path('/tmp/"Quoted Plan.md"'), gate._only_paths()))
+
+    def test_quiet_mode_hides_model_and_vale_text(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            file = Path(tmp) / 'notes.md'
+            file.write_text('The job finished successfully and returned the expected value.\n', encoding='utf-8')
+            self.ctx.config.update({'quiet': True, 'only_paths': 'notes.md', 'model_review': True, 'min_words': 0})
+            contextual = {'ok': True, 'issues': [{'path': str(file), 'pattern_id': 42, 'quote': 'SECRET QUOTE',
+                                                  'explanation': 'SECRET EXPLANATION', 'repair': 'SECRET REPAIR',
+                                                  'severity': 'P1'}]}
+            with patch.object(gate.model_review, 'analyze', return_value=contextual):
+                out = gate._on_pre_verify(attempt=0, session_id='quiet-model', changed_paths=[str(file)])
+            message = (out or {}).get('message', '')
+            self.assertIn('voice-gate quiet', message)
+            self.assertIn('humanizer 42', message)
+            self.assertNotIn('SECRET', message)
+
+        self.ctx.config.update({'vale_mode': 'advisory', 'vale_min_alerts': 1})
+        fake = {'ok': True, 'report': {'/tmp/notes.md': [{'Check': 'VoiceGate.Marketing', 'Severity': 'warning',
+                                                           'Line': 7, 'Match': 'SECRETWORD'}]}}
+        with patch.object(gate.vale, 'resolve_binary', return_value='vale'), \
+             patch.object(gate.vale, 'run', return_value=fake):
+            quiet = gate._vale_advisory([Path('/tmp/notes.md')], None, quiet=True)
+            detailed = gate._vale_advisory([Path('/tmp/notes.md')], None)
+        self.assertIn('Marketing 1', quiet)
+        self.assertIn('notes.md:7', quiet)
+        self.assertNotIn('SECRETWORD', quiet)
+        self.assertIn('SECRETWORD', detailed)
 
     def test_profile_name_cannot_escape_destination(self):
         self.assertFalse(gate._tool_learn({'name': '../escape', 'text': 'A source sentence.', 'save': True})['ok'])

@@ -33,7 +33,7 @@
 
 **Next Steps 1.2.7** hardens reply routing: a desktop or webapp client keeps its chips even when the platform label drifts, a phone turn still gets the text list, and the emit rule warns against imitating numbered lists left in a compacted transcript. Install the pack for personal, or install `public/hermes-next-steps` by URL, then reload the window.
 
-**Voice Gate 1.4.11** binds Vale approval to the pinned installed binary with a freshly checked digest, and stops status probes from granting consent. Contextual review now sends opaque document IDs, a compact pattern catalog and only approved profile fields; fully excluded files stay on this machine. Install the pack for personal, or install `public/voice-gate` by URL, then reload the window.
+**Voice Gate 1.5.0** generates both editions from one canonical source, removing the hand-synced copies of the Python entry point, settings page, and tests, and adds a parity check that fails when either committed tree drifts. The settings page now uses the Hermes 1.0.8 query and mutation hooks, invalidates on the core settings-changed event, and adopts the SDK's `Tip`, `Skeleton`, `ErrorState`, `Separator`, and plugin-i18n primitives; the Python side reads settings through `ctx.get_config`, branches unattended runs on `ctx.current_cron_execution()`, drops the private truthy helper, and requires Hermes 1.0.8 or newer. Review state is turn-scoped, the three engines share one exception policy, extraction failures are reported, and the settings page now has a multiline allowlist. Install the pack for personal, or install `public/voice-gate` by URL, then reload the window.
 
 ---
 

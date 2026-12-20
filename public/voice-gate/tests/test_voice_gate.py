@@ -11,6 +11,7 @@ Exit code 0 means every check passed.
 from __future__ import annotations
 
 import importlib.util
+import logging
 import os
 import sys
 import tempfile
@@ -117,6 +118,15 @@ def main() -> int:
     sandbox_home("plugins:\n  entries:\n    \"Voice Gate\":\n      settings:\n        apply_tinker: false\n")
     module._current_profile = lambda: "tinker"
     check("a quoted entry key is read", module._bots_allow() is False)
+
+    # ctx.get_config is the documented root scope; the file parser stays as fallback.
+    sandbox_home("plugins:\n  entries:\n    Voice Gate:\n      settings:\n        apply_herald: true\n")
+    module._current_profile = lambda: "herald"
+    module._CTX = Ctx({"apply_herald": False})
+    check("ctx.get_config wins over the root file", module._bots_allow() is False,
+          str(module._root_settings()))
+    module._CTX = None
+    check("the root file fallback still reads apply flags", module._bots_allow() is True)
 
     # ---- settings
     sandbox_home(
@@ -356,7 +366,20 @@ def main() -> int:
     check("the rows survive intact",
           module._only_paths() == ["Sermon/Plan#1.md", "Sermon/June, July.md", "Notes; Drafts.md"],
           str(module._only_paths()))
+    ctx.config["only_paths"] = '"Quoted Plan.md"\n  Indented Note.md\n\n   \n'
+    check("quoted and indented rows are read verbatim",
+          module._only_paths() == ['"Quoted Plan.md"', "  Indented Note.md"], str(module._only_paths()))
     ctx.config.update({"quiet": False, "only_paths": None})
+
+    # ---- a silent answer is never nudged into a review
+    ctx.config.update({"quiet": False, "only_paths": None})
+    check("a silent turn is left alone",
+          ctx.hooks["pre_verify"](attempt=0, changed_paths=[str(daily)], session_id="s0",
+                                  final_response="[SILENT]") is None)
+    check("a normal answer still reaches the gate",
+          bool(ctx.hooks["pre_verify"](attempt=0, changed_paths=[str(daily)], session_id="s1",
+                                       final_response="The answer.")))
+
 
     print()
     if FAILURES:

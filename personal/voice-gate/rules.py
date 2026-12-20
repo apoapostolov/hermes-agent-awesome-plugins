@@ -23,11 +23,12 @@ it, or to the reason it needs a reader instead of a rule.
 
 from __future__ import annotations
 
+import math
 import re
 from pathlib import Path
 from fnmatch import fnmatchcase
 from typing import Any, Dict, Iterable, List, Optional, Tuple
-from . import mechanics, sanitize
+from . import coverage, mechanics, sanitize
 
 _MD_EMPHASIS = re.compile(r"[*_`]+")
 _SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+")
@@ -322,6 +323,67 @@ BASE_THRESHOLDS: Dict[str, float] = {
 }
 BASE_THRESHOLDS.update({key: spec[3] for key, spec in mechanics.SPECS.items()})
 
+
+def _coerce_threshold(key: str, value: Any) -> float:
+    """One finite nonnegative number, rejecting booleans and NaN/infinity."""
+    if isinstance(value, bool):
+        raise ValueError(key)
+    number = float(value)
+    if not math.isfinite(number) or number < 0:
+        raise ValueError(key)
+    return number
+
+
+def validate_thresholds(raw: Any, base: Optional[Dict[str, float]] = None) -> Tuple[Dict[str, float], List[str]]:
+    """Validate a threshold mapping once and return the safe merged mapping.
+
+    Both profile validation and the rule engine call this, so a malformed
+    profile cannot reach a comparison as NaN or a negative count.
+    """
+    defaults = BASE_THRESHOLDS if base is None else base
+    thresholds = {key: float(value) for key, value in defaults.items()}
+    issues: List[str] = []
+    if raw is None:
+        return thresholds, issues
+    if not isinstance(raw, dict):
+        return thresholds, ['thresholds must be a mapping']
+    for key, value in raw.items():
+        if key not in thresholds:
+            issues.append(f"unknown threshold {key!r}")
+            continue
+        try:
+            thresholds[key] = _coerce_threshold(str(key), value)
+        except (TypeError, ValueError):
+            issues.append(f"threshold {key!r} must be a finite nonnegative number")
+    return thresholds, issues
+
+
+def threshold_floor(thresholds: Dict[str, Any], key: str, default: int = 1) -> int:
+    """The occurrence floor a family fires at.
+
+    Zero is defined explicitly as one occurrence: an occurrence threshold can
+    never fire on a count of zero, and a zero in a profile cannot silence a
+    family or manufacture a phantom finding for a clean document.
+    """
+    raw = thresholds.get(key, default)
+    try:
+        number = float(raw)
+    except (TypeError, ValueError):
+        number = float(default)
+    if not math.isfinite(number) or number < 0:
+        number = float(default)
+    return max(1, int(number))
+
+
+def threshold_ratio(thresholds: Dict[str, Any], key: str, default: float = 0.0) -> float:
+    raw = thresholds.get(key, default)
+    try:
+        number = float(raw)
+    except (TypeError, ValueError):
+        number = float(default)
+    return number if math.isfinite(number) and number >= 0 else float(default)
+
+
 # Registers where a family is a house convention rather than a tell.
 CONTEXT_RELAXED: Dict[str, Tuple[str, ...]] = {
     "docs": (
@@ -352,26 +414,30 @@ def merge(profile: Optional[Dict[str, Any]]) -> Dict[str, Any]:
 
     A profile's list replaces the base list for that family, because a person
     who writes down their own openings does not want the generic ones too.
-    ``banned_words`` is empty by default and comes only from a profile.
+    ``banned_words`` is empty by default and comes only from a profile. Field
+    types are checked before use so an edited profile can fall back to safe
+    values rather than raising inside the gate.
     """
-    profile = profile or {}
+    profile = profile if isinstance(profile, dict) else {}
     rules = {key: list(value) for key, value in BASE_RULES.items()}
-    for key, value in (profile.get("rules") or {}).items():
-        if key in rules and isinstance(value, (list, tuple)):
-            rules[key] = [str(item).lower() for item in value]
-    thresholds = dict(BASE_THRESHOLDS)
-    for key, value in (profile.get("thresholds") or {}).items():
-        if key in thresholds:
-            try:
-                thresholds[key] = float(value)
-            except (TypeError, ValueError):
-                continue
+    raw_rules = profile.get("rules")
+    if isinstance(raw_rules, dict):
+        for key, value in raw_rules.items():
+            if key in rules and isinstance(value, (list, tuple)):
+                rules[key] = [str(item).lower() for item in value]
+    thresholds, _issues = validate_thresholds(profile.get("thresholds"))
+    raw_preferences = profile.get("preferences")
+    preferences = dict(raw_preferences) if isinstance(raw_preferences, dict) else {}
+    raw_context = profile.get("context")
+    context = raw_context.strip().lower() if isinstance(raw_context, str) else ""
+    raw_name = profile.get("name")
+    name = raw_name.strip() if isinstance(raw_name, str) and raw_name.strip() else "base"
     return {
         "rules": rules,
         "thresholds": thresholds,
-        "preferences": dict(profile.get("preferences") or {}),
-        "context": str(profile.get("context") or "").strip().lower(),
-        "name": str(profile.get("name") or "base"),
+        "preferences": preferences,
+        "context": context,
+        "name": name,
     }
 
 
@@ -826,9 +892,9 @@ def suppressed(profile: Optional[Dict[str, Any]], path: Any) -> List[str]:
     to test against applies to nothing: a check on bare text cannot know which
     file it is and must not quietly drop findings.
     """
-    if not path:
+    if not path or not isinstance(profile, dict):
         return []
-    table = normalise_exceptions((profile or {}).get("exceptions"))
+    table = normalise_exceptions(profile.get("exceptions"))
     if not table:
         return []
     posix = str(path).replace("\\", "/").lower()
@@ -849,6 +915,65 @@ def suppressed(profile: Optional[Dict[str, Any]], path: Any) -> List[str]:
 def relaxed(context: str) -> Tuple[str, ...]:
     """Families a register treats as convention, so the gate stays quiet."""
     return CONTEXT_RELAXED.get(str(context or "").strip().lower(), ())
+
+
+_PATTERN_TELL = re.compile(r'pattern_([0-9]+)')
+
+
+def file_policy(
+    profile: Optional[Dict[str, Any]],
+    path: Any = None,
+    disabled: Optional[Iterable[str]] = None,
+) -> Dict[str, Any]:
+    """Compile one per-file policy for mechanical, model and Vale findings.
+
+    Exceptions may name a family, a catalog pattern (``pattern_7``), or the
+    wildcard. ``coverage.MECHANICAL`` turns a numbered exception into the
+    families it covers, and the same reverse lookup turns a family switch into
+    the catalog numbers the model review must exclude. The generated Vale rule
+    mapping uses the same families, so all three surfaces agree.
+    """
+    merged = merge(profile)
+    register = merged["context"] or context_for_path(path)
+    register_relaxed = set(relaxed(register))
+    if merged["preferences"].get("no_em_dash"):
+        register_relaxed.discard("em_dashes")
+    raw = set(suppressed(profile, path))
+    suppressed_patterns = set()
+    suppressed_families = set()
+    if "*" in raw:
+        suppressed_families.update(TELL_KEYS)
+        suppressed_families.update(mechanics.SPECS)
+        suppressed_patterns.update(range(1, 111))
+    for item in raw:
+        if item == "*":
+            continue
+        numbered = _PATTERN_TELL.fullmatch(str(item))
+        if numbered:
+            number = int(numbered[1])
+            if 1 <= number <= 110:
+                suppressed_patterns.add(number)
+                suppressed_families.update(coverage.MECHANICAL.get(number, ()))
+            continue
+        suppressed_families.add(item)
+    suppressed_families.update(disabled or ())
+    suppressed_families.update(register_relaxed)
+    for number, families in coverage.MECHANICAL.items():
+        if suppressed_families.intersection(families):
+            suppressed_patterns.add(number)
+    suppressed_vale = {
+        rule for rule, families in coverage.VALE_RULES.items()
+        if suppressed_families.intersection(families)
+    }
+    return {
+        "path": str(path) if path else None,
+        "register": register,
+        "suppressed": sorted(raw | suppressed_families | {f'pattern_{number}' for number in suppressed_patterns}),
+        "families": sorted(suppressed_families),
+        "patterns": sorted(suppressed_patterns),
+        "excluded_patterns": sorted(suppressed_patterns),
+        "vale_rules": sorted(suppressed_vale),
+    }
 
 
 _DOC_BASENAMES = {
@@ -885,6 +1010,7 @@ def gate_findings(
     path: Any = None,
     disabled: Optional[Iterable[str]] = None,
     structured: bool = False,
+    policy: Optional[Dict[str, Any]] = None,
 ) -> List[str]:
     """The tells worth asking for another pass over.
 
@@ -892,17 +1018,17 @@ def gate_findings(
     reader starts to notice the pattern rather than the words. ``path`` lets a
     profile exempt a family for a kind of file without weakening it everywhere,
     and the profile's ``context`` relaxes the families its register tolerates.
+    A compiled ``policy`` from :func:`file_policy` is reused by the callers
+    that also need model exclusions and Vale filtering.
     """
     merged = merge(profile)
     thresholds = merged["thresholds"]
     tells = result.get("tells") or {}
     words = int(result.get("words") or 0)
     found: List[str] = []
-    register = merged["context"] or context_for_path(path)
-    register_relaxed = set(relaxed(register))
-    if merged["preferences"].get("no_em_dash"):
-        register_relaxed.discard("em_dashes")
-    skip = set(suppressed(profile, path)) | register_relaxed | set(disabled or ())
+    if policy is None:
+        policy = file_policy(profile, path, disabled)
+    skip = set(policy.get("families") or ())
 
     def emit(key: str, text: str) -> None:
         if key not in skip:
@@ -926,46 +1052,48 @@ def gate_findings(
     def samples(key: str) -> str:
         return ", ".join((tells.get(key) or {}).get("samples") or [])[:80]
 
+    floor = lambda key, default=1: threshold_floor(thresholds, key, default)
+    ratio = lambda key, default=0.0: threshold_ratio(thresholds, key, default)
     simple = (
         ("closing_offers", "closing offer", 1),
-        ("significance_inflation", "significance inflation", int(thresholds["significance_inflation"])),
-        ("copula_avoidance", "copula avoidance", int(thresholds["copula_avoidance"])),
-        ("hedges", "hedge", int(thresholds["hedges"])),
-        ("signposting", "signposting", int(thresholds["signposting"])),
-        ("filler", "wordy construction", int(thresholds["filler"])),
-        ("transitions", "chained transition", int(thresholds["transitions"])),
-        ("trailing_qualifiers", "trailing qualifier", int(thresholds["trailing_qualifiers"])),
-        ("gerund_openings", "gerund opening", int(thresholds["gerund_openings"])),
+        ("significance_inflation", "significance inflation", floor("significance_inflation")),
+        ("copula_avoidance", "copula avoidance", floor("copula_avoidance")),
+        ("hedges", "hedge", floor("hedges")),
+        ("signposting", "signposting", floor("signposting")),
+        ("filler", "wordy construction", floor("filler")),
+        ("transitions", "chained transition", floor("transitions")),
+        ("trailing_qualifiers", "trailing qualifier", floor("trailing_qualifiers")),
+        ("gerund_openings", "gerund opening", floor("gerund_openings")),
         ("negation_positive", "negation-then-positive", 1),
-        ("candor_frames", "narrated candor", int(thresholds["candor_frames"])),
-        ("objection_frames", "objection nobody raised", int(thresholds["objection_frames"])),
-        ("rhetorical_setup", "rhetorical setup", int(thresholds["rhetorical_setup"])),
-        ("emphasis_crutches", "emphasis crutch", int(thresholds["emphasis_crutches"])),
-        ("dev_slogans", "slogan instead of a property", int(thresholds["dev_slogans"])),
-        ("template_phrases", "template phrase", int(thresholds["template_phrases"])),
-        ("wh_openers", "wh- opener", int(thresholds["wh_openers"])),
-        ("hedge_stacked", "stacked hedge", int(thresholds["hedge_stacked"])),
-        ("parenthetical_hedge", "parenthetical hedge", int(thresholds["parenthetical_hedge"])),
-        ("future_narrative", "future-narrative closer", int(thresholds["future_narrative"])),
-        ("negative_listing", "negative listing", int(thresholds["negative_listing"])),
-        ("number_inflation", "numbered-list inflation", int(thresholds["number_inflation"])),
-        ("hashtag_stuffing", "hashtag block", int(thresholds["hashtag_stuffing"])),
+        ("candor_frames", "narrated candor", floor("candor_frames")),
+        ("objection_frames", "objection nobody raised", floor("objection_frames")),
+        ("rhetorical_setup", "rhetorical setup", floor("rhetorical_setup")),
+        ("emphasis_crutches", "emphasis crutch", floor("emphasis_crutches")),
+        ("dev_slogans", "slogan instead of a property", floor("dev_slogans")),
+        ("template_phrases", "template phrase", floor("template_phrases")),
+        ("wh_openers", "wh- opener", floor("wh_openers")),
+        ("hedge_stacked", "stacked hedge", floor("hedge_stacked")),
+        ("parenthetical_hedge", "parenthetical hedge", floor("parenthetical_hedge")),
+        ("future_narrative", "future-narrative closer", floor("future_narrative")),
+        ("negative_listing", "negative listing", floor("negative_listing")),
+        ("number_inflation", "numbered-list inflation", floor("number_inflation")),
+        ("hashtag_stuffing", "hashtag block", floor("hashtag_stuffing")),
         ("over_compression", "over-compressed shorthand",
-         max(int(thresholds["over_compression"]), int(words / 400))),
-        ("vague_authority", "vague attribution", int(thresholds["vague_authority"])),
-        ("real_actual", "real/actual inflation", int(thresholds["real_actual"])),
-        ("endorsement_closers", "endorsement closer", int(thresholds["endorsement_closers"])),
-        ("launch_copy", "launch-copy introduction", int(thresholds["launch_copy"])),
-        ("assistant_residue", "assistant residue", int(thresholds["assistant_residue"])),
-        ("template_residue", "template residue", int(thresholds["template_residue"])),
-        ("tool_fingerprints", "tool fingerprint in a URL", int(thresholds["tool_fingerprints"])),
-        ("question_runs", "stacked questions", int(thresholds["question_runs"])),
-        ("same_openers", "same-opener run", int(thresholds["same_openers"])),
-        ("staccato_runs", "staccato run", int(thresholds["staccato_runs"])),
-        ("bare_bullet_runs", "bare noun-phrase bullets", int(thresholds["bare_bullet_runs"])),
+         max(floor("over_compression"), int(words / 400), 1)),
+        ("vague_authority", "vague attribution", floor("vague_authority")),
+        ("real_actual", "real/actual inflation", floor("real_actual")),
+        ("endorsement_closers", "endorsement closer", floor("endorsement_closers")),
+        ("launch_copy", "launch-copy introduction", floor("launch_copy")),
+        ("assistant_residue", "assistant residue", floor("assistant_residue")),
+        ("template_residue", "template residue", floor("template_residue")),
+        ("tool_fingerprints", "tool fingerprint in a URL", floor("tool_fingerprints")),
+        ("question_runs", "stacked questions", floor("question_runs")),
+        ("same_openers", "same-opener run", floor("same_openers")),
+        ("staccato_runs", "staccato run", floor("staccato_runs")),
+        ("bare_bullet_runs", "bare noun-phrase bullets", floor("bare_bullet_runs")),
     )
-    for key, label, floor in simple:
-        if count(key) >= max(floor, 1):
+    for key, label, minimum in simple:
+        if count(key) >= max(minimum, 1):
             tail = f" ({samples(key)})" if samples(key) else ""
             emit(key, f"{label} {count(key)}{tail}")
 
@@ -973,41 +1101,41 @@ def gate_findings(
         emit("verdict_openers", f"verdict opener {count('verdict_openers')}")
     if count("cliche_openers"):
         emit("cliche_openers", f"cliche opener {count('cliche_openers')}")
-    if count("conclusion_signposts") >= int(thresholds["conclusion_signposts"]):
+    if count("conclusion_signposts") >= floor("conclusion_signposts"):
         emit("conclusion_signposts", f"conclusion signpost {count('conclusion_signposts')}")
-    if count("negation_triads") >= int(thresholds["negation_triads"]):
+    if count("negation_triads") >= floor("negation_triads"):
         emit("negation_triads", f"negation triad {count('negation_triads')}")
-    if count("bold_pseudo_headings") >= int(thresholds["bold_pseudo_headings"]):
+    if count("bold_pseudo_headings") >= floor("bold_pseudo_headings"):
         emit("bold_pseudo_headings", f"bold pseudo-heading {count('bold_pseudo_headings')}")
 
     bold = tells.get("bold_lead_bullets") or {}
-    if int(bold.get("count") or 0) >= int(thresholds["bold_lead_bullets"]) and \
-            float(bold.get("ratio") or 0) >= float(thresholds["bold_lead_ratio"]):
+    if int(bold.get("count") or 0) >= floor("bold_lead_bullets") and \
+            float(bold.get("ratio") or 0) >= ratio("bold_lead_ratio"):
         emit("bold_lead_bullets", f"bold lead-in bullets {bold.get('count')}")
 
     triads = count("rule_of_three")
-    if triads >= max(int(thresholds["rule_of_three"]), int(words / 120)):
+    if triads >= max(floor("rule_of_three"), int(words / 120), 1):
         emit("rule_of_three", f"rule-of-three series {triads}")
 
-    buzz_threshold = max(int(thresholds["buzzwords_floor"]),
-                         int(words / 150 * float(thresholds["buzzwords_per_150_words"])))
+    buzz_threshold = max(floor("buzzwords_floor"),
+                         int(words / 150 * ratio("buzzwords_per_150_words")), 1)
     if count("buzzwords") >= buzz_threshold:
         emit("buzzwords", f"AI vocabulary {count('buzzwords')} ({samples('buzzwords')})")
-    if count("marketing_adjectives") >= max(3, int(words / 400)):
+    if count("marketing_adjectives") >= max(3, int(words / 400), 1):
         emit("marketing_adjectives",
              f"promotional adjective {count('marketing_adjectives')} ({samples('marketing_adjectives')})")
     if count("banned_words"):
         emit("banned_words", f"banned word {count('banned_words')} ({samples('banned_words')})")
     if merged["preferences"].get("no_em_dash") and count("em_dashes"):
         emit("em_dashes", f"prose em dash {count('em_dashes')}")
-    elif count("em_dashes") >= int(thresholds["em_dashes"]):
+    elif count("em_dashes") >= floor("em_dashes"):
         emit("em_dashes", f"em dash cluster {count('em_dashes')}")
 
-    for key, (_, _severity, _pattern, floor, repair) in mechanics.SPECS.items():
-        if count(key) >= max(1, int(thresholds.get(key, floor))):
+    for key, (_, _severity, _pattern, fallback, repair) in mechanics.SPECS.items():
+        if count(key) >= floor(key, fallback):
             emit(key, f"{key.replace('_', ' ')} {count(key)} ({samples(key)}). {repair}")
-    for key, floor, label in [('tier1a', 1, 'Tier 1A marker; review meaning'), ('tier1b', 1, 'Tier 1B clarity; not authorship evidence'), ('tier2', 2, 'Tier 2 paragraph cluster'), ('tier3', 3, 'Tier 3 repeated-word density'), ('tier3_phrases', 2, 'Tier 3 phrase cluster')]:
-        if count(key) >= floor:
+    for key, minimum, label in [('tier1a', 1, 'Tier 1A marker; review meaning'), ('tier1b', 1, 'Tier 1B clarity; not authorship evidence'), ('tier2', 2, 'Tier 2 paragraph cluster'), ('tier3', 3, 'Tier 3 repeated-word density'), ('tier3_phrases', 2, 'Tier 3 phrase cluster')]:
+        if count(key) >= max(minimum, 1):
             emit(key, f"{label} {count(key)} ({samples(key)})")
 
     return found

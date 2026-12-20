@@ -8,10 +8,12 @@ bundled skill can build one from a corpus of somebody's writing.
 
 from __future__ import annotations
 
+import errno
 import json
 import math
 import os
 import re
+import uuid
 from collections import Counter
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -133,9 +135,9 @@ def load(target: str) -> Tuple[Dict[str, Any], Optional[Path], List[str]]:
         return {}, None, [f"profile {target!r} not found"]
     try:
         data = _parse(path.read_text(encoding="utf-8-sig"))
+        issues = validate(data)
     except Exception as exc:
         return {}, path, [f"{path.name}: {exc}"]
-    issues = validate(data)
     return data, path, issues
 
 
@@ -147,11 +149,19 @@ def validate(profile: Dict[str, Any]) -> List[str]:
     for key in profile:
         if key not in TOP_LEVEL_KEYS:
             issues.append(f"unknown key {key!r}")
-    if not profile.get("name"):
+    name = profile.get("name")
+    if not name:
         issues.append("missing name")
+    elif not isinstance(name, str) or not name.strip():
+        issues.append("name must be a string")
+    description = profile.get("description")
+    if description is not None and not isinstance(description, str):
+        issues.append("description must be a string")
     applies = profile.get("applies_to")
     if applies is not None and not isinstance(applies, (list, tuple)):
         issues.append("applies_to must be a list of profile names")
+    elif applies is not None and any(not isinstance(item, str) for item in applies):
+        issues.append("applies_to must contain profile name strings")
     rules = profile.get("rules")
     if rules is not None:
         if not isinstance(rules, dict):
@@ -162,19 +172,12 @@ def validate(profile: Dict[str, Any]) -> List[str]:
                     issues.append(f"unknown rule list {key!r}")
                 elif not isinstance(value, (list, tuple)):
                     issues.append(f"rule list {key!r} must be a list")
+                elif any(not isinstance(item, str) for item in value):
+                    issues.append(f"rule list {key!r} must contain strings")
     thresholds = profile.get("thresholds")
-    if thresholds is not None and not isinstance(thresholds, dict):
-        issues.append("thresholds must be a mapping")
-    elif thresholds:
-        for key, value in thresholds.items():
-            if key not in _rules().BASE_THRESHOLDS:
-                issues.append(f"unknown threshold {key!r}")
-                continue
-            try:
-                if isinstance(value, bool) or not math.isfinite(float(value)) or float(value) < 0:
-                    raise ValueError()
-            except (ValueError, TypeError):
-                issues.append(f"threshold {key!r} must be a finite nonnegative number")
+    if thresholds is not None:
+        _clean, threshold_issues = _rules().validate_thresholds(thresholds)
+        issues.extend(threshold_issues)
     preferences = profile.get('preferences')
     if preferences is not None and not isinstance(preferences, dict):
         issues.append('preferences must be a mapping')
@@ -182,15 +185,28 @@ def validate(profile: Dict[str, Any]) -> List[str]:
         for key, value in preferences.items():
             if key not in {'no_em_dash', 'no_semicolon'} or not isinstance(value, bool):
                 issues.append(f'unsupported preference or nonboolean value: {key!r}')
-    if profile.get('context') and profile['context'] not in {*_rules().CONTEXT_RELAXED, 'fiction'}:
-        issues.append('unknown context')
+    for key in ('measured', 'candidates'):
+        value = profile.get(key)
+        if value is not None and not isinstance(value, dict):
+            issues.append(f"{key} must be a mapping")
+    context = profile.get('context')
+    if context is not None and context != '':
+        if not isinstance(context, str):
+            issues.append('context must be a string')
+        elif context.strip().lower() not in {*_rules().CONTEXT_RELAXED, 'fiction'}:
+            issues.append('unknown context')
     if profile.get("exceptions") is not None:
         raw = profile["exceptions"]
         if not isinstance(raw, (dict, list, tuple, str)):
             issues.append("exceptions must be a mapping, a list of lines, or one line per entry")
         else:
-            table = _rules().exceptions(raw)
-            for entry in _exception_names(raw):
+            try:
+                table = _rules().exceptions(raw)
+                names = _exception_names(raw)
+            except Exception:
+                issues.append("exceptions has no usable entry")
+                table, names = {}, []
+            for entry in names:
                 if not _rules().canonical_tell(entry):
                     issues.append(f"unknown exception tell {entry!r}")
             if not table:
@@ -251,6 +267,55 @@ def _phrase_counts(samples: List[str], take_first: int, words: int) -> Counter:
 def _content_words(samples: List[str], limit: int = 40) -> List[str]:
     words = [w.lower() for w in _WORD.findall("\n".join(samples))]
     return [word for word, _ in Counter(w for w in words if w not in _STOP and len(w) > 3).most_common(limit)]
+
+
+def save_draft_exclusive(directory: Path, name: str, draft: Dict[str, Any]) -> Tuple[Optional[Path], Optional[str]]:
+    """Write a new JSON draft without overwriting an existing one.
+
+    The bytes are written to a private temporary file first, then linked into
+    place with ``os.link``: the link fails atomically if the destination exists,
+    so two concurrent saves cannot both win and a crash cannot leave a partial
+    destination behind. Where a filesystem refuses hard links, an exclusive
+    ``O_EXCL`` create is used as a fallback.
+    """
+    directory.mkdir(parents=True, exist_ok=True)
+    for suffix in ('.yaml', '.yml', '.json'):
+        if (directory / f'{name}{suffix}').exists():
+            return None, 'This profile already exists; choose a new name to preserve it.'
+    target = directory / f'{name}.json'
+    payload = json.dumps(draft, ensure_ascii=False, indent=2)
+    temporary = directory / f'.{name}.{os.getpid()}.{uuid.uuid4().hex}.tmp'
+    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(descriptor, 'w', encoding='utf-8', newline='\n') as handle:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        try:
+            os.link(temporary, target)
+        except FileExistsError:
+            return None, 'This profile already exists; choose a new name to preserve it.'
+        except OSError as exc:
+            if exc.errno == errno.EEXIST:
+                return None, 'This profile already exists; choose a new name to preserve it.'
+            try:
+                exclusive = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            except FileExistsError:
+                return None, 'This profile already exists; choose a new name to preserve it.'
+            except OSError as inner:
+                return None, f'Could not create the profile draft: {inner}'
+            with os.fdopen(exclusive, 'w', encoding='utf-8', newline='\n') as handle:
+                handle.write(payload)
+                handle.flush()
+                os.fsync(handle.fileno())
+    except Exception as exc:
+        return None, f'Could not write the profile draft: {exc}'
+    finally:
+        try:
+            temporary.unlink()
+        except OSError:
+            pass
+    return target, None
 
 
 def draft(samples: List[str], name: str = "my-voice") -> Dict[str, Any]:

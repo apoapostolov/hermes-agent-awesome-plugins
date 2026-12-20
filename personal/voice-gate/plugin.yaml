@@ -1,5 +1,5 @@
 name: "voice-gate"
-version: "1.4.11"
+version: "1.5.0"
 description: "Checks changed prose against your writing profile and the complete humanizer editorial contract. Reports contextual signals, protects source material, and allows at most two review and revision passes. Includes Vale checks and a settings page."
 author: Apostol Apostolov
 license: MIT
@@ -11,7 +11,7 @@ tags:
   - markdown
   - hooks
   - profiles
-requires_hermes: ">=0.22.0"
+requires_hermes: ">=1.0.8"
 config_schema:
   apply_hermes:
     type: bool

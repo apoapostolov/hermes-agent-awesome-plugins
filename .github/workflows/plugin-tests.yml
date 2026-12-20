@@ -42,6 +42,14 @@ jobs:
         with:
           python-version: "3.12"
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Check Voice Gate edition parity
+        shell: bash
+        run: python scripts/check_voice_gate_editions.py
+
       - name: Install pytest, fastapi and the TestClient transport
         shell: bash
         run: |
@@ -85,6 +93,39 @@ jobs:
           fi
           echo "plugins under test:"
           cat "$list"
+
+      - name: Install the settings-page test runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The settings test imports React, jsdom and react-dom from a host
+          # checkout's node_modules (HERMES_AGENT_ROOT). CI has no app checkout,
+          # so provide only those packages for any changed plugin that ships the
+          # renderer test, and leave the step alone otherwise.
+          runtime="$RUNNER_TEMP/voice-gate-settings-runtime"
+          needed=0
+          if [ -s "$RUNNER_TEMP/plugins.txt" ]; then
+            while IFS= read -r plugin; do
+              [ -n "$plugin" ] || continue
+              # Match the shape check the test loop applies before any path use.
+              case "$plugin" in
+                *[!A-Za-z0-9._-]*|.*|*..*) continue ;;
+              esac
+              for edition in personal public; do
+                if [ -f "$edition/$plugin/tests/test_settings_page.mjs" ]; then
+                  needed=1
+                fi
+              done
+            done < "$RUNNER_TEMP/plugins.txt"
+          fi
+          if [ "$needed" != 1 ]; then
+            echo "no settings-page JS test in a changed plugin; skipping its runtime"
+            exit 0
+          fi
+          mkdir -p "$runtime"
+          printf '{"name":"voice-gate-settings-runtime","private":true}\n' > "$runtime/package.json"
+          npm install --prefix "$runtime" --no-audit --no-fund --loglevel=error \
+            jsdom@^26.0.0 react@^19.0.0 react-dom@^19.0.0
 
       - name: Run the tests of each plugin
         shell: bash
@@ -185,5 +226,32 @@ jobs:
               fi
               echo "::endgroup::"
             done < "$RUNNER_TEMP/targets.txt"
+            # Suites that pytest cannot collect or invoke: standalone main()
+            # Python scripts and the React/jsdom settings-page test. They keep
+            # their own exit codes; pytest targets above are unchanged.
+            for edition in personal public; do
+              base="$edition/$plugin"
+              for path in "$base/tests/test_voice_gate.py" "$base/tests/test_wide_formats.py"; do
+                [ -f "$path" ] || continue
+                echo "::group::python $path"
+                python "$path"
+                status=$?
+                if [ "$status" -ne 0 ]; then
+                  fail=1
+                fi
+                echo "::endgroup::"
+              done
+              path="$base/tests/test_settings_page.mjs"
+              [ -f "$path" ] || continue
+              echo "::group::node $path"
+              HERMES_AGENT_ROOT="$RUNNER_TEMP/voice-gate-settings-runtime" \
+                NODE_PATH="$RUNNER_TEMP/voice-gate-settings-runtime/node_modules" \
+                node "$path"
+              status=$?
+              if [ "$status" -ne 0 ]; then
+                fail=1
+              fi
+              echo "::endgroup::"
+            done
           done < "$RUNNER_TEMP/plugins.txt"
           exit "$fail"

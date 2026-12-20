@@ -1,6 +1,6 @@
 # Humanizer comparison and implementation
 
-Compared Voice Gate 1.3.5 with the installed humanizer 1.11.0 skill and all nine references. Voice Gate 1.4.0 contains 75 mechanical families, the complete 110-pattern review catalog, and an optional contextual classifier through Hermes’s own model. A mechanical hit is an indicator; most patterns require reading their pass conditions and carve-outs.
+Compared Voice Gate 1.3.5 with the installed humanizer 1.11.0 skill and all nine references. Voice Gate 1.5.0 contains 75 mechanical families, the complete 110-pattern review catalog, and an optional contextual classifier through Hermes’s own model. A mechanical hit is an indicator; most patterns require reading their pass conditions and carve-outs.
 
 ## Findings corrected
 
@@ -18,7 +18,7 @@ Compared Voice Gate 1.3.5 with the installed humanizer 1.11.0 skill and all nine
 
 Every row has a contextual implementation in `model_review.py`, using the full source guidance. The model review is off by default; turn on **Review meaning and structure** to use it. `voice_gate_review(action="plan", pattern_ids=[...])` returns the exact rule, repair, and carve-outs for a manual review. No parser can certify that a statement is supported, an objection is real, or an emotion belongs to the writer.
 
-| Pattern | Before 1.4.0 | Mechanical indicator in 1.4.0 | Contextual check |
+| Pattern | Before 1.5.0 | Mechanical indicator in 1.5.0 | Contextual check |
 | --- | --- | --- | --- |
 | 1. Significance inflation | Surface matcher only | `significance_inflation` | claims |
 | 2. Genre-register drift | No executable contextual review | Contextual review only | voice |
