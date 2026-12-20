@@ -56,7 +56,10 @@ def analyze(ctx: Any, documents: dict[str, str], profile: dict[str, Any], owned_
         'exists, return an empty issue list. Never report a pattern listed in excluded_patterns for that file. '
         'Never infer authorship or certify factual correctness.'
     )
-    kwargs = {'instructions': instructions, 'input': json.dumps({'references': references, 'profile': profile, 'documents': accepted, 'excluded_patterns': exclusions}, ensure_ascii=False),
+    # Hermes 1.0.8 accepts typed text or image blocks here. A bare JSON string
+    # is iterated character by character and fails before a provider is called.
+    payload = json.dumps({'references': references, 'profile': profile, 'documents': accepted, 'excluded_patterns': exclusions}, ensure_ascii=False)
+    kwargs = {'instructions': instructions, 'input': [{'type': 'text', 'text': payload}],
               'json_schema': _SCHEMA, 'schema_name': 'voice_gate_editorial_review',
               'max_tokens': 3500, 'timeout': 45, 'purpose': 'Voice Gate contextual editorial review'}
     if owned_task:

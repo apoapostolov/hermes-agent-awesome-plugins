@@ -281,7 +281,8 @@ class HumanizerContract(unittest.TestCase):
         self.assertEqual(len(result['issues']), 1)
         self.assertEqual(result['rejected_findings'], 1)
         self.assertEqual(captured['task'], gate.model_review.TASK)
-        self.assertEqual(len(json.loads(captured['input'])['references']), 10)
+        self.assertEqual(captured['input'][0]['type'], 'text')
+        self.assertEqual(len(json.loads(captured['input'][0]['text'])['references']), 10)
         excluded = gate.model_review.analyze(ctx, {'doc.md': source}, {}, True, {'doc.md': [74]})
         self.assertEqual(excluded['issues'], [])
 
