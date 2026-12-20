@@ -312,8 +312,11 @@ def save_draft_exclusive(directory: Path, name: str, draft: Dict[str, Any]) -> T
         return None, f'Could not write the profile draft: {exc}'
     finally:
         try:
+            # The temporary name is derived from a shape-gated profile name;
+            # prove it still resolves inside that directory before deleting.
+            temporary.resolve().relative_to(target.parent.resolve())
             temporary.unlink()
-        except OSError:
+        except (OSError, ValueError):
             pass
     return target, None
 
