@@ -55,6 +55,8 @@ class SingleSourceTest(unittest.TestCase):
                 self.assertTrue(generated.is_dir(), f"generator did not produce {edition} tree")
                 left = sorted(p.relative_to(generated).as_posix() for p in generated.rglob("*") if p.is_file())
                 right = sorted(p.relative_to(tree).as_posix() for p in tree.rglob("*") if p.is_file())
+                left = [rel for rel in left if "__pycache__" not in Path(rel).parts and ".pytest_cache" not in Path(rel).parts]
+                right = [rel for rel in right if "__pycache__" not in Path(rel).parts and ".pytest_cache" not in Path(rel).parts]
                 self.assertEqual(left, right, f"{edition} file list differs from generated tree")
                 for rel in left:
                     self.assertEqual(
@@ -106,7 +108,7 @@ print(','.join(sorted(ctx.skills)))
             ("personal", PERSONAL, {"voice_gate_check", "voice_gate_profile", "voice_gate_learn", "voice_gate_vale", "voice_gate_review"}, {"voice-profile-builder"}),
             ("public", PUBLIC, {"voice_gate_check", "voice_gate_vale", "voice_gate_review"}, set()),
         ):
-            proc = subprocess.run([sys.executable, "-c", script, str(root)], capture_output=True, text=True)
+            proc = subprocess.run([sys.executable, "-B", "-c", script, str(root)], capture_output=True, text=True)
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
             lines = proc.stdout.splitlines()
             self.assertEqual(set(lines[0].split(",")) if lines[0] else set(), tools, edition)
