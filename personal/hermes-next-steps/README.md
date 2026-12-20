@@ -51,7 +51,7 @@
 
 ### Carry and steer
 
-- Pick up what earlier replies left unanswered. With carry on, every reply shows the five newest unanswered options first, each with how many replies back it was offered and an X to drop it; the rest sit behind an `+N older proposals` row, and the stored queue caps at twelve. **Maximum prompt age to carry** retires anything older than two prompts by default, recommended options included. A carried label jumps back to the reply that offered it.
+- Pick up what earlier replies left unanswered. With carry on, every reply shows the five newest unanswered options first, each with how many replies back it was offered and an X to drop it; the rest sit behind an `+N older proposals` row, and the stored queue caps at twelve. By default, anything older than two prompts retires, recommended options included. A label jumps back to the reply that offered it.
 - Answer mid-turn. A step clicked while a turn is working joins the queue as the next turn; with steer on it also reaches the live turn so the text lands mid-request, and a refused steer still becomes that queued turn. **Steer** makes that choice per click: on a busy chat it addresses the live turn and never falls back to the queue, warning you instead if the turn refuses it so the block stays unsent and can be retried. On an idle chat the button is hidden; **Send** starts the normal turn.
 
 ### Grill a decision
@@ -63,7 +63,7 @@
 
 The agent half registers the options through the `next_steps` tool, or writes a `::nextsteps` directive when tool calling is off, and a bundled prompt rule asks it to end a choice that way. A bundled authoring skill carries the full emit rules without inflating the prompt. The outbound hook repairs a premature closing brace and any stray closing braces before the reply is stored, bounds an overlong directive body without cutting an option, and turns any directive that reaches a surface without chips into a plain numbered list. It does the same when the turn came from a phone client, even inside a desktop session. A desktop or webapp client keeps chips even if the pipeline platform label drifts, and the emit rule tells the model not to imitate numbered lists left in a compacted transcript. The renderer half draws the row under the reply and sends the text back as a normal user turn. Every chip in a block shares one width, set by the longest option, and per-block state survives a reload.
 
-The grilling interview uses the same two halves, but only when **Multi-Step Grill Interviws** is on. `next_steps_grill` registers up to ten questions, or the agent writes a `::grill` directive when tool calling is off; the renderer draws the rail and sends one final message with every answer. Type `/grill-me` to load the bundled interview skill and start the rail immediately. With the setting off, none of those surfaces register and the agent half removes a written `::grill` directive before the reply is stored.
+The grilling interview uses the same two halves, but only when **Multi-Step Grill Interviws** is on. `next_steps_grill` registers up to ten questions, or the agent writes a `::grill` directive when tool calling is off; the renderer draws the rail and sends one final message with every answer. Type `/grill-me` to load the bundled interview skill and start the rail immediately. With the interview off, none of those surfaces register and the agent half removes a written `::grill` directive before the reply is stored.
 
 ## Settings
 
