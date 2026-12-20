@@ -75,7 +75,7 @@ class ReviewDelta(unittest.TestCase):
             ini.write_text('StylesPath = styles\n', encoding='utf-8')
             with patch.dict(os.environ, {'OPENAI_API_KEY': 'sk-live'}), \
                     patch.object(gate.vale.subprocess, 'run', fake_run), \
-                    patch.object(gate.vale, 'resolve_binary', return_value='vale'), \
+                    patch.object(gate.vale, 'trusted_binary', return_value='vale'), \
                     patch.object(gate.vale, 'approved', return_value=True), \
                     patch.object(gate.vale, 'config_path', return_value=ini):
                 report = gate.vale.run([str(document)], approved_only=True)
@@ -89,12 +89,10 @@ class ReviewDelta(unittest.TestCase):
             root = Path(tmp)
             binary = root / 'fake-vale'
             binary.write_bytes(b'first build')
-            gate.vale._DIGESTS.clear()
             with patch.object(gate.vale, 'data_dir', return_value=root):
                 gate.vale.record_approval(str(binary))
                 self.assertTrue(gate.vale.approved(str(binary)))
                 binary.write_bytes(b'a replacement build')
-                gate.vale._DIGESTS.clear()
                 self.assertFalse(gate.vale.approved(str(binary)))
 
     def test_advisory_refuses_an_unapproved_binary(self):
@@ -102,7 +100,7 @@ class ReviewDelta(unittest.TestCase):
             root = Path(tmp)
             document = root / 'doc.md'
             document.write_text('A document.\n', encoding='utf-8')
-            with patch.object(gate.vale, 'resolve_binary', return_value='vale'), \
+            with patch.object(gate.vale, 'trusted_binary', return_value='vale'), \
                     patch.object(gate.vale, 'data_dir', return_value=root), \
                     patch.object(gate.vale.subprocess, 'run') as run:
                 report = gate.vale.run([str(document)], approved_only=True)

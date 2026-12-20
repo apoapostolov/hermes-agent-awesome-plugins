@@ -205,8 +205,9 @@ class HumanizerContract(unittest.TestCase):
         self.assertFalse(gate._tool_learn({'name': '../escape', 'text': 'A source sentence.', 'save': True})['ok'])
 
     def test_program_paths_request_the_declared_approval(self):
-        with patch.object(gate.vale, 'resolve_binary', return_value='C:/tools/vale.exe'):
-            for action in ('status', 'check', 'install'):
+        with patch.object(gate.vale, 'trusted_binary', return_value='C:/tools/vale.exe'):
+            self.assertIsNone(gate._on_pre_tool_call(tool_name='voice_gate_vale', args={'action': 'status'}))
+            for action in ('check', 'install'):
                 result = gate._on_pre_tool_call(tool_name='voice_gate_vale', args={'action': action, 'paths': ['README.md']})
                 self.assertEqual(result['action'], 'approve')
                 self.assertIn('vale', result['message'].lower())
@@ -224,22 +225,25 @@ class HumanizerContract(unittest.TestCase):
                 result = gate._on_pre_verify(attempt=0, changed_paths=[str(file)])
                 self.assertNotIn('Vale reports', (result or {}).get('message', ''))
 
-    def test_model_review_uses_all_references_and_validates_quotes(self):
+    def test_model_review_uses_compact_catalog_and_validates_quotes(self):
         gate.model_review._CACHE.clear()
         captured = {}
         source = 'The decision emerged after the meeting.'
         def complete(**kwargs):
             captured.update(kwargs)
             return SimpleNamespace(parsed={'assessment': 'The accountable actor is unclear.', 'issues': [
-                {'path': 'doc.md', 'pattern_id': 74, 'quote': 'The decision emerged', 'explanation': 'The text describes a consequential decision without identifying its owner.', 'repair': 'Ask who decided; do not invent an actor.', 'severity': 'P2'},
-                {'path': 'doc.md', 'pattern_id': 74, 'quote': 'An invented quote', 'explanation': 'Wrong.', 'repair': 'Wrong.', 'severity': 'P1'}]})
+                {'path': 'doc-1', 'pattern_id': 74, 'quote': 'The decision emerged', 'explanation': 'The text describes a consequential decision without identifying its owner.', 'repair': 'Ask who decided; do not invent an actor.', 'severity': 'P2'},
+                {'path': 'doc-1', 'pattern_id': 74, 'quote': 'An invented quote', 'explanation': 'Wrong.', 'repair': 'Wrong.', 'severity': 'P1'}]})
         ctx = SimpleNamespace(llm=SimpleNamespace(complete_structured=complete))
         result = gate.model_review.analyze(ctx, {'doc.md': source}, {}, True)
         self.assertEqual(len(result['issues']), 1)
         self.assertEqual(result['rejected_findings'], 1)
         self.assertEqual(captured['task'], gate.model_review.TASK)
         self.assertEqual(captured['input'][0]['type'], 'text')
-        self.assertEqual(len(json.loads(captured['input'][0]['text'])['references']), 10)
+        payload = json.loads(captured['input'][0]['text'])
+        self.assertEqual(len(payload['catalog']), 110)
+        self.assertNotIn('references', payload)
+        self.assertEqual(result['issues'][0]['path'], 'doc.md')
         excluded = gate.model_review.analyze(ctx, {'doc.md': source}, {}, True, {'doc.md': [74]})
         self.assertEqual(excluded['issues'], [])
 

@@ -95,20 +95,14 @@ def child_env() -> Dict[str, str]:
     return {key: os.environ[key] for key in _CHILD_ENV_KEYS if os.environ.get(key)}
 
 
+# Approval compares a freshly computed digest of the exact installed binary.
+# A size/mtime cache would let a replacement with the same metadata inherit an
+# older consent, so no such cache exists here.
 _APPROVALS = "approved.json"
-_DIGESTS: Dict[Tuple[str, int, int], str] = {}
 
 
 def _sha256_file(path: str) -> Optional[str]:
-    """The file's digest, remembered while its size and modification time hold."""
-    try:
-        info = Path(path).stat()
-    except OSError:
-        return None
-    key = (str(path), info.st_mtime_ns, info.st_size)
-    known = _DIGESTS.get(key)
-    if known:
-        return known
+    """The file's digest, recomputed for every approval decision."""
     digest = hashlib.sha256()
     try:
         with open(path, "rb") as handle:
@@ -116,11 +110,29 @@ def _sha256_file(path: str) -> Optional[str]:
                 digest.update(block)
     except OSError:
         return None
-    value = digest.hexdigest()
-    if len(_DIGESTS) >= 32:
-        _DIGESTS.pop(next(iter(_DIGESTS)))
-    _DIGESTS[key] = value
-    return value
+    return digest.hexdigest()
+
+
+def _within_data_dir(path: str) -> bool:
+    try:
+        candidate = Path(path).resolve()
+        root = data_dir().resolve()
+    except OSError:
+        return False
+    return candidate == root or root in candidate.parents
+
+
+def trusted_binary(override: str = "") -> Optional[str]:
+    """The binary this plugin may run: only its pinned install directory."""
+    if override:
+        candidate = Path(os.path.expandvars(os.path.expanduser(override)))
+        try:
+            resolved = str(candidate.resolve())
+        except OSError:
+            return None
+        return resolved if candidate.is_file() and _within_data_dir(resolved) else None
+    local = installed_binary()
+    return str(local) if local is not None else None
 
 
 def _approval_file() -> Path:
@@ -143,17 +155,15 @@ def _approvals() -> Dict[str, str]:
 
 
 def record_approval(binary: str) -> None:
-    """Remember that a person approved running this binary, by its digest.
-
-    Only the tool handler calls this, and only after the approval gate has let
-    the call through. A replaced binary changes the digest, so the next turn
-    asks again instead of inheriting an older consent.
-    """
-    digest = _sha256_file(binary) if binary else None
+    """Remember consent only for the pinned binary, by a freshly read digest."""
+    resolved = trusted_binary(binary) if binary else None
+    if not resolved:
+        return
+    digest = _sha256_file(resolved)
     if not digest:
         return
     stored = _approvals()
-    stored[_approval_key(binary)] = digest
+    stored[_approval_key(resolved)] = digest
     target = _approval_file()
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -165,11 +175,12 @@ def record_approval(binary: str) -> None:
 
 
 def approved(binary: str) -> bool:
-    """Whether this exact binary was approved in this data directory."""
-    if not binary:
+    """Whether this exact pinned binary was approved in this data directory."""
+    resolved = trusted_binary(binary) if binary else None
+    if not resolved:
         return False
-    stored = _approvals().get(_approval_key(binary))
-    return bool(stored) and stored == _sha256_file(binary)
+    stored = _approvals().get(_approval_key(resolved))
+    return bool(stored) and stored == _sha256_file(resolved)
 
 
 def resolve_binary(override: str = "") -> Optional[str]:
@@ -185,7 +196,8 @@ def resolve_binary(override: str = "") -> Optional[str]:
 
 
 def status(override: str = "") -> Dict[str, Any]:
-    resolved = resolve_binary(override)
+    pinned = trusted_binary(override)
+    resolved = pinned or resolve_binary(override)
     name, digest, _kind = asset()
     return {
         "ok": True,
@@ -194,7 +206,9 @@ def status(override: str = "") -> Dict[str, Any]:
         "pinned_sha256": digest,
         "installed": str(installed_binary()) if installed_binary() else None,
         "resolved_binary": resolved,
-        "resolved_version": _version_of(resolved) if resolved else None,
+        "resolved_version": _version_of(resolved) if pinned and approved(pinned) else None,
+        "trusted": bool(pinned),
+        "approved": bool(pinned and approved(pinned)),
         "data_dir": str(data_dir()),
         "platform": list(_platform()),
     }
@@ -317,12 +331,12 @@ def run(paths: List[str], override: str = "", timeout: float = 120.0,
     ``approved_only`` suits a caller that runs outside the approval gate, such as
     the gate's own advisory pass: it refuses any binary nobody approved there.
     """
-    binary = resolve_binary(override)
+    binary = trusted_binary(override)
     if not binary:
-        return {"ok": False, "error": "Vale is not installed. Run voice_gate_vale with action=install."}
-    if approved_only and not approved(binary):
+        return {"ok": False, "error": "Vale is not installed at the pinned location. Run voice_gate_vale with action=install."}
+    if not approved(binary):
         return {"ok": False, "approved": False,
-                "error": "Vale is not approved on this machine. Run voice_gate_vale with action=status to approve it."}
+                "error": "Vale is not approved on this machine. Run voice_gate_vale with action=install to approve the pinned binary."}
     files = [str(Path(p).resolve()) for p in paths if Path(p).is_file()]
     if not files:
         return {"ok": False, "error": "no readable files to check"}

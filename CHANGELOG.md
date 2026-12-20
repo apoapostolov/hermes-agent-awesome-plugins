@@ -6,6 +6,18 @@
 - **voice-gate:** Settings loading and saving move onto the Hermes 1.0.8 plugin SDK: `useQuery`, `useMutation`, and `useQueryClient` replace the hand-rolled `useEffect` load and 120-second race, and the page invalidates its query when core broadcasts `plugin.voice-gate.settings.changed`. The page now uses `Tip`, `Skeleton`, `ErrorState`, and `Separator` primitives, registers an English bundle through `ctx.i18n.register` with redesign Agents/Routines copy, removes the ignored `hideAgentSettings` prop, and labels the unattended `log` and `review` choices.
 - **voice-gate:** The Python entry no longer imports the private `utils.is_truthy_value` helper. Per-agent switches read the documented `ctx.get_config` scope with the install-root file as a fallback, unattended runs ask the real `ctx.current_cron_execution()` context with a safe environment fallback, and both editions require Hermes 1.0.8 or newer.
 
+### Fixed
+
+- **voice-gate:** Vale approval now binds to the pinned binary inside the plugin data directory, recomputes its digest for every decision, and grants lasting consent only through installation. A status probe starts no program and persists no approval; a standalone check refuses a binary that was never installed and approved.
+- **voice-gate:** Contextual model review no longer sends the full humanizer reference corpus, learned profile data, absolute paths, or fully excluded files. The request carries opaque document IDs, a bounded pattern catalog and only approved profile fields, and returned findings are mapped back to local paths.
+
+## [voice-gate 1.4.11] - 2026-12-20
+
+### Fixed
+
+- **voice-gate:** Vale approval now binds to the pinned binary inside the plugin data directory, recomputes its digest for every decision, and grants lasting consent only through installation. A status probe starts no program and persists no approval; a standalone check refuses a binary that was never installed and approved.
+- **voice-gate:** Contextual model review no longer sends the full humanizer reference corpus, learned profile data, absolute paths, or fully excluded files. The request carries opaque document IDs, a bounded pattern catalog and only approved profile fields, and returned findings are mapped back to local paths.
+
 ## [voice-gate 1.4.10] - 2026-12-20
 
 ### Fixed

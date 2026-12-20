@@ -64,7 +64,7 @@ class ModelReviewContract(unittest.TestCase):
         self.assertIsInstance(block, dict)
         self.assertEqual(block.get('type'), 'text')
         self.assertIsInstance(block.get('text'), str)
-        self.assertIn('probe.md', block['text'])
+        self.assertIn(document, block['text'])
 
         normalizer = installed_normalizer()
         if normalizer is not None:

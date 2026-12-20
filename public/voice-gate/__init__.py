@@ -953,20 +953,20 @@ def _tool_vale(args: Dict[str, Any]) -> Dict[str, Any]:
     action = str(args.get("action") or "status").strip().lower()
     override = str(args.get("path") or "").strip() or _vale_path()
     if action == "status":
-        result = vale.status(override)
-    elif action == "install":
+        # A status probe runs no pinned binary and grants no lasting consent.
+        return vale.status(override)
+    if action == "install":
         result = vale.install(override)
-    elif action == "check":
-        result = vale.run([str(p) for p in (args.get("paths") or [])], override)
-    else:
-        return {"ok": False, "error": f"unknown action {action!r}"}
-    # Reaching here means the pre_tool_call gate let the call through, so the
-    # binary this call named is the one a person approved. Turn-time findings
-    # accept only that binary, and only while its digest still matches.
-    binary = str(result.get("binary") or "") or vale.resolve_binary(override)
-    if binary and (action != "install" or result.get("ok")):
-        vale.record_approval(binary)
-    return result
+        binary = str(result.get("binary") or "") or str(vale.installed_binary() or "")
+        if result.get("ok") and binary:
+            vale.record_approval(binary)
+        return result
+    if action == "check":
+        binary = vale.trusted_binary(override)
+        if not binary or not vale.approved(binary):
+            return {"ok": False, "error": "Vale is not approved at the pinned location. Run voice_gate_vale with action=install first."}
+        return vale.run([str(p) for p in (args.get("paths") or [])], override)
+    return {"ok": False, "error": f"unknown action {action!r}"}
 
 
 def _on_pre_tool_call(tool_name: str = "", args: Any = None, **_kwargs: Any) -> Optional[Dict[str, Any]]:
@@ -976,12 +976,15 @@ def _on_pre_tool_call(tool_name: str = "", args: Any = None, **_kwargs: Any) -> 
     action = str(args.get('action') or '').strip().lower()
     _diagnostic('vale.approval_check', action=action if action in {'status', 'check', 'install'} else 'unknown',
                 paths_count=len(args.get('paths') or []))
-    if action in {'status', 'check'}:
-        binary = vale.resolve_binary(str(args.get('path') or '').strip() or _vale_path())
+    if action == 'status':
+        # No program runs on a status probe, so it needs no approval prompt.
+        return None
+    if action == 'check':
+        binary = vale.trusted_binary(str(args.get('path') or '').strip() or _vale_path())
         if not binary:
             return None
-        arguments = ['--version'] if action == 'status' else [f'--config={vale.config_path()}', '--output=JSON', *[str(path) for path in args.get('paths', [])]]
-        return {'action': 'approve', 'message': f'Run {binary} with arguments {arguments!r} for voice_gate_vale {action}.'}
+        arguments = [f'--config={vale.config_path()}', '--output=JSON', *[str(path) for path in args.get('paths', [])]]
+        return {'action': 'approve', 'message': f'Run {binary} with arguments {arguments!r} for voice_gate_vale check.'}
     if action != 'install':
         return None
     name, digest, _kind = vale.asset()
