@@ -1,3 +1,13 @@
+## [hermes-next-steps 1.2.8] - 2026-12-20
+
+### Added
+
+- **hermes-next-steps:** A `carry_max_age` setting caps how many prompts old a carried option may be. It defaults to 2, clamps to 1–12, and applies to recommended options too.
+
+### Changed
+
+- **hermes-next-steps:** The agent half stamps the cap as `carrymax` in the directive; the renderer stays on the SDK surface. Turning carry off strips both marks.
+
 ## [voice-gate 1.5.0] - 2026-12-20
 
 ### Changed
