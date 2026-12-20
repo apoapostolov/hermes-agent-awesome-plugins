@@ -33,6 +33,7 @@ from __future__ import annotations
 import base64
 import gzip
 import json
+import logging
 import os
 import re
 import shutil
@@ -49,6 +50,8 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 router = APIRouter()
+
+logger = logging.getLogger(__name__)
 
 _update_lock = threading.Lock()
 _update_job: dict[str, Any] = {"running": False, "progress": [], "done": False, "error": None}
@@ -817,8 +820,9 @@ def plugin_icons(refresh: int = 0, profile: str | None = None) -> dict[str, Any]
 
             if data:
                 rows.append({"name": name, "key": key, "data": data})
-    except Exception as exc:  # a scan failure must not break the page
-        return {"rows": [], "error": f"{type(exc).__name__}: {exc}", "profile": bound_profile()}
+    except Exception:  # a scan failure must not break the page
+        logger.exception("Icon scan failed")
+        return {"rows": [], "error": "Icon scan failed", "profile": bound_profile()}
 
     _icons_by_home[home] = {"at": now, "rows": rows}
 
