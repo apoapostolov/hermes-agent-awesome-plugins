@@ -1,6 +1,14 @@
 ---
 name: voice-profile-builder
-description: Build a voice-gate writing profile from a corpus of somebody's own writing.
+description: Use when building a voice-gate profile from samples.
+version: 1.5.0
+author: Apostol Apostolov
+license: MIT
+platforms: [linux, macos, windows]
+metadata:
+  hermes:
+    category: writing
+    tags: [voice-gate, writing-profile, corpus, learning]
 ---
 
 # Voice profile builder
@@ -13,7 +21,7 @@ A voice-gate profile is a small YAML file that says what a person's writing neve
 2. Run the learning pass:
 
    ```
-   voice_gate_learn(name="my-voice", paths=["C:/path/to/samples"], save=true)
+   voice_gate_learn(name="my-voice", paths=["path/to/samples"], save=true)
    ```
 
    It returns measured habits (word count, average sentence length, em dash and semicolon counts, bold lines, contractions), plus candidate openers (frequent first three words) and closers (frequent last six words), and frequent content words.

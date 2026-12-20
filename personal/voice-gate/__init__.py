@@ -12,6 +12,7 @@ import logging
 import os
 import re
 import time
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -66,6 +67,12 @@ SKIP_PARTS = {".git", "node_modules", ".venv", "venv", "dist", "build", "__pycac
 _SKIP_WORDS = {"off", "skip", "false", "no", "0"}
 _MAX_SAMPLES = 400
 _MAX_SAMPLE_BYTES = 2_000_000
+_MAX_LEARN_BYTES = 8_000_000
+_MAX_TOTAL_BYTES = _MAX_LEARN_BYTES
+_MAX_LEARN_FILES = 1000
+_MAX_LEARN_ENTRIES = 5000
+_MAX_LEARN_DEPTH = 16
+_MAX_TRAVERSED_FILES = _MAX_LEARN_FILES
 
 _SKILL = Path(__file__).resolve().parent / "skills" / "voice-profile-builder" / "SKILL.md"
 _SKILL_DESCRIPTION = "Build a voice-gate writing profile from a corpus of somebody's own writing."
@@ -74,6 +81,10 @@ _CTX: Any = None
 _CACHE: Dict[str, Any] = {"target": None, "stamp": None, "profile": {}, "path": None, "issues": []}
 _TURN_RECORDS: Dict[Any, Any] = {}
 _REVIEWED: Dict[Any, str] = {}
+_SESSION_TURNS: Dict[str, int] = {}
+_SESSION_STATE: Dict[str, Dict[str, Any]] = {}
+_LAST_SCOPE: Optional[Dict[str, Any]] = None
+_CALL_SESSION: ContextVar[str] = ContextVar('voice_gate_call_session', default='')
 PERSONAL_EDITION = _SKILL.is_file()
 _OWNED_REVIEW_TASK = False
 
@@ -272,11 +283,15 @@ def _loaded(target: str) -> Tuple[Dict[str, Any], Optional[Path], List[str]]:
 
 def _active() -> Tuple[Dict[str, Any], Optional[Path], List[str]]:
     data, path, issues = _loaded(str(_setting("profile", "") or "").strip()) if PERSONAL_EDITION else ({}, None, [])
-    context = str(_setting('context', '') or '').strip().lower()
+    data = data if isinstance(data, dict) else {}
+    raw_context = _setting('context', '')
+    context = raw_context.strip().lower() if isinstance(raw_context, str) else ''
     if context and context != 'auto':
         data = {**data, 'context': context}
     if _truthy(_setting('no_prose_em_dash', True)):
-        data = {**data, 'preferences': {**(data.get('preferences') or {}), 'no_em_dash': True}}
+        raw_preferences = data.get('preferences')
+        preferences = raw_preferences if isinstance(raw_preferences, dict) else {}
+        data = {**data, 'preferences': {**preferences, 'no_em_dash': True}}
     return data, path, issues
 
 
@@ -284,7 +299,7 @@ def _applies_here(data: Dict[str, Any]) -> bool:
     """The per-bot switches win when any are set; otherwise the profile decides."""
     if any(str(key).startswith("apply_") for key in _root_settings()):
         return _bots_allow()
-    allowed = data.get("applies_to")
+    allowed = data.get("applies_to") if isinstance(data, dict) else None
     if not isinstance(allowed, (list, tuple)) or not allowed:
         return True
     return _current_profile() in {str(item).strip().lower() for item in allowed}
@@ -298,8 +313,11 @@ def _min_words(data: Dict[str, Any]) -> int:
             return max(int(raw), 0)
         except (TypeError, ValueError):
             pass
+    thresholds = data.get("thresholds") if isinstance(data, dict) else None
+    if not isinstance(thresholds, dict):
+        thresholds = {}
     try:
-        return max(0, int((data.get("thresholds") or {}).get("min_words", rules.BASE_THRESHOLDS["min_words"])))
+        return max(0, int(thresholds.get("min_words", rules.BASE_THRESHOLDS["min_words"])))
     except (TypeError, ValueError):
         return int(rules.BASE_THRESHOLDS["min_words"])
 
@@ -416,6 +434,15 @@ def _message(found: List[Tuple[str, List[str]]], mode: str, name: str, note: str
 VALE_OFF = {"off", "skip", "no", "false", "0", ""}
 
 
+def _vale_policy_entry(active_families: Any, filename: str) -> Any:
+    if not isinstance(active_families, dict):
+        return None
+    for key in (str(Path(filename).resolve()), str(Path(filename)), filename):
+        if key in active_families:
+            return active_families[key]
+    return None
+
+
 def _vale_advisory(paths: List[Path], active_families: Optional[set] = None,
                     quiet: bool = False) -> Optional[str]:
     """A second opinion from Vale, when it is installed and switched on.
@@ -423,7 +450,10 @@ def _vale_advisory(paths: List[Path], active_families: Optional[set] = None,
     The pack under ``styles/`` is generated from the same families, so Vale
     contributes positions and a per-rule breakdown rather than different words.
     Fail-open in every direction: no binary, no report, or fewer alerts than the
-    threshold, and the gate says nothing on its behalf.
+    threshold, and the gate says nothing on its behalf. Per-file entries may be
+    compiled policies from :func:`rules.file_policy` or the older family sample
+    maps; the generated Vale rule mapping keeps numbered exceptions and family
+    switches consistent with the Python pass.
     """
     mode = str(_setting("vale_mode", "off") or "off").strip().lower()
     if mode in VALE_OFF or not paths:
@@ -441,31 +471,42 @@ def _vale_advisory(paths: List[Path], active_families: Optional[set] = None,
         return None
     alerts: List[Dict[str, Any]] = []
     locations: List[str] = []
-    family_by_check = {
-        'Terms': {'buzzwords', 'tier1a', 'tier2'}, 'Marketing': {'marketing_adjectives'},
-        'Significance': {'significance_inflation'}, 'Signposts': {'conclusion_signposts'},
-        'Openers': {'cliche_openers'}, 'Candor': {'candor_frames'}, 'Objections': {'objection_frames'},
-        'Slogans': {'dev_slogans'}, 'WhOpener': {'wh_openers'}, 'FutureNarrative': {'future_narrative'},
-        'NumberedList': {'number_inflation'}, 'Hashtags': {'hashtag_stuffing'},
-        'ToolFingerprint': {'tool_fingerprints'}, 'AssistantResidue': {'assistant_residue'},
-        'TemplateResidue': {'template_residue'}, 'NegationTriad': {'negation_triads'},
-    }
     for filename, results in (report.get("report") or {}).items():
-        policy = active_families.get(str(Path(filename).resolve()), {}) if isinstance(active_families, dict) else {}
-        active_here = set(policy) if isinstance(active_families, dict) else active_families
+        entry = _vale_policy_entry(active_families, str(filename))
+        compiled = isinstance(entry, dict) and 'vale_rules' in entry and 'families' in entry
         if isinstance(results, dict):
             results = results.get('Alerts', [])
         for alert in results or []:
-            family = str(alert.get('Check') or '').rsplit('.', 1)[-1]
-            if active_here is not None and not family_by_check.get(family, {family}).intersection(active_here):
-                continue
-            if policy:
-                accepted = set()
-                for key in family_by_check.get(family, {family}):
-                    accepted.update(re.sub(r'\s+', ' ', value).strip().lower() for value in policy.get(key, []))
-                matched = re.sub(r'\s+', ' ', str(alert.get('Match') or '')).strip().lower()
-                if accepted and matched not in accepted:
+            check = str(alert.get('Check') or '').rsplit('.', 1)[-1]
+            rule_families = set(coverage.vale_families_for(check))
+            if compiled:
+                suppressed_rules = set(entry.get('vale_rules') or ())
+                suppressed_families = set(entry.get('families') or ())
+                if check in suppressed_rules or rule_families.intersection(suppressed_families):
                     continue
+                samples = entry.get('samples')
+                if isinstance(samples, dict):
+                    if not rule_families.intersection(samples):
+                        continue
+                    accepted = set()
+                    for key in rule_families:
+                        accepted.update(re.sub(r'\s+', ' ', str(value)).strip().lower()
+                                        for value in (samples.get(key) or ()))
+                    matched = re.sub(r'\s+', ' ', str(alert.get('Match') or '')).strip().lower()
+                    if accepted and matched not in accepted:
+                        continue
+            else:
+                active_here = set(entry) if isinstance(entry, dict) else active_families
+                if active_here is not None and not rule_families.intersection(active_here):
+                    continue
+                if isinstance(entry, dict):
+                    accepted = set()
+                    for key in rule_families:
+                        accepted.update(re.sub(r'\s+', ' ', str(value)).strip().lower()
+                                        for value in (entry.get(key) or ()))
+                    matched = re.sub(r'\s+', ' ', str(alert.get('Match') or '')).strip().lower()
+                    if accepted and matched not in accepted:
+                        continue
             if str(alert.get("Severity") or "").lower() in ("error", "warning"):
                 alerts.append(alert)
                 locations.append(f"{Path(filename).name}:{alert.get('Line')}")
@@ -500,7 +541,7 @@ def _exceptions_block(data: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     to the person writing. The settings copy exists for a public install with no
     profile, and both merge, so a row added in one place never cancels the other.
     """
-    data = data or {}
+    data = data if isinstance(data, dict) else {}
     rows = rules.exceptions(data.get("exceptions"), str(_setting("exceptions", "") or ""))
     block = dict(data)
     if rows:
@@ -620,6 +661,70 @@ def _quiet_calls(issues: List[Dict[str, Any]]) -> List[str]:
             for (severity, rule), count in counts.items()]
 
 
+def _profile_scope(data: Optional[Dict[str, Any]] = None) -> Tuple[str, ...]:
+    raw_name = data.get('name') if isinstance(data, dict) else ''
+    name = raw_name.strip() if isinstance(raw_name, str) else ''
+    configured = _setting('profile', '')
+    configured = configured.strip() if isinstance(configured, str) else ''
+    return (str(_current_profile() or ''), str(_home()), name, configured)
+
+
+def _scope_for_pre_verify(kwargs: Dict[str, Any], data: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Resolve the profile/session/turn scope of this hook invocation.
+
+    Hermes does not pass a turn id to ``pre_verify``; each turn starts at
+    ``attempt=0`` and retries continue at ``attempt=1``. That boundary gives a
+    deterministic per-session turn number. An explicit ``turn_id`` wins when a
+    host or test supplies one.
+    """
+    global _LAST_SCOPE
+    session = str(kwargs.get('session_id') or '')
+    profile = _profile_scope(data)
+    attempt = int(kwargs.get('attempt') or 0)
+    explicit = str(kwargs.get('turn_id') or '').strip()
+    state = _SESSION_STATE.get(session)
+    if explicit:
+        turn: Any = ('id', explicit)
+    elif attempt == 0 or state is None or state.get('profile') != profile:
+        _SESSION_TURNS[session] = _SESSION_TURNS.get(session, 0) + 1
+        turn = ('seq', _SESSION_TURNS[session])
+    else:
+        turn = state.get('turn') or ('seq', _SESSION_TURNS.get(session, 1))
+    scope = {'profile': profile, 'session': session, 'turn': turn}
+    _SESSION_STATE[session] = scope
+    _LAST_SCOPE = scope
+    return scope
+
+
+def _scope_for_tool(args: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """The scope of the turn a review tool call belongs to."""
+    global _LAST_SCOPE
+    session = _CALL_SESSION.get()
+    if not session and isinstance(args, dict):
+        session = str(args.get('session_id') or '')
+    if session:
+        state = _SESSION_STATE.get(session)
+        if state is not None:
+            return state
+        explicit = ''
+        if isinstance(args, dict):
+            explicit = str(args.get('turn_id') or '').strip()
+        turn: Any = ('id', explicit) if explicit else ('seq', _SESSION_TURNS.get(session, 0) + 1)
+        scope = {'profile': _profile_scope(), 'session': session, 'turn': turn}
+        _SESSION_STATE[session] = scope
+        _LAST_SCOPE = scope
+        return scope
+    if _LAST_SCOPE is not None:
+        return _LAST_SCOPE
+    scope = {'profile': _profile_scope(), 'session': '', 'turn': ('seq', 0)}
+    _LAST_SCOPE = scope
+    return scope
+
+
+def _baseline_key(scope: Dict[str, Any], path: Any) -> Tuple[Any, ...]:
+    return (scope['profile'], scope['session'], scope['turn'], str(path))
+
+
 @diagnostics.traced('gate', _home)
 def _on_pre_verify(**kwargs: Any) -> Optional[Dict[str, Any]]:
     try:
@@ -658,12 +763,16 @@ def _on_pre_verify(**kwargs: Any) -> Optional[Dict[str, Any]]:
                     profile=diagnostics.identifier(_path) if _path else None,
                     profile_issue_count=len(_issues),
                     model_review=_truthy(_setting('model_review', False)))
-        families = {}
+        policies: Dict[str, Any] = {}
+        extraction_reports: List[Dict[str, Any]] = []
+        preservation_outcomes: List[Dict[str, Any]] = []
+        extraction_failures = 0
         model_documents = {}
         model_exclusions = {}
         notes = []
         if _issues:
             notes.append('Profile configuration is invalid; base rules are in use: ' + '; '.join(_issues))
+        scope = _scope_for_pre_verify(kwargs, block)
         for raw in kwargs.get("changed_paths") or []:
             path = _resolve_path(str(raw))
             if path is None:
@@ -672,11 +781,20 @@ def _on_pre_verify(**kwargs: Any) -> Optional[Dict[str, Any]]:
             if quiet and not _in_scope(path, allowlist):
                 log.debug('voice-gate quiet mode skipped a file outside the allowlist: %s', path.name)
                 continue
-            try:
-                text = (extract.read(path) or "")
-            except OSError as exc:
-                _diagnostic('document.skip', file=diagnostics.file_id(path), reason='read_error', **diagnostics.error_fields(exc))
+            text_value, extraction = extract.read_with_status(path)
+            extraction_report = {
+                'source': path.name, 'status': extraction.get('status'),
+                'ok': bool(extraction.get('ok')), 'extractor': extraction.get('extractor'),
+                'error': extraction.get('error'),
+            }
+            extraction_reports.append(extraction_report)
+            if not extraction.get('ok'):
+                extraction_failures += 1
+                _diagnostic('document.skip', file=diagnostics.file_id(path), reason='extraction_failed')
+                reason = extraction.get('error') or extraction.get('status') or 'unknown error'
+                notes.append(f'Could not extract prose from {path.name}: {reason}. It was not checked.')
                 continue
+            text = text_value or ""
             if not text.strip():
                 _diagnostic('document.skip', file=diagnostics.file_id(path), reason='empty_or_unextractable')
                 continue
@@ -690,50 +808,64 @@ def _on_pre_verify(**kwargs: Any) -> Optional[Dict[str, Any]]:
             if int(result.get("words") or 0) < floor and not strict_dash:
                 _diagnostic('document.skip', file=diagnostics.file_id(path), reason='below_word_floor')
                 continue
-            key = _review_key(path, text, block, disabled)
+            key = _review_key(path, text, block, disabled, scope=scope)
             if key in _REVIEWED:
                 _diagnostic('document.skip', file=diagnostics.file_id(path), reason='review_record_matches')
                 continue
             checked.append(path)
             model_documents[str(path)] = text
-            issues = rules.gate_findings(result, block, str(path), disabled=disabled, structured=True)
+            policy = rules.file_policy(block, str(path), disabled)
+            issues = rules.gate_findings(result, block, str(path), disabled=disabled,
+                                         structured=True, policy=policy)
             if int(result.get('words') or 0) < floor:
                 issues = [item for item in issues if item['rule'] == 'em_dashes']
             _diagnostic('document.findings', file=diagnostics.file_id(path),
                         issues=[{'rule': item['rule'], 'severity': item['severity']} for item in issues],
-                        suppressed=rules.suppressed(block, str(path)))
-            skip = set(rules.suppressed(block, str(path))) | set(disabled) | set(rules.relaxed(result['context']))
-            families[str(path)] = {key: tell.get('samples', []) for key, tell in result['tells'].items()
-                                   if tell.get('count', 0) and key not in skip}
-            model_exclusions[str(path)] = [number for number in range(1, 111)
-                                           if f'pattern_{number}' in skip or set(coverage.MECHANICAL.get(number, ())).intersection(skip)]
+                        suppressed=policy.get('suppressed', []))
+            suppressed_families = set(policy.get('families') or ())
+            samples = {tell_key: tell.get('samples', []) for tell_key, tell in result['tells'].items()
+                       if tell.get('count', 0) and tell_key not in suppressed_families}
+            policies[str(path)] = {**policy, 'samples': samples}
+            try:
+                policies[str(path.resolve())] = policies[str(path)]
+            except OSError:
+                pass
+            model_exclusions[str(path)] = list(policy.get('patterns') or [])
             if len(model_exclusions[str(path)]) == 110:
                 model_documents.pop(str(path), None)
             safe_calls = _quiet_calls(issues)
             calls = (safe_calls if quiet
                      else [f"{item['severity']} {item['message']}" for item in issues])
-            turn_key = (str(kwargs.get('session_id') or ''), str(path))
+            baseline_key = _baseline_key(scope, path)
             signature = editorial.signature(text)
-            previous = _TURN_RECORDS.get(turn_key)
+            previous = _TURN_RECORDS.get(baseline_key)
             if previous and attempt:
                 integrity = editorial.compare_signatures(previous['signature'], signature)
+                unchanged = previous['digest'] == editorial.digest(text)
                 _diagnostic('document.preservation', file=diagnostics.file_id(path),
                             errors_count=len(integrity['errors']), warnings_count=len(integrity['warnings']),
-                            unchanged=previous['digest'] == editorial.digest(text))
+                            unchanged=unchanged)
+                outcome = {'source': path.name, 'path': str(path),
+                           'errors': list(integrity['errors']), 'warnings': list(integrity['warnings']),
+                           'unchanged': unchanged}
+                if integrity['errors'] or integrity['warnings']:
+                    preservation_outcomes.append(outcome)
                 if integrity['errors']:
-                    calls = ['Repair only protected material changed during revision: ' + ', '.join(integrity['errors'])]
-                    safe_calls = calls
-                notes.extend(integrity['warnings'])
-                if previous['digest'] == editorial.digest(text):
+                    repair = 'Repair only protected material changed during revision: ' + ', '.join(integrity['errors'])
+                    calls = [repair] + [call for call in calls if call != repair]
+                    safe_calls = ['P0 preservation'] + [call for call in safe_calls if call != 'P0 preservation']
+                notes.extend(f'{path.name}: {warning}' for warning in integrity['warnings'])
+                if unchanged:
                     notes.append(f'{path.name} is unchanged. Record a justified no-op with voice_gate_review; do not rewrite only to lower counts.')
             else:
-                _remember(_TURN_RECORDS, turn_key, {'signature': signature, 'digest': editorial.digest(text)})
+                _remember(_TURN_RECORDS, baseline_key, {'signature': signature, 'digest': editorial.digest(text)})
             if calls:
                 found.append((path.name, calls))
                 findings_summary.append((path.name, safe_calls or calls))
+        unattended_log = False
         unattended = _unattended_session(kwargs.get("platform"))
         unattended_log = unattended and _unattended_log_only()
-        advisory = _vale_advisory(checked, families, quiet=quiet or unattended_log) or ''
+        advisory = _vale_advisory(checked, policies, quiet=quiet or unattended_log) or ''
         if _truthy(_setting('model_review', False)) and model_documents:
             started = time.perf_counter()
             contextual = model_review.analyze(_CTX, model_documents, data, _OWNED_REVIEW_TASK, model_exclusions)
@@ -749,13 +881,15 @@ def _on_pre_verify(**kwargs: Any) -> Optional[Dict[str, Any]]:
                 log.warning('voice-gate contextual review unavailable: %s', contextual.get('error'))
                 if found:
                     notes.append('The model review was unavailable; complete the contextual review explicitly.')
-        if not found and not advisory and not _issues:
+        if not found and not advisory and not _issues and not preservation_outcomes and not extraction_failures:
             _diagnostic('gate.decision', decision='allow', checked_count=len(checked))
             return None
         if unattended_log:
             parts = [f"{name}: " + ' | '.join(calls[:3]) for name, calls in findings_summary]
             if advisory:
                 parts.append(advisory)
+            if extraction_failures:
+                parts.append(f'{extraction_failures} file(s) could not be extracted')
             summary = '; '.join(parts)[:600] or '(none)'
             log.warning('voice-gate found prose issues in an unattended session, logged only: %s', summary)
             return None
@@ -767,8 +901,13 @@ def _on_pre_verify(**kwargs: Any) -> Optional[Dict[str, Any]]:
             notes.append(advisory)
         _diagnostic('gate.decision', decision='request_review', checked_count=len(checked),
                     flagged_count=len(found), vale_advisory=bool(advisory), notes_count=len(notes))
-        return {"action": "continue",
-                "message": _message(found, mode, str(data.get("name") or "base"), ' '.join(dict.fromkeys(notes)), quiet=quiet)}
+        result = {"action": "continue",
+                  "message": _message(found, mode, str(data.get("name") or "base"), ' '.join(dict.fromkeys(notes)), quiet=quiet)}
+        if extraction_reports:
+            result["extraction"] = extraction_reports
+        if preservation_outcomes:
+            result["preservation"] = preservation_outcomes
+        return result
     except Exception as exc:
         _diagnostic('gate.failure', **diagnostics.error_fields(exc))
         log.exception("voice-gate pre_verify failed; gate did not verify this turn")
@@ -789,9 +928,12 @@ def _remember(cache: Dict[Any, Any], key: Any, value: Any) -> None:
     cache[key] = value
 
 
-def _review_key(path: Path, text: str, data: Dict[str, Any], disabled: List[str]) -> Any:
+def _review_key(path: Path, text: str, data: Dict[str, Any], disabled: List[str],
+                scope: Optional[Dict[str, Any]] = None) -> Any:
     policy = editorial.digest(json.dumps({'profile': data, 'disabled': disabled, 'owner': str(_home()), 'bot': _current_profile(), 'model_review': _truthy(_setting('model_review', False)), 'vale': _setting('vale_mode', 'off')}, sort_keys=True))
-    return (str(path), editorial.digest(text), policy)
+    scope = scope or _scope_for_tool()
+    return (str(path), scope.get('profile'), scope.get('session'), scope.get('turn'),
+            editorial.digest(text), policy)
 
 
 def _tool_review(args: Dict[str, Any]) -> Dict[str, Any]:
@@ -801,20 +943,33 @@ def _tool_review(args: Dict[str, Any]) -> Dict[str, Any]:
         data, _path, issues = _active()
         if issues:
             return {'ok': False, 'issues': issues, 'error': 'Fix the writing profile before requesting model review.'}
+        block, disabled = _exceptions_block(data), _disabled_families()
         documents = {}
         exclusions = {}
+        extraction_reports = []
         for raw in args.get('paths') or []:
             path = _resolve_path(str(raw))
-            text = extract.read(path) if path else None
-            if text:
+            if path is None:
+                continue
+            text, extraction = extract.read_with_status(path)
+            extraction_reports.append({
+                'source': path.name, 'status': extraction.get('status'),
+                'ok': bool(extraction.get('ok')), 'extractor': extraction.get('extractor'),
+                'error': extraction.get('error'),
+            })
+            if text and extraction.get('ok'):
                 documents[str(path)] = text
-                context = data.get('context') or rules.context_for_path(str(path))
-                skip = set(rules.suppressed(_exceptions_block(data), str(path))) | set(_disabled_families()) | set(rules.relaxed(context))
-                exclusions[str(path)] = [number for number in range(1, 111)
-                                         if f'pattern_{number}' in skip or set(coverage.MECHANICAL.get(number, ())).intersection(skip)]
+                policy = rules.file_policy(block, str(path), disabled)
+                exclusions[str(path)] = list(policy.get('patterns') or [])
         if not documents:
-            return {'ok': False, 'error': 'Pass readable prose files in paths.'}
-        return model_review.analyze(_CTX, documents, data, _OWNED_REVIEW_TASK, exclusions)
+            failure = {'ok': False, 'error': 'Pass readable prose files in paths.'}
+            if extraction_reports:
+                failure['extraction'] = extraction_reports
+            return failure
+        result = model_review.analyze(_CTX, documents, data, _OWNED_REVIEW_TASK, exclusions)
+        if extraction_reports:
+            result = {**result, 'extraction': extraction_reports}
+        return result
     if str(args.get('action') or 'plan') == 'plan':
         plan = editorial.review_plan(args.get('pattern_ids'))
         if not args.get('pattern_ids'):
@@ -827,32 +982,42 @@ def _tool_review(args: Dict[str, Any]) -> Dict[str, Any]:
     if issues:
         return {'ok': False, 'error': 'Fix the profile configuration before recording a review.', 'issues': issues}
     block, disabled = _exceptions_block(data), _disabled_families()
-    reviewed, residuals = [], []
+    scope = _scope_for_tool(args)
+    reviewed, reviewed_paths, residuals, preservation_reports = [], [], [], []
     for raw in args.get('paths') or []:
         path = _resolve_path(str(raw))
         if path is None:
             return {'ok': False, 'error': f'Unreadable or unsupported prose path: {raw}'}
-        text = extract.read(path)
-        if text is None:
-            return {'ok': False, 'error': f'Could not extract prose: {path}'}
-        previous = next((record for key, record in reversed(list(_TURN_RECORDS.items())) if key[1] == str(path)), None)
-        if previous:
-            integrity = editorial.compare_signatures(previous['signature'], editorial.signature(text))
+        text, extraction = extract.read_with_status(path)
+        if text is None or not extraction.get('ok'):
+            return {'ok': False, 'error': f'Could not extract prose: {path}',
+                    'extraction': extraction}
+        baseline = _TURN_RECORDS.get(_baseline_key(scope, str(path)))
+        preservation_report: Dict[str, Any] = {'path': str(path), 'checked': bool(baseline),
+                                              'ok': True, 'errors': [], 'warnings': []}
+        if baseline:
+            integrity = editorial.compare_signatures(baseline['signature'], editorial.signature(text))
             if integrity['errors']:
                 return {'ok': False, 'error': 'Repair protected material before completing the review.', 'preservation': integrity}
+            preservation_report.update({'errors': integrity['errors'], 'warnings': integrity['warnings']})
+        preservation_reports.append(preservation_report)
         result = rules.lint(text, data, str(path))
-        calls = rules.gate_findings(result, block, str(path), disabled=disabled, structured=True)
+        policy = rules.file_policy(block, str(path), disabled)
+        calls = rules.gate_findings(result, block, str(path), disabled=disabled,
+                                    structured=True, policy=policy)
         if (data.get('preferences') or {}).get('no_em_dash') and any(call['rule'] == 'em_dashes' for call in calls):
             return {'ok': False, 'error': 'The explicit prose em-dash policy is still violated. Fix editable prose or report the protected residual; a review cannot waive the house rule.', 'issues': calls}
-        key = _review_key(path, text, block, disabled)
+        key = _review_key(path, text, block, disabled, scope=scope)
         reviewed.append(key)
+        reviewed_paths.append(str(path))
         residuals.append({'path': str(path), 'issues': calls})
     if not reviewed:
         return {'ok': False, 'error': 'Pass the prose paths you reviewed.'}
     for key in reviewed:
         _remember(_REVIEWED, key, assessment)
-    return {'ok': True, 'reviewed': [key[0] for key in reviewed], 'assessment': assessment,
-            'residuals': residuals, 'interpretation': 'editorial_attestation_not_machine_certification'}
+    return {'ok': True, 'reviewed': reviewed_paths, 'assessment': assessment,
+            'residuals': residuals, 'preservation': preservation_reports,
+            'interpretation': 'editorial_attestation_not_machine_certification'}
 
 
 def _read_sample(path: Path) -> str:
@@ -871,23 +1036,106 @@ def _read_sample(path: Path) -> str:
         return ""
 
 
+def _walk_sample_files(base: Path, state: Dict[str, int]) -> Any:
+    """Yield sample files under *base* with bounded depth and entry counts.
+
+    Symlinks are skipped so a cycle or linked tree cannot make traversal run
+    away. ``state`` counts visited directory entries and candidate files across
+    every root passed to one learning call.
+    """
+    stack = [(base, 0)]
+    while stack:
+        directory, depth = stack.pop()
+        if depth > _MAX_LEARN_DEPTH or state["entries"] >= _MAX_LEARN_ENTRIES:
+            continue
+        try:
+            entries = sorted(directory.iterdir(), key=lambda item: item.name)
+        except OSError:
+            continue
+        subdirectories = []
+        for entry in entries:
+            state["entries"] += 1
+            if state["entries"] > _MAX_LEARN_ENTRIES:
+                return
+            if entry.name in SKIP_PARTS:
+                continue
+            try:
+                if entry.is_symlink():
+                    continue
+                if entry.is_dir():
+                    subdirectories.append((entry, depth + 1))
+                    continue
+                if entry.is_file() and entry.suffix.lower() in SAMPLE_SUFFIXES:
+                    if state["files"] >= _MAX_LEARN_FILES:
+                        return
+                    state["files"] += 1
+                    yield entry
+            except OSError:
+                continue
+        stack.extend(reversed(subdirectories))
+
+
 def _collect(paths: List[str], text: str) -> List[str]:
-    samples: List[str] = [text] if text and text.strip() else []
+    samples: List[str] = []
+    budget = _MAX_LEARN_BYTES
+    consumed = 0
+
+    def add(body: str) -> bool:
+        nonlocal consumed
+        if len(samples) >= _MAX_SAMPLES or consumed >= budget:
+            return False
+        if not body or not body.strip():
+            return True
+        remaining = budget - consumed
+        if remaining <= 0:
+            return False
+        raw = body.encode('utf-8')
+        if len(raw) > remaining:
+            body = raw[:remaining].decode('utf-8', 'ignore')
+            if not body.strip():
+                return False
+        samples.append(body)
+        consumed += len(body.encode('utf-8'))
+        return len(samples) < _MAX_SAMPLES and consumed < budget
+
+    if text and not add(text):
+        return samples
+    state = {"entries": 0, "files": 0}
     for raw in paths:
+        if len(samples) >= _MAX_SAMPLES or consumed >= budget:
+            break
         base = Path(os.path.expandvars(os.path.expanduser(str(raw))))
-        if base.is_dir():
-            for path in sorted(base.rglob("*")):
-                if len(samples) >= _MAX_SAMPLES:
+        try:
+            if base.is_symlink():
+                continue
+            if base.is_dir():
+                for path in _walk_sample_files(base, state):
+                    if len(samples) >= _MAX_SAMPLES or consumed >= budget:
+                        break
+                    try:
+                        size = path.stat().st_size
+                    except OSError:
+                        continue
+                    remaining = min(_MAX_SAMPLE_BYTES, budget - consumed)
+                    if size > remaining:
+                        continue
+                    if not add(_read_sample(path)):
+                        break
+            elif base.is_file():
+                if state["files"] >= _MAX_LEARN_FILES:
                     break
-                if path.is_file() and path.suffix.lower() in SAMPLE_SUFFIXES and \
-                        not any(part in SKIP_PARTS for part in path.parts):
-                    body = _read_sample(path)
-                    if body.strip():
-                        samples.append(body)
-        elif base.is_file():
-            body = _read_sample(base)
-            if body.strip():
-                samples.append(body)
+                state["files"] += 1
+                try:
+                    size = base.stat().st_size
+                except OSError:
+                    continue
+                remaining = min(_MAX_SAMPLE_BYTES, budget - consumed)
+                if size > remaining:
+                    continue
+                if not add(_read_sample(base)):
+                    break
+        except OSError:
+            continue
     return samples[:_MAX_SAMPLES]
 
 
@@ -895,42 +1143,94 @@ def _tool_check(args: Dict[str, Any]) -> Dict[str, Any]:
     target = str(args.get("profile") or "").strip()
     data, path, issues = _loaded(target) if target and PERSONAL_EDITION else _active()
     block = _exceptions_block(data)
-    declared = str(args.get("path") or "").strip()
-    texts: List[Tuple[str, str, str]] = []
-    if args.get("text"):
-        texts.append(("text", str(args["text"]), declared))
-    for raw in args.get("paths") or []:
-        resolved = _resolve_path(str(raw))
-        if resolved is None:
-            continue
-        try:
-            texts.append((resolved.name, (extract.read(resolved) or ""), str(resolved)))
-        except OSError:
-            continue
-    if not texts:
-        return {"ok": False, "error": "nothing to check: pass text or paths"}
     disabled = _disabled_families()
+    declared = str(args.get("path") or "").strip()
+    entries: List[Tuple[str, Optional[str], str, Dict[str, Any], Optional[str]]] = []
+    if args.get("text"):
+        body = str(args["text"])
+        entries.append(("text", body, declared, {
+            "path": declared or "text", "status": "ok", "ok": True,
+            "extractor": "text", "error": None,
+        }, None))
+    for raw in args.get("paths") or []:
+        raw_text = str(raw)
+        resolved = _resolve_path(raw_text)
+        if resolved is None:
+            candidate = Path(os.path.expanduser(raw_text))
+            status, error = "unsupported", "not a supported prose file"
+            try:
+                if not candidate.exists():
+                    status, error = "missing", "file does not exist"
+                elif candidate.is_file() and candidate.suffix.lower() not in PROSE_SUFFIXES:
+                    status, error = "unsupported", "not a supported prose file"
+            except OSError:
+                pass
+            report = {
+                "path": raw_text, "status": status, "ok": False,
+                "extractor": None, "error": error,
+            }
+            entries.append((raw_text, None, raw_text, report, error))
+            continue
+        text, extraction = extract.read_with_status(resolved)
+        if not extraction.get("ok") or text is None:
+            error = extraction.get("error") or extraction.get("status") or "extraction failed"
+            entries.append((resolved.name, None, str(resolved), extraction, error))
+        else:
+            entries.append((resolved.name, text, str(resolved), extraction, None))
+    if not entries:
+        return {"ok": False, "error": "nothing to check: pass text or paths"}
     reports = []
-    for label, body, where in texts:
+    failures = []
+    for label, body, where, extraction, failure in entries:
+        extraction_view = {
+            "path": extraction.get("path", where),
+            "status": extraction.get("status"),
+            "ok": bool(extraction.get("ok")),
+            "extractor": extraction.get("extractor"),
+            "error": extraction.get("error"),
+        }
+        if failure is not None or body is None:
+            reports.append({
+                "source": label,
+                "ok": False,
+                "status": extraction_view["status"],
+                "status_detail": extraction_view["status"],
+                "error": failure or extraction_view.get("error") or "extraction failed",
+                "extraction": extraction_view,
+            })
+            failures.append(label)
+            continue
         result = rules.lint(body, data, where)
-        reports.append({
+        policy = rules.file_policy(block, where, disabled)
+        report = {
             "source": label,
+            "ok": True,
+            "status": "ok",
+            "status_detail": extraction_view["status"],
+            "extraction": extraction_view,
             "words": result["words"],
             'context': result['context'] or 'blog',
             'eligible_for_turn_gate': result['words'] >= _min_words(data) or bool((data.get('preferences') or {}).get('no_em_dash') and result['tells']['em_dashes']['count']),
-            "findings": rules.gate_findings(result, block, where, disabled=disabled),
-            "issues": rules.gate_findings(result, block, where, disabled=disabled, structured=True),
-            "exceptions": rules.suppressed(block, where),
+            "findings": rules.gate_findings(result, block, where, disabled=disabled, policy=policy),
+            "issues": rules.gate_findings(result, block, where, disabled=disabled, structured=True, policy=policy),
+            "exceptions": policy.get('suppressed', []),
             "tells": result["tells"],
-        })
-    return {
-        "ok": True,
+        }
+        reports.append(report)
+    payload = {
+        "ok": not failures,
         "profile": {"name": data.get("name") or "base", "path": str(path) if path else None, "issues": issues},
         "checks": reports,
+        "extraction": [report.get("extraction") for report in reports if report.get("extraction")],
         'interpretation': 'editorial_signals_only',
         'review_checks': editorial.REVIEW_CHECKS,
         'review_source': str(editorial.SOURCE / 'SKILL.md'),
     }
+    if failures:
+        detail = next((report.get("error") for report in reports if not report.get("ok")), None)
+        payload["error"] = f"Could not extract prose from {len(failures)} file(s)" + (f": {detail}" if detail else "")
+        payload["failed_sources"] = failures
+    return payload
 
 
 def _tool_profile(args: Dict[str, Any]) -> Dict[str, Any]:
@@ -980,12 +1280,9 @@ def _tool_learn(args: Dict[str, Any]) -> Dict[str, Any]:
     saved = None
     if args.get("save"):
         directory = profiles.hermes_home() / "voice-profiles"
-        directory.mkdir(parents=True, exist_ok=True)
-        path = directory / f"{name}.yaml"
-        if path.exists() or path.with_suffix('.json').exists():
-            return {'ok': False, 'error': 'This profile already exists; choose a new name to preserve it.'}
-        path = directory / f'{name}.json'
-        path.write_text(json.dumps(draft, ensure_ascii=False, indent=2), encoding='utf-8')
+        path, error = profiles.save_draft_exclusive(directory, name, draft)
+        if error:
+            return {'ok': False, 'error': error}
         saved = str(path)
     return {"ok": True, "samples": len(samples), "draft": draft, "saved": saved}
 
@@ -1138,7 +1435,8 @@ REVIEW_SCHEMA = {
 
 def _as_handler(fn, name: str):
     @diagnostics.traced('tool.' + name, _home)
-    def handler(args: Optional[dict] = None, **_kwargs) -> str:
+    def handler(args: Optional[dict] = None, **kwargs) -> str:
+        token = _CALL_SESSION.set(str(kwargs.get('session_id') or ''))
         try:
             _diagnostic('tool.input', tool=name, action=(args or {}).get('action') if (args or {}).get('action') in {'status', 'check', 'install', 'show', 'list', 'validate', 'plan', 'analyze', 'record'} else None,
                         paths_count=len((args or {}).get('paths') or []),
@@ -1151,6 +1449,8 @@ def _as_handler(fn, name: str):
             _diagnostic('tool.failure', tool=name, **diagnostics.error_fields(exc))
             log.exception("voice-gate tool %s failed", name)
             return _dump({"ok": False, "error": f"{type(exc).__name__}: {exc}"})
+        finally:
+            _CALL_SESSION.reset(token)
 
     return handler
 

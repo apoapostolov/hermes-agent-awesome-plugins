@@ -20,6 +20,50 @@ for key, (ids, _severity, _pattern, _floor, _repair) in mechanics.SPECS.items():
         MECHANICAL[number] = (*MECHANICAL.get(number, ()), key)
 
 
+# Vale rule name (the style file stem) to the engine family that generated it.
+# scripts/gen_style_pack.py writes one style file per family; keeping that
+# mapping here lets gate findings, model exclusions and Vale alerts share one
+# compiled policy.
+VALE_RULES = {
+    'Terms': ('buzzwords',),
+    'Marketing': ('marketing_adjectives',),
+    'Significance': ('significance_inflation',),
+    'Signposts': ('conclusion_signposts',),
+    'Openers': ('cliche_openers',),
+    'Hedges': ('hedges',),
+    'Filler': ('filler',),
+    'Transitions': ('transitions',),
+    'Candor': ('candor_frames',),
+    'Objections': ('objection_frames',),
+    'Setup': ('rhetorical_setup',),
+    'Emphasis': ('emphasis_crutches',),
+    'Slogans': ('dev_slogans',),
+    'Templates': ('template_phrases',),
+    'Copula': ('copula_avoidance',),
+    'NegationTriad': ('negation_triads',),
+    'WhOpener': ('wh_openers',),
+    'HedgeStack': ('hedge_stacked',),
+    'FutureNarrative': ('future_narrative',),
+    'NumberedList': ('number_inflation',),
+    'Hashtags': ('hashtag_stuffing',),
+    'Compression': ('over_compression',),
+    'ToolFingerprint': ('tool_fingerprints',),
+    'AssistantResidue': ('assistant_residue',),
+    'TemplateResidue': ('template_residue',),
+}
+for _key, _spec in mechanics.SPECS.items():
+    if _spec[2]:
+        VALE_RULES[_key] = (_key,)
+for _band in mechanics.vocabulary():
+    VALE_RULES[_band] = (_band,)
+
+
+def vale_families_for(rule: str):
+    """The engine families a generated Vale rule belongs to."""
+    name = str(rule or '').split('.')[-1]
+    return VALE_RULES.get(name, (name,)) if name else ()
+
+
 def review_check(number):
     if number in {2, 4, 108, 110}: return 'voice'
     if 22 <= number <= 43 and number not in {34, 38}: return 'narrative'

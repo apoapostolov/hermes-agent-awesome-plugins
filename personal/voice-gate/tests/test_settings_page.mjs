@@ -25,7 +25,8 @@ const fields = [
   { key: 'vale_mode', type: 'string', value: 'advisory', label: 'Vale second opinion', description: 'Vale mode.' },
   { key: 'vale_min_alerts', type: 'number', value: 3, label: 'Vale minimum alerts', description: 'Minimum.' },
   { key: 'vale_path', type: 'string', value: '', label: 'Vale binary', description: 'Optional executable path.' },
-  { key: 'exceptions', type: 'string', value: '', label: 'Exceptions', description: 'One exception per line: rule_name: file_pattern, file_pattern.' }
+  { key: 'exceptions', type: 'string', value: '', label: 'Exceptions', description: 'One exception per line: rule_name: file_pattern, file_pattern.' },
+  { key: 'only_paths', type: 'string', value: '', label: 'Quiet mode file allowlist', description: 'One glob per line, used only by quiet mode.' }
 ]
 const row = { key: 'voice-gate', name: 'Voice Gate', settings_schema: fields }
 globalThis.__vgHost = {
@@ -203,12 +204,20 @@ try {
   const unattended = document.querySelector('[data-value="log"]')
   assert.equal(unattended.textContent, page.CHOICE_LABELS.log)
   assert.equal(document.querySelector('[data-value="review"]').textContent, page.CHOICE_LABELS.review)
-  const input = document.querySelector('textarea')
+  const input = document.querySelector('#voice-gate-default-exceptions')
   assert.equal(input.rows, 5)
   assert.equal(input.style.width, '100%')
   assert.equal(input.closest('section').style.width, '100%')
   assert.match(input.placeholder, /signposting: README\.md/)
   assert.match(input.className, /placeholder:text-muted/)
+  const allowlistArea = document.querySelector('#voice-gate-default-only_paths')
+  assert.ok(allowlistArea, 'the quiet allowlist renders as a textarea')
+  assert.equal(allowlistArea.tagName, 'TEXTAREA')
+  assert.equal(allowlistArea.rows, 6)
+  assert.equal(allowlistArea.style.width, '100%')
+  assert.ok(allowlistArea.placeholder.includes('Sermon/**'))
+  assert.ok(allowlistArea.placeholder.includes('*bulletin*.md'))
+  assert.match(allowlistArea.className, /placeholder:text-muted/)
   const vale = document.querySelector('[aria-label="Vale checks"]')
   assert.equal(vale.querySelector('p').children.length, 2)
   assert.match(vale.querySelector('p').textContent, /entirely on your computer/)
@@ -232,11 +241,27 @@ try {
   assert.deepEqual(requests.at(-1).values, { exceptions: value })
   assert.equal(save.disabled, true)
   assert.equal(document.querySelector('[role="status"]').textContent, 'Changes saved.')
+  const allowlist = 'Sermon/**\nLetters/**'
+  const allowlistInput = document.querySelector('#voice-gate-default-only_paths')
+  await act(async () => {
+    setter.call(allowlistInput, allowlist)
+    allowlistInput.dispatchEvent(new window.Event('input', { bubbles: true }))
+  })
+  assert.equal(allowlistInput.value.split('\n').length, 2)
+  const saveAllowlist = document.querySelector('button[type="submit"]')
+  assert.equal(saveAllowlist.disabled, false)
+  await act(async () => { document.querySelector('form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })) })
+  await flush()
+  assert.deepEqual(requests.at(-1).values, { only_paths: allowlist }, 'a two-row allowlist saves as one newline-separated value')
+  assert.equal(saveAllowlist.disabled, true)
+  assert.equal(document.querySelector('[role="status"]').textContent, 'Changes saved.')
   assert.throws(() => page.changedValues([{ key: 'count', type: 'number', value: 3, label: 'Count' }], { count: 'NaN' }))
   const beforeEvent = requests.filter(request => request.action === 'list').length
-  await act(async () => { globalThis.__vgHost.__emit('plugin.voice-gate.settings.changed', { written: ['exceptions'] }) })
+  await act(async () => { globalThis.__vgHost.__emit('plugin.voice-gate.settings.changed', { written: ['only_paths'] }) })
   await flush()
   assert.ok(requests.filter(request => request.action === 'list').length > beforeEvent, 'the core settings-changed event invalidates the query')
+  const reloadedAllowlist = document.querySelector('#voice-gate-default-only_paths')
+  assert.deepEqual(reloadedAllowlist.value.split('\n'), ['Sermon/**', 'Letters/**'], 'reload keeps both allowlist rows')
   listBehavior = 'fail'
   currentProfile = 'broken'
   await act(async () => { root.render(React.createElement(React.Fragment, { key: 'failed-load' }, contribution.render())) })
@@ -252,7 +277,7 @@ try {
   assert.match(document.body.textContent, /may take a minute/)
   await act(async () => { finishList({ plugins: [row] }) })
   await flush()
-  assert.equal(document.querySelector('textarea').rows, 5, 'A delayed retry can still render the settings')
+  assert.equal(document.querySelector('#voice-gate-broken-exceptions').rows, 5, 'A delayed retry can still render the settings')
   // ---- personal-only diagnostics kept through the rewrite
   const diagnosticKey = 'voice-gate.personal.settings-diagnostics.v1'
   const history = JSON.parse(window.localStorage.getItem(diagnosticKey))

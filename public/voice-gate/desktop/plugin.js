@@ -9,6 +9,7 @@ const {
 
 export const ID = 'voice-gate'
 export const EXCEPTIONS_EXAMPLE = 'signposting: README.md, *.generated.md\nbold_lead_bullets: CHANGELOG.md\nmarketing_adjectives: release-notes.txt'
+export const ONLY_PATHS_EXAMPLE = 'Sermon/**\nLetters/**\n*bulletin*.md'
 const VALE_URL = 'https://github.com/vale-cli/vale#install'
 const hint = { color: 'var(--ui-text-tertiary)', fontSize: 12, lineHeight: 1.5, margin: 0 }
 const grid = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: 16 }
@@ -138,8 +139,12 @@ function Setting({ field, draft, setDraft, disabled, prefix, t }) {
     }
   }
   let control
-  if (field.key === 'exceptions') {
-    control = h(Textarea, { ...props, rows: 5, placeholder: EXCEPTIONS_EXAMPLE,
+  const multiline = field.key === 'exceptions'
+    ? { rows: 5, placeholder: EXCEPTIONS_EXAMPLE }
+    : field.key === 'only_paths' ? { rows: 6, placeholder: ONLY_PATHS_EXAMPLE } : null
+  if (multiline) {
+    control = h(Textarea, { ...props, rows: Number(field.rows) || multiline.rows,
+      placeholder: field.placeholder || multiline.placeholder,
       style: { width: '100%', boxSizing: 'border-box', resize: 'vertical', lineHeight: '20px', minHeight: 114 }, spellCheck: false })
   } else if (field.type === 'boolean') {
     control = h(Switch, { id, disabled, 'aria-describedby': `${id}-hint`, 'aria-label': label,
@@ -151,7 +156,8 @@ function Setting({ field, draft, setDraft, disabled, prefix, t }) {
   } else {
     control = h(Input, { ...props, type: field.type === 'number' ? 'number' : 'text' })
   }
-  return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 } },
+  return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0,
+    ...(field.key === 'only_paths' ? { gridColumn: '1 / -1' } : {}) } },
     h('label', { htmlFor: id, style: { fontSize: 12, fontWeight: 500 } }, label), control,
     h('p', { id: `${id}-hint`, style: hint }, field.description))
 }

@@ -10,6 +10,9 @@
 
 - **voice-gate:** Vale approval now binds to the pinned binary inside the plugin data directory, recomputes its digest for every decision, and grants lasting consent only through installation. A status probe starts no program and persists no approval; a standalone check refuses a binary that was never installed and approved.
 - **voice-gate:** Contextual model review no longer sends the full humanizer reference corpus, learned profile data, absolute paths, or fully excluded files. The request carries opaque document IDs, a bounded pattern catalog and only approved profile fields, and returned findings are mapped back to local paths.
+- **voice-gate:** Review baselines and attestations are keyed by profile, session, turn and file, so a recorded assessment cannot suppress a later turn's review. Mechanical, model and Vale findings now share one compiled per-file policy with consistent exceptions and family switches.
+- **voice-gate:** Checks report per-file extraction status instead of treating failed extraction as a zero-word success, prefer packaged `pypdf` when available, and keep the bounded standard-library fallback. Profile validation rejects malformed field types without aborting, and learning traverses and writes with explicit limits and atomic drafts.
+- **voice-gate:** The quiet allowlist is a multiline field in the settings page, CI now runs the settings JS suite and the script-style Python suites, and the bundled skill and coverage docs are current for 1.5.0.
 
 ## [voice-gate 1.4.11] - 2026-12-20
 

@@ -1,19 +1,29 @@
 """Generate the complete humanizer comparison from the shipped implementation map."""
 import importlib.util
+import re
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def plugin_version():
+    manifest = (ROOT / 'plugin.yaml').read_text(encoding='utf-8')
+    match = re.search(r'^version:\s*["\']?([^"\'\s#]+)', manifest, re.MULTILINE)
+    if not match:
+        raise ValueError('plugin.yaml does not declare a version')
+    return match.group(1)
+
+
 def main():
+    version = plugin_version()
     spec = importlib.util.spec_from_file_location('vg_coverage', ROOT / '__init__.py', submodule_search_locations=[str(ROOT)])
     gate = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = gate
     spec.loader.exec_module(gate)
     added = {number for rule in gate.mechanics.SPECS.values() for number in rule[0]} if hasattr(gate, 'mechanics') else {number for rule in gate.rules.mechanics.SPECS.values() for number in rule[0]}
     rows = ['# Humanizer comparison and implementation', '',
-            'Compared Voice Gate 1.3.5 with the installed humanizer 1.11.0 skill and all nine references. Voice Gate 1.4.0 contains 75 mechanical families, the complete 110-pattern review catalog, and an optional contextual classifier through Hermes’s own model. A mechanical hit is an indicator; most patterns require reading their pass conditions and carve-outs.', '',
+            f'Compared Voice Gate 1.3.5 with the installed humanizer 1.11.0 skill and all nine references. Voice Gate {version} contains 75 mechanical families, the complete 110-pattern review catalog, and an optional contextual classifier through Hermes’s own model. A mechanical hit is an indicator; most patterns require reading their pass conditions and carve-outs.', '',
             '## Findings corrected', '',
             '- Substring matching counted `begin` inside `beginning` and counted overlapping forms twice. Phrase matching now uses word boundaries, longest alternatives, and whitespace-aware phrases.',
             '- Vocabulary was one undifferentiated list. Tier 1A markers and Tier 1B clarity now remain separate; Tier 2 requires a paragraph-local cluster, and Tier 3 uses repetition of one word or the documented phrase-cluster rule.',
@@ -26,7 +36,7 @@ def main():
             '- Repeated improve requests did not check preservation or stop after two opportunities. The gate now compares protected-span fingerprints, accepts reasoned content-specific reviews, and stops after two passes including repairs.', '',
             '## Complete catalog map', '',
             'Every row has a contextual implementation in `model_review.py`, using the full source guidance. The model review is off by default; turn on **Review meaning and structure** to use it. `voice_gate_review(action="plan", pattern_ids=[...])` returns the exact rule, repair, and carve-outs for a manual review. No parser can certify that a statement is supported, an objection is real, or an emotion belongs to the writer.', '',
-            '| Pattern | Before 1.4.0 | Mechanical indicator in 1.4.0 | Contextual check |',
+            f'| Pattern | Before {version} | Mechanical indicator in {version} | Contextual check |',
             '| --- | --- | --- | --- |']
     for entry in gate.editorial.catalog():
         number = entry['id']

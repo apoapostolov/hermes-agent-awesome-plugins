@@ -16,10 +16,11 @@ stops running on the next machine.
 from __future__ import annotations
 
 import html
+import io
 import re
 import zlib
 from pathlib import Path
-from typing import Optional
+from typing import Any, Dict, Optional, Tuple
 
 TEXT_SUFFIXES = {
     ".md", ".markdown", ".mdx",
@@ -55,23 +56,48 @@ def is_prose_path(path: Path) -> bool:
     return suffix in TEXT_SUFFIXES or suffix in PDF_SUFFIXES
 
 
-def read(path: Path) -> Optional[str]:
-    """The file's prose, or None when there is nothing to judge."""
+def _report(path: Path, status: str, ok: bool, extractor: Optional[str] = None,
+            error: Optional[str] = None) -> Dict[str, Any]:
+    return {"path": str(path), "status": status, "ok": ok,
+            "extractor": extractor, "error": error}
+
+
+def read_with_status(path: Path) -> Tuple[Optional[str], Dict[str, Any]]:
+    """Return ``(text, status_report)`` for one file.
+
+    The report separates a successfully read but empty file from a failed
+    extraction, so a caller never presents an unreadable document as a
+    successful zero-word check.
+    """
+    path = Path(path)
     try:
         suffix = path.suffix.lower()
         if suffix in PDF_SUFFIXES:
-            return prose_lines(pdf_text(path)) or None
+            return _read_pdf(path)
         if suffix not in TEXT_SUFFIXES:
-            return None
+            return None, _report(path, "unsupported", False, error="unsupported prose format")
+        if not path.exists():
+            return None, _report(path, "missing", False, error="file does not exist")
+        if path.is_dir():
+            return None, _report(path, "failed", False, error="path is a directory")
         if path.stat().st_size > MAX_BYTES:
-            return None
+            return None, _report(path, "too_large", False, error="file exceeds extraction size limit")
         raw = path.read_bytes()
-    except Exception:
-        return None
+    except OSError as exc:
+        return None, _report(path, "failed", False, error=f"{type(exc).__name__}: {exc}")
     decoded = to_prose(_decode(raw), suffix)
-    if suffix in {'.md', '.markdown', '.mdx'}:
-        return decoded
-    return prose_lines(decoded)
+    text = decoded if suffix in {'.md', '.markdown', '.mdx'} else prose_lines(decoded)
+    status = "ok" if text.strip() else "empty"
+    return text, _report(path, status, True, extractor="text")
+
+
+def read(path: Path) -> Optional[str]:
+    """The file's prose, or None when there is nothing to judge."""
+    text, _status = read_with_status(path)
+    return text
+
+
+read_status = read_with_status
 
 
 def _decode(raw: bytes) -> str:
@@ -181,21 +207,98 @@ def _strip_indented_blocks(text: str) -> str:
     return "\n".join(out)
 
 
-def pdf_text(path: Path) -> str:
-    """Text from a PDF's content streams, using only the standard library.
+try:
+    from pypdf import PdfReader as _DEFAULT_PDFREADER
+except Exception:  # The host interpreter may ship without the packaged reader.
+    _DEFAULT_PDFREADER = None
+PdfReader = _DEFAULT_PDFREADER
 
-    Covers what generated documents use: uncompressed and Flate streams with
-    ``Tj`` and ``TJ`` operators. A scanned page carries no text at all and
-    returns "", which the caller treats as nothing to judge.
-    """
+
+def _pypdf_available() -> Any:
+    """The packaged ``pypdf`` reader when this interpreter ships one."""
+    if PdfReader is not _DEFAULT_PDFREADER:
+        return PdfReader
     try:
-        if path.stat().st_size > MAX_BYTES:
-            return ''
-        raw = path.read_bytes()
+        from pypdf import PdfReader as current
     except Exception:
-        return ""
+        return None
+    return current
+
+
+def _bounded(text: str) -> str:
+    if len(text) <= MAX_BYTES:
+        return text
+    return text[:MAX_BYTES]
+
+
+def _read_pdf(path: Path) -> Tuple[Optional[str], Dict[str, Any]]:
+    try:
+        if not path.exists():
+            return None, _report(path, "missing", False, error="file does not exist")
+        if path.is_dir():
+            return None, _report(path, "failed", False, error="path is a directory")
+        if path.stat().st_size > MAX_BYTES:
+            return None, _report(path, "too_large", False, error="file exceeds extraction size limit")
+        raw = path.read_bytes()
+    except OSError as exc:
+        return None, _report(path, "failed", False, error=f"{type(exc).__name__}: {exc}")
     if b"%PDF" not in raw[:1024]:
-        return ""
+        return None, _report(path, "failed", False, extractor=None, error="not a PDF document")
+
+    reader_class = _pypdf_available()
+    pypdf_error: Optional[str] = None
+    pypdf_empty = False
+    if reader_class is not None:
+        try:
+            reader = reader_class(io.BytesIO(raw), strict=False)
+            if getattr(reader, "is_encrypted", False):
+                try:
+                    reader.decrypt("")
+                except Exception:
+                    pass
+            pieces = []
+            total = 0
+            for page in reader.pages:
+                value = page.extract_text() or ""
+                total += len(value.encode("utf-8", "replace"))
+                if total > MAX_BYTES:
+                    return None, _report(path, "too_large", False, extractor="pypdf",
+                                         error="PDF text exceeds extraction size limit")
+                pieces.append(value)
+            text = _bounded("\n".join(pieces).strip())
+            if text:
+                return text, _report(path, "ok", True, extractor="pypdf")
+            pypdf_empty = True
+        except Exception as exc:
+            pypdf_error = f"{type(exc).__name__}: {exc}"
+
+    fallback = _pdf_text_stdlib(raw)
+    if fallback.strip():
+        return prose_lines(fallback) or None, _report(path, "ok", True, extractor="stdlib")
+    if pypdf_empty:
+        return None, _report(path, "empty", True, extractor="pypdf")
+    if pypdf_error is not None:
+        # A minimal hand-built PDF can lack the xref table pypdf requires yet
+        # still be a valid page-bearing document with no text at all.
+        if b"%%EOF" in raw and b"/Page" in raw:
+            return None, _report(path, "empty", True, extractor="stdlib")
+        return None, _report(path, "failed", False, extractor=None, error=pypdf_error)
+    return None, _report(path, "empty", True, extractor="stdlib")
+
+
+def pdf_text(path: Path) -> str:
+    """Text from a PDF's content streams.
+
+    Uses the packaged ``pypdf`` when importable and falls back to a stdlib
+    reader for simple Flate/uncompressed ``Tj``/``TJ`` streams. A scanned page
+    carries no text at all and returns "", which the caller treats as nothing
+    to judge.
+    """
+    text, _status = _read_pdf(Path(path))
+    return text or ""
+
+
+def _pdf_text_stdlib(raw: bytes) -> str:
     pieces: list[str] = []
     total = 0
     for block in _PDF_OBJECT.findall(raw):

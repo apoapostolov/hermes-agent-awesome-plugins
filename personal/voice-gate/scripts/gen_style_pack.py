@@ -145,6 +145,32 @@ def _existence(level: str, message: str, values: List[str], scope: str) -> str:
     )
 
 
+def vale_rule_families(rules_module: Any) -> Dict[str, tuple]:
+    """Rule-file stem -> engine families for the pack this script generates.
+
+    The runtime policy compiler keeps the same mapping in coverage.py; tests
+    compare both so a renamed or new generated rule cannot drift silently.
+    """
+    out: Dict[str, tuple] = {
+        Path(filename).stem: (family,)
+        for family, filename, _level, _message, _scope in PACK
+    }
+    shape_families = {'WhOpener.yml': 'wh_openers', 'HedgeStack.yml': 'hedge_stacked',
+                      'FutureNarrative.yml': 'future_narrative', 'NumberedList.yml': 'number_inflation',
+                      'Hashtags.yml': 'hashtag_stuffing', 'Compression.yml': 'over_compression',
+                      'ToolFingerprint.yml': 'tool_fingerprints', 'AssistantResidue.yml': 'assistant_residue',
+                      'TemplateResidue.yml': 'template_residue'}
+    for filename, _level, _message, _token in SHAPES:
+        out[Path(filename).stem] = (shape_families.get(filename, Path(filename).stem),)
+    out['NegationTriad'] = ('negation_triads',)
+    for key, spec in rules_module.mechanics.SPECS.items():
+        if spec[2]:
+            out[key] = (key,)
+    for band in rules_module.mechanics.vocabulary():
+        out[band] = (band,)
+    return out
+
+
 def build(rules_module: Any) -> Dict[Path, str]:
     out: Dict[Path, str] = {}
     for family, filename, level, message, scope in PACK:

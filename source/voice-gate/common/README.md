@@ -18,13 +18,17 @@ Markdown, plain text, reStructuredText, AsciiDoc, Org, LaTeX, HTML, and simple t
 
 ## Settings
 
-![Voice Gate settings with review controls and a five-row file exceptions editor](docs/settings.png)
+![Voice Gate settings](docs/settings.png)
+
+The screenshot shows the earlier settings layout; Quiet mode, Scheduled and headless runs, and the multiline allowlist are described below.
 
 <!-- @if public -->
-Personal edition shown. The public edition omits the Writing profile field, the writing-profile tools and builder skill, the scheduled-run mode, and personal agent switches.
+Personal edition shown. The public edition omits the Writing profile field, the `voice_gate_profile` and `voice_gate_learn` tools, the voice-profile-builder skill, the scheduled-run mode, the personal agent switches, and local diagnostics.
 <!-- @endif -->
 
 Open Settings, Plugins, Voice Gate. Everyday review settings and file exceptions stay visible. Vale, agents, and individual checks sit in collapsed sections; Advanced rules groups the checks by purpose. Settings are saved for the profile named on the page through the host's plugin settings scope, and the page reloads when Hermes broadcasts its settings-changed event. Loading uses the Desktop query cache, so repeated mounts share one request; a failed load shows an error state with Try again.
+
+Voice Gate contributes no status-bar surface; its only desktop surface is the settings page. The redesign caveat is that status-bar items have no strip in the redesigned shell and appear only in its rail's System popover in Advanced mode, so Voice Gate has no status-bar presence in either shell. The page's copy follows the redesign's Agents and Routines labels.
 
 Prose em dashes are flagged by default. A bullet label separator such as `- Status — Ready` is formatting and remains allowed. A Markdown table with its delimiter row is protected, so its cells are not scanned; a lone line with pipes is still prose. This avoids a finding that requires an edit the review would refuse. A prose sentence in a bullet still follows the prose policy. Code, quotes, and literal examples remain protected.
 
@@ -93,5 +97,5 @@ Backend events are JSON Lines in `<HERMES_HOME>/logs/voice-gate/events.jsonl`. O
 
 Settings load and save timing is kept separately in Hermes Desktop local storage under `voice-gate.personal.settings-diagnostics.v1`, with at most 128 events and 64 KiB. These records include request duration, errors, repeated loads, and form readiness without setting values. They can be inspected in Desktop developer tools with `JSON.parse(localStorage.getItem('voice-gate.personal.settings-diagnostics.v1') || '[]')`. Remove that key to clear the settings history. Backend files can be deleted while Hermes is stopped; they are recreated on the next event. Restart Hermes after updating to activate backend logging.
 <!-- @else -->
-The public edition uses the built-in rules and does not register personal-profile inspection, learning, or the profile-builder skill. Both editions share the checker, contextual review, Vale pack, and settings implementation.
+The public edition uses the built-in rules and does not register personal-profile inspection or learning, the voice-profile-builder skill, or local diagnostics. Both editions share the checker, contextual review, Vale pack, and settings implementation.
 <!-- @endif -->
