@@ -1,3 +1,9 @@
+## [catalog-redesign 1.0.23] - 2026-12-20
+
+### Fixed
+
+- **catalog-redesign:** When an icon scan fails, the catalog page now shows a plain "Icon scan failed" message with an empty icon list instead of a raw technical error. The full detail goes to the Hermes log, and the rest of the page keeps working in both the personal and public editions.
+
 ## [catalog-redesign 1.0.22] - 2026-12-19
 
 ### Fixed
