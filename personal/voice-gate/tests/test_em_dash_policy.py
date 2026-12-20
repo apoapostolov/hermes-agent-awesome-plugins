@@ -57,6 +57,23 @@ class EmDashPolicy(unittest.TestCase):
         prose = 'The request failed — retry it.\n'
         self.assertEqual(gate.rules.lint(prose, POLICY)['tells']['em_dashes']['count'], 1)
 
+    def test_heading_dashes_do_not_block_review(self):
+        before = (
+            '# plata — economía personal — de Matías\n\n'
+            'Some plain prose that clears the word floor with no other tell.\n'
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'REPORT.md'
+            path.write_text(before, encoding='utf-8')
+            result = gate.rules.lint(gate.extract.read(path) or '', POLICY, str(path))
+            self.assertEqual(result['tells']['em_dashes']['count'], 0)
+            self.assertEqual(gate.rules.gate_findings(result, POLICY, str(path)), [])
+        # The preservation guard stays intact; the scan must stop forcing an edit.
+        after = before.replace(' — ', ': ')
+        self.assertIn('headings', gate.editorial.preservation(before, after)['errors'])
+        prose = 'The request failed — retry it.\n'
+        self.assertEqual(gate.rules.lint(prose, POLICY)['tells']['em_dashes']['count'], 1)
+
     def test_explicit_policy_survives_register_relaxation(self):
         for context in ('docs', 'technical-blog', 'casual', 'linkedin'):
             profile = {**POLICY, 'context': context}

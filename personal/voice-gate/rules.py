@@ -415,21 +415,17 @@ def _present(haystack: str, needles: Iterable[str]) -> List[str]:
 
 
 def _prose_em_dashes(text: str) -> Dict[str, Any]:
-    """Keep a bullet's first spaced separator; table rows are masked before this scan.
+    """Keep a bullet's first spaced separator; tables and headings are masked before this scan.
 
-    Further dashes in the item's body still count. Prose outside tables keeps
-    the explicit house rule without forcing an edit to protected table cells.
+    Further dashes in the item's body still count. Prose outside protected
+    spans keeps the explicit house rule without forcing an edit to material
+    the review guard forbids changing.
     """
     count = 0
     samples: List[str] = []
     for line in text.splitlines():
         if re.match(r'^#{1,6}\s+\[\d+(?:\.\d+){1,3}(?:[-+][\w.-]+)?\]\s+—\s+\d{4}-\d{2}-\d{2}\s*$', line):
             continue
-        if re.match(r'^#{1,6}\s+', line):
-            # A heading's first spaced separator is title punctuation, the same
-            # structural role a bullet's label separator plays below. Dashes
-            # further into the heading still count as prose.
-            line = re.sub(r'\s+—\s+', ' ', line, count=1)
         separator = _BULLET_SEPARATOR.match(line)
         sentence_label = separator and re.search(r'\b(?:is|are|was|were|has|have|had|will|would|should|can|could|did|does|must)\b', separator[0], re.I)
         body = line if sentence_label else _BULLET_SEPARATOR.sub(lambda match: match.group(0).replace("—", " "), line, count=1)
@@ -538,7 +534,7 @@ def lint(text: str, profile: Optional[Dict[str, Any]] = None, path: Any = None) 
     merged = merge(profile)
     rules = merged["rules"]
     raw = text
-    dash_text = sanitize.prose(raw, keep_tables=False, keep_headings=True)
+    dash_text = sanitize.prose(raw, keep_tables=False, keep_headings=False)
     headings = sanitize.prose(raw, keep_headings=True)
     text = _prose(raw)
     words = len(_WORD.findall(text))
