@@ -605,14 +605,14 @@ test('carry: a carried chip sends exactly itself', () => {
 test('carry: the X retires a proposal and a reload does not bring it back', () => {
   const s = 'carry-x'
   render(register({ attrs: { carry: '1', q1: 'A', q2: 'B' }, sessionId: s, source: 'x1' }))
-  const el = render(register({ attrs: { carry: '1' }, sessionId: s, source: 'x2' }))
+  const el = render(register({ attrs: { carry: '1', carrymax: '8' }, sessionId: s, source: 'x2' }))
   staleDismiss(staleRows(el)[0]).props.onClick()
-  const after = render(register({ attrs: { carry: '1' }, sessionId: s, source: 'x3' }))
+  const after = render(register({ attrs: { carry: '1', carrymax: '8' }, sessionId: s, source: 'x3' }))
   assert.deepEqual(staleLabels(after), ['B'], 'the dismissed one is gone')
   /* A reload re-mounts the original reply, which re-registers its own chips.
      The tombstone is what stops the dismissed chip coming back. */
   render(register({ attrs: { carry: '1', q1: 'A', q2: 'B' }, sessionId: s, source: 'x1' }))
-  const reloaded = render(register({ attrs: { carry: '1' }, sessionId: s, source: 'x4' }))
+  const reloaded = render(register({ attrs: { carry: '1', carrymax: '8' }, sessionId: s, source: 'x4' }))
   assert.deepEqual(staleLabels(reloaded), ['B'], 're-registering does not resurrect it')
 })
 
@@ -753,23 +753,28 @@ test('carry: once everything is recommended the oldest recommended retires', () 
   assert.equal(labels[0], 'Option 22')
 })
 
-test('carry: unanswered work retires by age, recommendations last longer', () => {
+test('carry: the default carries two prompts and retires older work', () => {
   const s = 'carry-age-retire'
-  for (let i = 1; i <= 10; i += 1) {
+  for (let i = 1; i <= 5; i += 1) {
     render(register({
       attrs: { carry: '1', q1: 'Reply ' + i, rec: i === 1 ? '1' : '' },
       sessionId: s,
       source: 'age-' + i,
     }))
   }
-  let el = render(register({ attrs: { carry: '1' }, sessionId: s, source: 'age-show' }))
-  olderButton(el).props.onClick()
-  el = render(register({ attrs: { carry: '1' }, sessionId: s, source: 'age-show' }))
+  const el = render(register({ attrs: { carry: '1' }, sessionId: s, source: 'age-show' }))
   const labels = staleRows(el).map((row) => label(staleButton(row)))
-  assert.ok(labels.includes('Reply 1'), 'a recommended first reply survives ten replies')
-  assert.ok(!labels.includes('Reply 2'), 'ordinary older work retires')
-  assert.ok(!labels.includes('Reply 3'))
-  assert.ok(labels.includes('Reply 4'))
+  assert.deepEqual(labels, ['Reply 5', 'Reply 4'], 'age 2 is the oldest kept')
+  assert.ok(!labels.includes('Reply 1'), 'a recommendation does not outlive the setting')
+})
+
+test('carry: carrymax overrides the default maximum', () => {
+  const s = 'carry-max-override'
+  for (let i = 1; i <= 4; i += 1) {
+    render(register({ attrs: { carry: '1', q1: 'Option ' + i }, sessionId: s, source: 'mo-' + i }))
+  }
+  const el = render(register({ attrs: { carry: '1', carrymax: '1' }, sessionId: s, source: 'mo-show' }))
+  assert.deepEqual(staleLabels(el), ['Option 4'], 'only the previous reply is carried')
 })
 
 test('carry: the youngest reply sits on top and the oldest sinks to the bottom', () => {
@@ -778,7 +783,7 @@ test('carry: the youngest reply sits on top and the oldest sinks to the bottom',
   render(register({ attrs: { carry: '1' }, sessionId: s, source: 'r2' }))
   render(register({ attrs: { carry: '1', q1: 'Mid A' }, sessionId: s, source: 'r3' }))
   render(register({ attrs: { carry: '1' }, sessionId: s, source: 'r4' }))
-  const el = render(register({ attrs: { carry: '1', q1: 'Now A' }, sessionId: s, source: 'r5' }))
+  const el = render(register({ attrs: { carry: '1', carrymax: '8', q1: 'Now A' }, sessionId: s, source: 'r5' }))
   const rows = staleRows(el).map((row) => label(staleButton(row)))
   assert.deepEqual(rows, ['Mid A', 'Old A', 'Old B'], 'youngest reply first, oldest last, one reply in its own order')
   const ages = staleRows(el).map(ageText)

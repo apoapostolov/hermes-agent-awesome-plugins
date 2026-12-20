@@ -79,6 +79,7 @@ SETTING = "auto_offers"
 RECOMMEND_SETTING = "auto_recommend"
 ACCENT_SETTING = "accent_recommended"
 CARRY_SETTING = "carry_over"
+CARRY_MAX_AGE_SETTING = "carry_max_age"
 STEER_SETTING = "send_as_steer"
 RISK_SETTING = "flag_risky"
 PROCEED_SETTING = "auto_proceed"
@@ -316,6 +317,7 @@ def register(ctx) -> None:
             carry = bool(ctx.get_config(CARRY_SETTING, False))
         except Exception:
             carry = False
+        carry_max_age = _config(ctx, CARRY_MAX_AGE_SETTING, 2)
         try:
             steer = bool(ctx.get_config(STEER_SETTING, False))
         except Exception:
@@ -367,7 +369,7 @@ def register(ctx) -> None:
         if steer:
             changed = stamp_steer(changed)
         if carry:
-            changed = stamp_carry(changed, platform=platform)
+            changed = stamp_carry(changed, platform=platform, max_age=carry_max_age)
         else:
             changed = strip_carry(changed)
         # No written or registered chips means the reply may still be waiting on a

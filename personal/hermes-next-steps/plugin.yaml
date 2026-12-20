@@ -74,6 +74,14 @@ config_schema:
     label: Carry unanswered options forward
     description: >
       Lists the five newest unanswered options under each reply with an age label and an X to drop
-      them; older ones sit behind a collapsed row. The stored queue caps at twelve and ordinary
-      proposals retire after eight replies, recommended ones after twenty. Off by default; it adds
-      an empty chip block to replies that offer nothing.
+      them; older ones sit behind a collapsed row. The stored queue caps at twelve, and prompt age
+      is capped by Maximum prompt age to carry. Off by default; it adds an empty chip block to
+      replies that offer nothing.
+  carry_max_age:
+    type: int
+    default: 2
+    label: Maximum prompt age to carry
+    description: >
+      Unanswered options stop being carried once they are older than this many prompts. Default 2,
+      so the previous two replies stay visible and anything older retires. Recommended options
+      obey the same limit. Values below 1 or above 12 are clamped.

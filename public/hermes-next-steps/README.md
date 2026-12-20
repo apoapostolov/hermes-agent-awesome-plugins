@@ -51,7 +51,7 @@
 
 ### Carry and steer
 
-- Pick up what earlier replies left unanswered. With carry on, every reply shows the five newest unanswered options first, each with how many replies back it was offered and an X to drop it; the rest sit behind an `+N older proposals` row, the stored queue caps at twelve, and ordinary proposals retire after eight replies while recommended ones last twenty.
+- Pick up what earlier replies left unanswered. With carry on, every reply shows the five newest unanswered options first, each with how many replies back it was offered and an X to drop it; the rest sit behind an `+N older proposals` row, and the stored queue caps at twelve. **Maximum prompt age to carry** retires anything older than two prompts by default, recommended options included.
 - Answer mid-turn. A step clicked while a turn is working joins the queue as the next turn; with steer on it also reaches the live turn so the text lands mid-request, and a refused steer still becomes that queued turn. **Steer** makes that choice per click: on a busy chat it addresses the live turn and never falls back to the queue, warning you instead if the turn refuses it so the block stays unsent and can be retried. On an idle chat the button is hidden; **Send** starts the normal turn.
 
 ### Grill a decision
@@ -77,6 +77,7 @@ Open Settings, Plugins, Next Steps.
 | Accent the recommended options | on | Keeps the accent tint on a recommended chip that is not ticked. |
 | Mark risky options | off | Adds the amber RISKY pill to options that could damage something. |
 | Carry unanswered options forward | off | Lists earlier replies' unanswered options under every reply, youngest first. |
+| Maximum prompt age to carry | 2 | Retires carried options older than this many prompts; recommended options obey the same limit. |
 | Send a chip result as a steer | off | Makes **Send** try the live turn first when the chat is busy, with the queue as its fallback. The separate **Steer** button is always available and never falls back. |
 | Turn a written offer into options | off | Rewrites a closing offer written in prose into the same row before the reply is stored. |
 

@@ -155,8 +155,7 @@ const CARRY_LIMIT = 12
    without a click; older rows collapse behind one toggle. Age retirement uses
    the reply numbers already stored, so no extra field is needed. */
 const CARRY_VISIBLE = 5
-const CARRY_RETIRE_REPLIES = 8
-const CARRY_RETIRE_RECOMMENDED = 20
+const CARRY_MAX_AGE_DEFAULT = 2
 const carryStates = new Map()
 function pruneCarryStates() {
   if (carryStates.size <= 16) return
@@ -431,19 +430,19 @@ function clearCarried(sessionId, keepKey) {
 
 /* What this block draws as carried: everything still unanswered that it did not
    offer itself, oldest first, each with the number of the reply that offered it. */
-function staleFor(sessionId, blockKey) {
+function staleFor(sessionId, blockKey, maxAge) {
   const state = carryState(sessionId)
   const currentN = state.blocks[blockKey] || state.next || 0
+  const limit = Number.isInteger(maxAge) ? maxAge : CARRY_MAX_AGE_DEFAULT
   /* The youngest reply's proposals sit on top and the oldest sink to the bottom, so the
      row reads as a queue that empties downward as you work. Chips from the same reply keep
-     the order they were offered in. Unanswered work retires by reply age; a recommended
-     step is given longer because the classifier said it was worth doing. */
+     the order they were offered in. Unanswered work retires once it is older than the
+     configured prompt age, recommendations included. */
   return state.entries
     .filter(function (e) {
       if (e.gone || e.key === blockKey) return false
       const age = currentN - (typeof e.n === 'number' ? e.n : currentN)
-      const limit = e.rec === true ? CARRY_RETIRE_RECOMMENDED : CARRY_RETIRE_REPLIES
-      return age < limit
+      return age >= 0 && age <= limit
     })
     .sort(function (a, b) {
       return (b.n || 0) - (a.n || 0) || (a.i || 0) - (b.i || 0)
@@ -528,6 +527,16 @@ function attr(attrs, name, authored) {
     if (key && typeof attrs[key] === 'string') return attrs[key]
   }
   return ''
+}
+
+/* carrymax is stamped by the agent half, which is the only side that can read
+   plugin settings. A directive without it keeps the two-prompt default; junk and
+   out-of-range values fall back to that rather than carrying forever. */
+function carryMaxAge(attrs) {
+  const raw = attr(attrs, 'carrymax')
+  const n = parseInt(String(raw), 10)
+  if (!Number.isFinite(n)) return CARRY_MAX_AGE_DEFAULT
+  return Math.min(Math.max(n, 1), 12)
 }
 
 /* accent="0" drops the recommended tint. Absent means on: the agent half only
@@ -1484,6 +1493,7 @@ function Chips(props) {
     (typeof attrs.sid === 'string' && attrs.sid ? attrs.sid : '') ||
     (typeof sessionId === 'string' && sessionId ? sessionId : '')
   const carryOn = isOn(attrs.carry) && carrySession !== '' && !answerOn
+  const carryAge = carryOn ? carryMaxAge(attrs) : CARRY_MAX_AGE_DEFAULT
   /* steer="1": the setting asks for a chip's text to reach the live turn instead
      of queueing behind it. */
   const steerOn = isOn(attrs.steer)
@@ -1555,7 +1565,7 @@ function normalizeSubtitle(text) {
   /* The single-select mark, read from the store the chips render from, so the
      Confirm button and the ticked chip can never disagree. */
   const chosen = multi ? null : snapshot(groupKey)
-  const staleAll = carryOn ? staleFor(carrySession, groupKey) : []
+  const staleAll = carryOn ? staleFor(carrySession, groupKey, carryAge) : []
   const stale = showOlder ? staleAll : staleAll.slice(0, CARRY_VISIBLE)
   const staleHidden = staleAll.length - stale.length
   /* A reply that proposes nothing still has a block when carry is on, because

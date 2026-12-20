@@ -495,6 +495,7 @@ _BODY_DROP_ORDER = (
     "alt",
     "rec",
     "risky",
+    "carrymax",
     "carry",
     "steer",
     "accent",
@@ -644,7 +645,7 @@ def _without_carry(match: "re.Match[str]") -> str:
     removed = False
     for attr in _DIRECTIVE_ATTR_RE.finditer(body):
         kept.append(body[pos:attr.start()])
-        if attr.group(2) == "carry":
+        if attr.group(2) in ("carry", "carrymax"):
             removed = True
         else:
             kept.append(attr.group(0))
@@ -998,17 +999,19 @@ def stamp_session(text: str, session: str = "") -> str:
         return text
 
 
-def stamp_carry(text: str, platform: str = "") -> str:
+def stamp_carry(text: str, platform: str = "", max_age: int = 2) -> str:
     """Mark the reply's chips as carry-over, or add one empty block where there is none.
 
     The renderer cannot read plugin settings, so the agent half decides and stamps
-    the attribute. Two shapes matter:
+    both attributes. ``carry="1"`` turns the queue on; ``carrymax="N"`` is the
+    maximum prompt age carried forward. Two shapes matter:
 
-    - a reply that proposes something keeps its own chips and gets ``carry="1"``, so
+    - a reply that proposes something keeps its own chips and gets both marks, so
       the block also draws whatever earlier replies left unanswered;
-    - a reply that proposes nothing gets one empty block, because the directive slot
-      is the only place a desktop plugin can draw. That empty block is what lets a
-      chip-less response 2 still show the three proposals response 1 left alone.
+    - a reply that proposes nothing gets one empty marked block, because the
+      directive slot is the only place a desktop plugin can draw. That empty block
+      is what lets a chip-less response 2 still show the three proposals response 1
+      left alone.
 
     Desktop only: on another surface the directive line would arrive as raw text.
     Idempotent, and it never touches prose beyond appending that one line.
@@ -1018,13 +1021,29 @@ def stamp_carry(text: str, platform: str = "") -> str:
     if str(platform or "").strip().lower() not in DRAWS:
         return text
     try:
+        age = int(max_age)
+    except (TypeError, ValueError):
+        age = 2
+    age = min(max(age, 1), 12)
+    mark = 'carry="1" carrymax="' + str(age) + '" '
+    try:
         if DIRECTIVE_RE.search(text):
-            if re.search(r"\bcarry\s*=", text):
-                return text
-            return _DIRECTIVE_BODY_RE.sub(
-                lambda m: m.group(1) + 'carry="1" ' + m.group(2) + m.group(3), text, count=1
-            )
-        return text.rstrip() + '\n\n::nextsteps{carry="1"}'
+            def one(match: "re.Match[str]") -> str:
+                body = match.group(2)
+                if re.search(r"\bcarry\s*=", body):
+                    if re.search(r"\bcarrymax\s*=", body):
+                        body = re.sub(
+                            r'\bcarrymax\s*=\s*"[^"]*"',
+                            'carrymax="' + str(age) + '"',
+                            body,
+                            count=1,
+                        )
+                        return match.group(1) + body + match.group(3)
+                    return match.group(1) + 'carrymax="' + str(age) + '" ' + body + match.group(3)
+                return match.group(1) + mark + body + match.group(3)
+
+            return _DIRECTIVE_BODY_RE.sub(one, text, count=1)
+        return text.rstrip() + '\n\n::nextsteps{' + mark.rstrip() + '}'
     except Exception:  # a hook must never break a reply
         return text
 

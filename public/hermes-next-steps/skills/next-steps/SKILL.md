@@ -44,6 +44,7 @@ All attributes are ASCII keys, written inside the one brace pair. Values are in 
 | `rec="1,3"` | Classifier's picks, from `next_steps_recommend`. Never write a guessed `rec` or a printed tool call. |
 | `risky="2"` | Options the classifier marked as damaging. Classifier output only. |
 | `carry="1"` | Re-offer earlier unanswered options from this chat. |
+| `carrymax="2"` | Stamped by the agent half from the maximum-prompt-age setting. Do not author it by hand. |
 | `steer="1"` | Make Send target the running turn. The separate Steer button needs no flag. |
 | `answer="1"` | Checkbox and reply field per option, for a reply that asks several questions. Sends `N. question: answer` lines. |
 | `proceed="1"` | One confirmation chip for unfinished work waiting on a bare yes, with Request Alternative. |

@@ -267,12 +267,24 @@ class RecommendRegistrationTest(unittest.TestCase):
         hook = ctx.hooks["transform_llm_output"]
         self.assertEqual(
             hook(response_text='::nextsteps{q1="A"}', platform="local"),
-            '::nextsteps{carry="1" q1="A"}',
+            '::nextsteps{carry="1" carrymax="2" q1="A"}',
         )
         self.assertEqual(
             hook(response_text="Nothing to offer.", platform="local"),
-            'Nothing to offer.\n\n::nextsteps{carry="1"}',
+            'Nothing to offer.\n\n::nextsteps{carry="1" carrymax="2"}',
         )
+
+    def test_carry_max_age_is_declared_in_the_manifest(self):
+        text = (ROOT / "plugin.yaml").read_text(encoding="utf-8")
+        self.assertIn("  carry_max_age:\n    type: int\n    default: 2", text)
+        self.assertIn("Maximum prompt age to carry", text)
+
+    def test_carry_max_age_setting_is_applied(self):
+        ctx = FakeCtx({"carry_over": True, "carry_max_age": 4})
+        plugin.register(ctx)
+        hook = ctx.hooks["transform_llm_output"]
+        out = hook(response_text="Nothing to offer.", platform="local")
+        self.assertIn('carrymax="4"', out)
 
     def test_carry_over_is_off_by_default(self):
         ctx = FakeCtx()
@@ -293,7 +305,7 @@ class RecommendRegistrationTest(unittest.TestCase):
         plugin.register(ctx)
         hook = ctx.hooks["transform_llm_output"]
         out = hook(response_text=OFFER, platform="local")
-        self.assertEqual(out, 'Branch is pushed.\n\n::nextsteps{carry="1" q1="Open the PR"}')
+        self.assertEqual(out, 'Branch is pushed.\n\n::nextsteps{carry="1" carrymax="2" q1="Open the PR"}')
 
     def test_carry_over_also_ships_with_the_accent_off(self):
         # Two independent jobs on one hook: turning the accent off must not stop
