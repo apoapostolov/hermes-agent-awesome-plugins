@@ -2,7 +2,7 @@
 
 ### Added
 
-- **hermes-next-steps:** A `carry_max_age` setting caps how many prompts old a carried option may be. It defaults to 2, clamps to 1–12, and applies to recommended options too.
+- **hermes-next-steps:** A `carry_max_age` setting caps how many prompts old a carried option may be. It starts at 2, clamps to 1–12, and applies to recommended options too.
 
 ### Changed
 
@@ -896,7 +896,7 @@ Both standalone editions carry these features. Catalog admission remains blocked
 ### Added
 
 - Every plugin in this repository now carries its product name in the manifest, so Capabilities and the Settings page read the same words as the README instead of a slug: Better Capabilities, Better Session Appearance, CDP Manager, Drag to Pin Session, Jev Routing, Intelligent Tool Break, Iteration Budget Meter, Memory Review, Opaque Composer, Prompt Enhance, Provider Status, Reasoning Switch, Reddit, RSS Reader, Scroll on Switch, Session Retitler, Sidebar Manager and Vercel Agent Desktop Support. The manifest name is the plugin id, so `plugins.entries.<id>`, `plugins.enabled` and the settings route move with it; existing installs keep their settings after the key is moved, and the four plugins that store state in `ctx.storage` carry a one-time copy from the old namespace in their personal edition. Directories, catalog entries and install commands keep their slugs, which the catalog matches through its install sidecar. `hermes plugins doctor` wants the path for any of them.
-- **better-capabilities:** version `1.1.0`. Replaces the 1.0.0 design that painted delete and package controls into the Capabilities page. The plugin now owns a page under Settings ▸ Plugins with an overview, **Skills** and **Presets**: filter skills, flip them on or off, read the other markdown files in a skill folder, package a folder as a zip, reveal it, delete it to the Recycle Bin (or to a moved-aside folder when the bin is unavailable), and save, apply, overwrite, rename, reorder or delete on/off presets for skills, toolsets and agent plugins, per profile. Presets are snapshotted and applied through `host.skills`, `host.toolsets` and the `plugins.manage` RPC instead of core modules. The personal edition also carries two glyphs on the Capabilities nav row — this profile's Skills editor, and a picker that splits profiles by Skills and by Plugins — plus the `/preset` chat command. The listed edition now exists at `public/better-capabilities` and drops both of those: the command needs core capability-state modules, and the glyphs inject app markup. `LIMITATIONS.md` records each cut and why.
+- **better-capabilities:** version `1.1.0`. Replaces the 1.0.0 design that painted delete and package controls into the Capabilities page. The plugin now owns a page under Settings ▸ Plugins with an overview, **Skills** and **Presets**: filter skills, flip them on or off, read the other markdown files in a skill folder, package a folder as a zip, reveal it, delete it to the Recycle Bin (or to a moved-aside folder when the bin is unavailable), and save, apply, overwrite, rename, reorder or delete on/off presets for skills, toolsets and agent plugins, per profile. Presets are snapshotted and applied through `host.skills`, `host.toolsets` and the `plugins.manage` RPC instead of core modules. The personal edition also carries two glyphs on the Capabilities nav row: this profile's Skills editor and a picker that splits profiles by Skills and by Plugins, plus the `/preset` chat command. The listed edition now exists at `public/better-capabilities` and drops both of those: the command needs core capability-state modules, and the glyphs inject app markup. `LIMITATIONS.md` records each cut and why.
 - hermes-jev-routing. Every model carries a reasoning flag from the host's capability table, so a row asking for a thinking level on a model without one is visible rather than silently clamped.
 
 ### Changed
@@ -1316,7 +1316,7 @@ The chip shows the session's cumulative totals; the per-turn readout stays in th
 
 ### Added
 
-- Both editions: the chip shows `N turns · M steps` for the focused session — user rows and assistant rows in the durable display transcript, the same counters the CLI bar keeps. Totals load lazily via `session.resume`, survive app restarts and compaction rotations, and the step count animates live while a turn runs.
+- Both editions: the chip shows `N turns · M steps` for the focused session: user rows and assistant rows in the durable display transcript, the same counters the CLI bar keeps. Totals load lazily via `session.resume`, survive app restarts and compaction rotations, and the step count animates live while a turn runs.
 - The popover carries the session totals above the existing per-turn readout and request stats.
 
 ### Changed

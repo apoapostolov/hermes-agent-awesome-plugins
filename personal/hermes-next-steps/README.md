@@ -51,7 +51,7 @@
 
 ### Carry and steer
 
-- Pick up what earlier replies left unanswered. With carry on, every reply shows the five newest unanswered options first, each with how many replies back it was offered and an X to drop it; the rest sit behind an `+N older proposals` row, and the stored queue caps at twelve. By default, anything older than two prompts retires, recommended options included. A label jumps back to the reply that offered it.
+- Pick up what earlier replies left unanswered. With carry on, every reply shows the five newest unanswered options first, each with how many replies back it was offered and an X to drop it; the rest sit behind an `+N older proposals` row, and the stored queue caps at twelve. The value starts at two prompts, so anything older retires, recommended options included. A label jumps back to the reply that offered it.
 - Answer mid-turn. A step clicked while a turn is working joins the queue as the next turn; with steer on it also reaches the live turn so the text lands mid-request, and a refused steer still becomes that queued turn. **Steer** makes that choice per click: on a busy chat it addresses the live turn and never falls back to the queue, warning you instead if the turn refuses it so the block stays unsent and can be retried. On an idle chat the button is hidden; **Send** starts the normal turn.
 
 ### Grill a decision
