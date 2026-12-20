@@ -20,8 +20,6 @@ Markdown, plain text, reStructuredText, AsciiDoc, Org, LaTeX, HTML, and simple t
 
 ![Voice Gate settings](docs/settings.png)
 
-The screenshot shows the earlier settings layout; Quiet mode, Scheduled and headless runs, and the multiline allowlist are described below.
-
 <!-- @if public -->
 Personal edition shown. The public edition omits the Writing profile field, the `voice_gate_profile` and `voice_gate_learn` tools, the voice-profile-builder skill, the scheduled-run mode, the personal agent switches, and local diagnostics.
 <!-- @endif -->

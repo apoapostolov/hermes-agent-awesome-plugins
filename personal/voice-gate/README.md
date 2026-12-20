@@ -20,8 +20,6 @@ Markdown, plain text, reStructuredText, AsciiDoc, Org, LaTeX, HTML, and simple t
 
 ![Voice Gate settings](docs/settings.png)
 
-The screenshot shows the earlier settings layout; Quiet mode, Scheduled and headless runs, and the multiline allowlist are described below.
-
 
 Open Settings, Plugins, Voice Gate. Everyday review settings and file exceptions stay visible. Vale, agents, and individual checks sit in collapsed sections; Advanced rules groups the checks by purpose. Settings are saved for the profile named on the page through the host's plugin settings scope, and the page reloads when Hermes broadcasts its settings-changed event. Loading uses the Desktop query cache, so repeated mounts share one request; a failed load shows an error state with Try again.
 
