@@ -1,0 +1,7 @@
+extends: existence
+message: "Numbered-list inflation: 'three key takeaways'."
+level: warning
+scope: sentence
+nonword: true
+tokens:
+  - "\\b(?:three|four|five|six|seven|eight|nine|ten)\\s+(?:key\\s+|main\\s+|simple\\s+|little\\s+)?(?:things|ways|takeaways|lessons|steps|reasons|tips|rules|habits|signs|mistakes|questions|secrets)\\b"

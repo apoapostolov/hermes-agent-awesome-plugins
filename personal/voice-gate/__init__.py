@@ -22,7 +22,41 @@ from . import vale
 from . import editorial
 from . import model_review
 from . import coverage
-from . import diagnostics
+
+try:
+    from . import diagnostics
+except ImportError:  # The public edition omits the personal diagnostic sink.
+    class _DiagnosticsCompat:
+        MAX_BYTES = 0
+        BACKUPS = 0
+
+        @staticmethod
+        def traced(*_args: Any, **_kwargs: Any):
+            def decorate(fn: Any) -> Any:
+                return fn
+            return decorate
+
+        @staticmethod
+        def emit(*_args: Any, **_kwargs: Any) -> None:
+            return None
+
+        @staticmethod
+        def identifier(_value: Any) -> None:
+            return None
+
+        @staticmethod
+        def file_id(_value: Any) -> None:
+            return None
+
+        @staticmethod
+        def summary(_payload: Any) -> Dict[str, Any]:
+            return {}
+
+        @staticmethod
+        def error_fields(_error: BaseException) -> Dict[str, Any]:
+            return {}
+
+    diagnostics = _DiagnosticsCompat()
 
 log = logging.getLogger(__name__)
 
@@ -116,14 +150,27 @@ def _plugin_name() -> str:
 
 
 def _root_settings() -> Dict[str, Any]:
-    """The plugin's settings as the install root holds them.
+    """The per-agent switches, read through the host's documented settings scope.
 
-    A settings page opened on the Herald scope writes Herald's own config, so
-    the per-bot switches are read from the file the default profile owns. The
-    host has no PyYAML in its process, and a plugin should not reach into the
-    host's own config reader, so this reads the flat ``apply_*`` scalars under
-    ``plugins.entries.<plugin>.settings`` by indentation.
+    Hermes 1.0.8 exposes ``ctx.get_config`` for the plugin entry the caller is
+    serving, so a settings page and the hook agree on one profile. The old flat
+    ``apply_*`` indentation reader stays as a fallback for the host shell or a
+    unit fixture that has no settings context yet.
     """
+    if _CTX is not None:
+        getter = getattr(_CTX, "get_config", None)
+        if callable(getter):
+            sentinel = object()
+            found: Dict[str, Any] = {}
+            for key in dict.fromkeys(BOT_FLAGS.values()):
+                try:
+                    value = getter(key, sentinel)
+                except Exception:
+                    continue
+                if value is not sentinel and value is not None:
+                    found[key] = value
+            if found:
+                return found
     home = _home()
     if home.parent.name == "profiles":
         home = home.parent.parent
@@ -267,6 +314,25 @@ def _silent_turn(value: Any) -> bool:
     return str(value or "").strip() == "[SILENT]"
 
 
+def _cron_execution_active() -> bool:
+    """Whether Hermes 1.0.8 reports a real cron run on this context.
+
+    The scheduler binds a context-local execution for the firing job. This is
+    the authoritative signal; the environment probe below stays for hosts
+    without the method and for headless runs the method does not cover.
+    """
+    if _CTX is None:
+        return False
+    checker = getattr(_CTX, "current_cron_execution", None)
+    if not callable(checker):
+        return False
+    try:
+        return checker() is not None
+    except Exception:
+        log.debug("voice-gate current_cron_execution probe failed", exc_info=True)
+        return False
+
+
 def _unattended_session(platform: Optional[str] = None) -> bool:
     """Cron and kanban turns have nobody who can answer a review nudge.
 
@@ -274,6 +340,9 @@ def _unattended_session(platform: Optional[str] = None) -> bool:
     run there is no agent turn worth spending: the findings go to the log and the run finishes
     with the answer it already had.
     """
+    if _cron_execution_active():
+        return True
+
     def read(name: str) -> str:
         try:
             from gateway.session_context import get_session_env
@@ -281,16 +350,7 @@ def _unattended_session(platform: Optional[str] = None) -> bool:
         except Exception:
             return str(os.environ.get(name, "") or "")
 
-    try:
-        from utils import is_truthy_value
-
-        def truthy(value: Any) -> bool:
-            return bool(is_truthy_value(value))
-    except Exception:
-        def truthy(value: Any) -> bool:
-            return str(value or "").strip().lower() in {"1", "true", "yes", "on"}
-
-    if truthy(read("HERMES_CRON_SESSION")):
+    if _truthy(read("HERMES_CRON_SESSION")):
         return True
     if read("HERMES_KANBAN_TASK").strip():
         return True
@@ -1095,7 +1155,7 @@ def _as_handler(fn, name: str):
 def register(ctx: Any) -> None:
     global _CTX, _OWNED_REVIEW_TASK
     _CTX = ctx
-    _diagnostic('plugin.register', edition='personal', max_log_bytes=diagnostics.MAX_BYTES,
+    _diagnostic('plugin.register', edition='personal' if PERSONAL_EDITION else 'public', max_log_bytes=diagnostics.MAX_BYTES,
                 backups=diagnostics.BACKUPS, bot=diagnostics.identifier(_current_profile()))
     _OWNED_REVIEW_TASK = False
     register_task = getattr(ctx, 'register_auxiliary_task', None)

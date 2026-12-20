@@ -3,29 +3,13 @@
     "Hermes",
     "Review changed documents."
   ],
-  "apply_herald": [
-    "Herald",
-    "Review changed documents."
-  ],
-  "apply_keeper": [
-    "Keeper",
-    "Review changed documents."
-  ],
-  "apply_steward": [
-    "Steward",
-    "Review changed documents."
-  ],
-  "apply_tinker": [
-    "Tinker",
-    "Review changed documents."
-  ],
   "mode": [
     "Review mode",
     "Ask once, allow two passes, or turn reviews off."
   ],
   "context": [
     "Writing context",
-    "Auto uses the file type."
+    "Auto uses your profile, then the file type."
   ],
   "no_prose_em_dash": [
     "Flag every prose em dash",

@@ -11,6 +11,7 @@ import json
 import logging
 import os
 import re
+import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -21,6 +22,41 @@ from . import vale
 from . import editorial
 from . import model_review
 from . import coverage
+
+try:
+    from . import diagnostics
+except ImportError:  # The public edition omits the personal diagnostic sink.
+    class _DiagnosticsCompat:
+        MAX_BYTES = 0
+        BACKUPS = 0
+
+        @staticmethod
+        def traced(*_args: Any, **_kwargs: Any):
+            def decorate(fn: Any) -> Any:
+                return fn
+            return decorate
+
+        @staticmethod
+        def emit(*_args: Any, **_kwargs: Any) -> None:
+            return None
+
+        @staticmethod
+        def identifier(_value: Any) -> None:
+            return None
+
+        @staticmethod
+        def file_id(_value: Any) -> None:
+            return None
+
+        @staticmethod
+        def summary(_payload: Any) -> Dict[str, Any]:
+            return {}
+
+        @staticmethod
+        def error_fields(_error: BaseException) -> Dict[str, Any]:
+            return {}
+
+    diagnostics = _DiagnosticsCompat()
 
 log = logging.getLogger(__name__)
 
@@ -114,14 +150,27 @@ def _plugin_name() -> str:
 
 
 def _root_settings() -> Dict[str, Any]:
-    """The plugin's settings as the install root holds them.
+    """The per-agent switches, read through the host's documented settings scope.
 
-    A settings page opened on the Herald scope writes Herald's own config, so
-    the per-bot switches are read from the file the default profile owns. The
-    host has no PyYAML in its process, and a plugin should not reach into the
-    host's own config reader, so this reads the flat ``apply_*`` scalars under
-    ``plugins.entries.<plugin>.settings`` by indentation.
+    Hermes 1.0.8 exposes ``ctx.get_config`` for the plugin entry the caller is
+    serving, so a settings page and the hook agree on one profile. The old flat
+    ``apply_*`` indentation reader stays as a fallback for the host shell or a
+    unit fixture that has no settings context yet.
     """
+    if _CTX is not None:
+        getter = getattr(_CTX, "get_config", None)
+        if callable(getter):
+            sentinel = object()
+            found: Dict[str, Any] = {}
+            for key in dict.fromkeys(BOT_FLAGS.values()):
+                try:
+                    value = getter(key, sentinel)
+                except Exception:
+                    continue
+                if value is not sentinel and value is not None:
+                    found[key] = value
+            if found:
+                return found
     home = _home()
     if home.parent.name == "profiles":
         home = home.parent.parent
@@ -216,6 +265,8 @@ def _loaded(target: str) -> Tuple[Dict[str, Any], Optional[Path], List[str]]:
         log.warning("voice-gate profile rejected; using base rules: %s", issues)
         data = {}
     _CACHE.update({"target": target, "stamp": stamp, "profile": data, "path": path, "issues": issues})
+    _diagnostic('profile.loaded', profile=diagnostics.identifier(path) if path else None,
+                issues_count=len(issues), fallback=bool(issues))
     return data, path, issues
 
 
@@ -251,6 +302,18 @@ def _min_words(data: Dict[str, Any]) -> int:
         return max(0, int((data.get("thresholds") or {}).get("min_words", rules.BASE_THRESHOLDS["min_words"])))
     except (TypeError, ValueError):
         return int(rules.BASE_THRESHOLDS["min_words"])
+
+
+def _silent_turn(value: Any) -> bool:
+    """A turn that answers with the delivery-suppression token has nothing to deliver.
+
+    Scheduled captures end with ``[SILENT]`` when there is nothing to say. Nudging one of those
+    into a review turn turns an intentionally empty delivery into a message in the inbox, so the
+    gate leaves that answer alone.
+    """
+    return str(value or "").strip() == "[SILENT]"
+
+
 
 
 def _resolve_path(raw: str) -> Optional[Path]:
@@ -295,7 +358,8 @@ def _message(found: List[Tuple[str, List[str]]], mode: str, name: str, note: str
 VALE_OFF = {"off", "skip", "no", "false", "0", ""}
 
 
-def _vale_advisory(paths: List[Path], active_families: Optional[set] = None) -> Optional[str]:
+def _vale_advisory(paths: List[Path], active_families: Optional[set] = None,
+                    quiet: bool = False) -> Optional[str]:
     """A second opinion from Vale, when it is installed and switched on.
 
     The pack under ``styles/`` is generated from the same families, so Vale
@@ -305,14 +369,20 @@ def _vale_advisory(paths: List[Path], active_families: Optional[set] = None) -> 
     """
     mode = str(_setting("vale_mode", "off") or "off").strip().lower()
     if mode in VALE_OFF or not paths:
+        _diagnostic('vale.skip', reason='disabled_or_no_documents')
         return None
     override = _vale_path()
     if not vale.resolve_binary(override):
+        _diagnostic('vale.skip', reason='binary_unavailable')
         return None
+    started = time.perf_counter()
     report = vale.run([str(path) for path in paths[:6]], override, approved_only=True)
+    _diagnostic('vale.result', ok=report.get('ok'), documents_count=min(len(paths), 6),
+                elapsed_ms=round((time.perf_counter() - started) * 1000, 2))
     if not report.get("ok"):
         return None
     alerts: List[Dict[str, Any]] = []
+    locations: List[str] = []
     family_by_check = {
         'Terms': {'buzzwords', 'tier1a', 'tier2'}, 'Marketing': {'marketing_adjectives'},
         'Significance': {'significance_inflation'}, 'Signposts': {'conclusion_signposts'},
@@ -340,20 +410,27 @@ def _vale_advisory(paths: List[Path], active_families: Optional[set] = None) -> 
                     continue
             if str(alert.get("Severity") or "").lower() in ("error", "warning"):
                 alerts.append(alert)
+                locations.append(f"{Path(filename).name}:{alert.get('Line')}")
     try:
         floor = int(_setting("vale_min_alerts", 3) or 3)
     except (TypeError, ValueError):
         floor = 3
     if len(alerts) < floor:
+        _diagnostic('vale.below_floor', alerts_count=len(alerts), floor=floor)
         return None
     counts: Dict[str, int] = {}
     for alert in alerts:
         name = str(alert.get("Check") or "rule").split(".")[-1]
         counts[name] = counts.get(name, 0) + 1
+    _diagnostic('vale.findings', alerts_count=len(alerts), floor=floor, rules=counts)
     summary = ", ".join(f"{name} {count}" for name, count in
                         sorted(counts.items(), key=lambda item: -item[1])[:4])
     first = alerts[0]
     files = len(report.get("report") or {})
+    if quiet:
+        where = ", ".join(dict.fromkeys(locations[:3]))
+        return (f"Vale reports {len(alerts)} alert(s) in {files} file(s) ({summary})"
+                + (f"; at {where}" if where else "") + ".")
     return (f"Vale reports {len(alerts)} alert(s) in {files} file(s) ({summary}); "
             f"first at line {first.get('Line')}: {first.get('Match')}.")
 
@@ -385,12 +462,19 @@ def _disabled_families() -> List[str]:
     return [key for key in rules.TELL_KEYS if _family_off(key)]
 
 
+def _diagnostic(event: str, **fields: Any) -> None:
+    try:
+        diagnostics.emit(_home(), event, **fields)
+    except Exception:
+        pass
+
+
 def _quiet() -> bool:
     """The quieter mode: a scoped allowlist and a fix that is never narrated.
 
-    Default off, so a host that has not asked for it sees the original
-    behaviour, findings included in the reply. Turning it on keeps the gate
-    where prose leaves the building and keeps the review out of the chat.
+    Default off. A host that has not asked for it sees the original behaviour,
+    findings included in the reply. A host that wants the gate to work without
+    editorial commentary turns it on and lists the files worth checking.
     """
     return _truthy(_setting("quiet", False))
 
@@ -406,8 +490,8 @@ def _only_paths() -> List[str]:
     file.
     """
     raw = _setting("only_paths", "") or ""
-    rows = (line.strip().strip("\"'") for line in str(raw).splitlines())
-    return [row for row in rows if row]
+    rows = str(raw).splitlines()
+    return [row for row in rows if row.strip()]
 
 
 def _glob_pattern(glob: str) -> "re.Pattern[str]":
@@ -478,27 +562,44 @@ def _quiet_calls(issues: List[Dict[str, Any]]) -> List[str]:
             for (severity, rule), count in counts.items()]
 
 
+@diagnostics.traced('gate', _home)
 def _on_pre_verify(**kwargs: Any) -> Optional[Dict[str, Any]]:
     try:
         mode = _mode()
+        _diagnostic('gate.policy', mode=mode, attempt=kwargs.get('attempt'),
+                    session=diagnostics.identifier(kwargs.get('session_id') or ''),
+                    changed_paths_count=len(kwargs.get('changed_paths') or []),
+                    bot=diagnostics.identifier(_current_profile()))
         if mode == "skip":
+            _diagnostic('gate.skip', reason='mode_off')
+            return None
+        if _silent_turn(kwargs.get("final_response")):
+            log.info('voice-gate left a silent turn alone; nothing is delivered from it.')
             return None
         attempt = int(kwargs.get("attempt") or 0)
         if attempt >= 2:
+            _diagnostic('gate.skip', reason='pass_limit')
             log.info('voice-gate stopped after two review/edit opportunities; report unresolved residuals.')
             return None
         if mode == "warn" and attempt != 0:
+            _diagnostic('gate.skip', reason='warn_already_shown')
             return None
         data, _path, _issues = _active()
         if not _applies_here(data):
+            _diagnostic('gate.skip', reason='profile_excluded')
             return None
         block = _exceptions_block(data)
         floor = _min_words(data)
         quiet = _quiet()
         allowlist = _only_paths() if quiet else []
         found: List[Tuple[str, List[str]]] = []
+        findings_summary: List[Tuple[str, List[str]]] = []
         checked: List[Path] = []
         disabled = _disabled_families()
+        _diagnostic('gate.configuration', word_floor=floor, disabled=disabled,
+                    profile=diagnostics.identifier(_path) if _path else None,
+                    profile_issue_count=len(_issues),
+                    model_review=_truthy(_setting('model_review', False)))
         families = {}
         model_documents = {}
         model_exclusions = {}
@@ -508,28 +609,41 @@ def _on_pre_verify(**kwargs: Any) -> Optional[Dict[str, Any]]:
         for raw in kwargs.get("changed_paths") or []:
             path = _resolve_path(str(raw))
             if path is None:
+                _diagnostic('document.skip', file=diagnostics.file_id(str(raw)), reason='unresolved_or_unsupported')
                 continue
             if quiet and not _in_scope(path, allowlist):
                 log.debug('voice-gate quiet mode skipped a file outside the allowlist: %s', path.name)
                 continue
             try:
                 text = (extract.read(path) or "")
-            except OSError:
+            except OSError as exc:
+                _diagnostic('document.skip', file=diagnostics.file_id(path), reason='read_error', **diagnostics.error_fields(exc))
                 continue
             if not text.strip():
+                _diagnostic('document.skip', file=diagnostics.file_id(path), reason='empty_or_unextractable')
                 continue
+            started = time.perf_counter()
             result = rules.lint(text, data, path)
+            _diagnostic('document.lint', file=diagnostics.file_id(path), content=editorial.digest(text),
+                        words=result.get('words'), context=result.get('context'),
+                        elapsed_ms=round((time.perf_counter() - started) * 1000, 2),
+                        rules={key: tell.get('count', 0) for key, tell in result['tells'].items() if tell.get('count', 0)})
             strict_dash = (data.get('preferences') or {}).get('no_em_dash') and result['tells']['em_dashes']['count']
             if int(result.get("words") or 0) < floor and not strict_dash:
+                _diagnostic('document.skip', file=diagnostics.file_id(path), reason='below_word_floor')
                 continue
             key = _review_key(path, text, block, disabled)
             if key in _REVIEWED:
+                _diagnostic('document.skip', file=diagnostics.file_id(path), reason='review_record_matches')
                 continue
             checked.append(path)
             model_documents[str(path)] = text
             issues = rules.gate_findings(result, block, str(path), disabled=disabled, structured=True)
             if int(result.get('words') or 0) < floor:
                 issues = [item for item in issues if item['rule'] == 'em_dashes']
+            _diagnostic('document.findings', file=diagnostics.file_id(path),
+                        issues=[{'rule': item['rule'], 'severity': item['severity']} for item in issues],
+                        suppressed=rules.suppressed(block, str(path)))
             skip = set(rules.suppressed(block, str(path))) | set(disabled) | set(rules.relaxed(result['context']))
             families[str(path)] = {key: tell.get('samples', []) for key, tell in result['tells'].items()
                                    if tell.get('count', 0) and key not in skip}
@@ -537,15 +651,20 @@ def _on_pre_verify(**kwargs: Any) -> Optional[Dict[str, Any]]:
                                            if f'pattern_{number}' in skip or set(coverage.MECHANICAL.get(number, ())).intersection(skip)]
             if len(model_exclusions[str(path)]) == 110:
                 model_documents.pop(str(path), None)
-            calls = (_quiet_calls(issues) if quiet
+            safe_calls = _quiet_calls(issues)
+            calls = (safe_calls if quiet
                      else [f"{item['severity']} {item['message']}" for item in issues])
             turn_key = (str(kwargs.get('session_id') or ''), str(path))
             signature = editorial.signature(text)
             previous = _TURN_RECORDS.get(turn_key)
             if previous and attempt:
                 integrity = editorial.compare_signatures(previous['signature'], signature)
+                _diagnostic('document.preservation', file=diagnostics.file_id(path),
+                            errors_count=len(integrity['errors']), warnings_count=len(integrity['warnings']),
+                            unchanged=previous['digest'] == editorial.digest(text))
                 if integrity['errors']:
                     calls = ['Repair only protected material changed during revision: ' + ', '.join(integrity['errors'])]
+                    safe_calls = calls
                 notes.extend(integrity['warnings'])
                 if previous['digest'] == editorial.digest(text):
                     notes.append(f'{path.name} is unchanged. Record a justified no-op with voice_gate_review; do not rewrite only to lower counts.')
@@ -553,17 +672,25 @@ def _on_pre_verify(**kwargs: Any) -> Optional[Dict[str, Any]]:
                 _remember(_TURN_RECORDS, turn_key, {'signature': signature, 'digest': editorial.digest(text)})
             if calls:
                 found.append((path.name, calls))
-        advisory = _vale_advisory(checked, families) or ''
+                findings_summary.append((path.name, safe_calls or calls))
+        advisory = _vale_advisory(checked, families, quiet=quiet) or ''
         if _truthy(_setting('model_review', False)) and model_documents:
+            started = time.perf_counter()
             contextual = model_review.analyze(_CTX, model_documents, data, _OWNED_REVIEW_TASK, model_exclusions)
+            _diagnostic('model_review.result', elapsed_ms=round((time.perf_counter() - started) * 1000, 2), **diagnostics.summary(contextual))
             if contextual.get('ok'):
                 for issue in contextual['issues']:
-                    found.append((Path(issue['path']).name, [f"{issue['severity']} humanizer {issue['pattern_id']}: {issue['quote']!r}. {issue['explanation']} {issue['repair']}"]))
+                    safe = f"{issue['severity']} humanizer {issue['pattern_id']}"
+                    detail = (safe if quiet else
+                              f"{safe}: {issue['quote']!r}. {issue['explanation']} {issue['repair']}")
+                    found.append((Path(issue['path']).name, [detail]))
+                    findings_summary.append((Path(issue['path']).name, [safe]))
             else:
                 log.warning('voice-gate contextual review unavailable: %s', contextual.get('error'))
                 if found:
                     notes.append('The model review was unavailable; complete the contextual review explicitly.')
         if not found and not advisory and not _issues:
+            _diagnostic('gate.decision', decision='allow', checked_count=len(checked))
             return None
         if quiet:
             notes.append(f"Read {editorial.SOURCE / 'SKILL.md'} and the relevant catalog references. Check meaning, reader priority, supported voice and evidence, and keep a justified no-op as a no-op. Do not narrate the check, the findings, or the edits in your reply. Record the paths with voice_gate_review(action='record'). At most two passes.")
@@ -571,9 +698,12 @@ def _on_pre_verify(**kwargs: Any) -> Optional[Dict[str, Any]]:
             notes.append(f"Read {editorial.SOURCE / 'SKILL.md'} and the relevant catalog references. Check meaning, reader priority, supported voice, evidence, narrative when applicable, delivery residue, and over-correction. Preserve code, quotations, tables, URLs, paths, headings, and technical terms. Record the reviewed paths and assessment with voice_gate_review(action='record'). Use at most two passes including preservation repairs; then report residuals. These are editorial signals, never authorship proof.")
         if advisory:
             notes.append(advisory)
+        _diagnostic('gate.decision', decision='request_review', checked_count=len(checked),
+                    flagged_count=len(found), vale_advisory=bool(advisory), notes_count=len(notes))
         return {"action": "continue",
                 "message": _message(found, mode, str(data.get("name") or "base"), ' '.join(dict.fromkeys(notes)), quiet=quiet)}
-    except Exception:
+    except Exception as exc:
+        _diagnostic('gate.failure', **diagnostics.error_fields(exc))
         log.exception("voice-gate pre_verify failed; gate did not verify this turn")
         return None
 
@@ -844,6 +974,8 @@ def _on_pre_tool_call(tool_name: str = "", args: Any = None, **_kwargs: Any) -> 
     if tool_name != VALE_SCHEMA["name"] or not isinstance(args, dict):
         return None
     action = str(args.get('action') or '').strip().lower()
+    _diagnostic('vale.approval_check', action=action if action in {'status', 'check', 'install'} else 'unknown',
+                paths_count=len(args.get('paths') or []))
     if action in {'status', 'check'}:
         binary = vale.resolve_binary(str(args.get('path') or '').strip() or _vale_path())
         if not binary:
@@ -935,11 +1067,18 @@ REVIEW_SCHEMA = {
 
 
 def _as_handler(fn, name: str):
+    @diagnostics.traced('tool.' + name, _home)
     def handler(args: Optional[dict] = None, **_kwargs) -> str:
         try:
+            _diagnostic('tool.input', tool=name, action=(args or {}).get('action') if (args or {}).get('action') in {'status', 'check', 'install', 'show', 'list', 'validate', 'plan', 'analyze', 'record'} else None,
+                        paths_count=len((args or {}).get('paths') or []),
+                        text_chars=len(str((args or {}).get('text') or '')),
+                        assessment_chars=len(str((args or {}).get('assessment') or '')))
             payload = fn(dict(args or {}))
+            _diagnostic('tool.result', tool=name, **diagnostics.summary(payload))
             return _dump(payload)
         except Exception as exc:
+            _diagnostic('tool.failure', tool=name, **diagnostics.error_fields(exc))
             log.exception("voice-gate tool %s failed", name)
             return _dump({"ok": False, "error": f"{type(exc).__name__}: {exc}"})
 
@@ -949,6 +1088,8 @@ def _as_handler(fn, name: str):
 def register(ctx: Any) -> None:
     global _CTX, _OWNED_REVIEW_TASK
     _CTX = ctx
+    _diagnostic('plugin.register', edition='personal' if PERSONAL_EDITION else 'public', max_log_bytes=diagnostics.MAX_BYTES,
+                backups=diagnostics.BACKUPS, bot=diagnostics.identifier(_current_profile()))
     _OWNED_REVIEW_TASK = False
     register_task = getattr(ctx, 'register_auxiliary_task', None)
     if callable(register_task):

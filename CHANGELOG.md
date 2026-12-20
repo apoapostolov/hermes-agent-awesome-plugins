@@ -1,3 +1,11 @@
+## [voice-gate 1.5.0] - 2026-12-20
+
+### Changed
+
+- **voice-gate:** Both editions are now generated from a single source tree under `source/voice-gate/`. The deterministic generator rewrites `personal/voice-gate` and `public/voice-gate`, and `scripts/check_voice_gate_editions.py` fails CI or a local run when either committed tree drifts. Public still omits `voice_gate_profile`, `voice_gate_learn`, the writing-profile setting and tools, unattended mode, personal agent switches, and the voice-profile-builder skill.
+- **voice-gate:** Settings loading and saving move onto the Hermes 1.0.8 plugin SDK: `useQuery`, `useMutation`, and `useQueryClient` replace the hand-rolled `useEffect` load and 120-second race, and the page invalidates its query when core broadcasts `plugin.voice-gate.settings.changed`. The page now uses `Tip`, `Skeleton`, `ErrorState`, and `Separator` primitives, registers an English bundle through `ctx.i18n.register` with redesign Agents/Routines copy, removes the ignored `hideAgentSettings` prop, and labels the unattended `log` and `review` choices.
+- **voice-gate:** The Python entry no longer imports the private `utils.is_truthy_value` helper. Per-agent switches read the documented `ctx.get_config` scope with the install-root file as a fallback, unattended runs ask the real `ctx.current_cron_execution()` context with a safe environment fallback, and both editions require Hermes 1.0.8 or newer.
+
 ## [voice-gate 1.4.10] - 2026-12-20
 
 ### Fixed

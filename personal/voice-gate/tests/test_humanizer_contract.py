@@ -186,6 +186,32 @@ class HumanizerContract(unittest.TestCase):
                 self.assertIsNotNone(gate._on_pre_verify(
                     attempt=0, session_id='interactive', changed_paths=[str(file)], final_response='Report body.'))
 
+    def test_current_cron_execution_marks_an_unattended_run(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            file = Path(tmp) / 'notes.md'
+            file.write_text('Great question.\n', encoding='utf-8')
+            self.ctx.current_cron_execution = lambda: SimpleNamespace(job_id='job-1')
+            clean_env = {'HERMES_CRON_SESSION': '', 'HERMES_KANBAN_TASK': '',
+                         'HERMES_SESSION_PLATFORM': '', 'HERMES_PLATFORM': ''}
+            with patch.dict(os.environ, clean_env):
+                self.assertTrue(gate._unattended_session())
+                with self.assertLogs(gate.log, level='WARNING') as captured:
+                    self.assertIsNone(gate._on_pre_verify(
+                        attempt=0, session_id='real-cron', changed_paths=[str(file)], final_response='Report body.'))
+                self.assertIn('assistant_residue', '\n'.join(captured.output))
+            del self.ctx.current_cron_execution
+
+    def test_cron_context_failure_falls_back_safely(self):
+        def broken():
+            raise RuntimeError('host mismatch')
+        self.ctx.current_cron_execution = broken
+        with patch.dict(os.environ, {'HERMES_CRON_SESSION': '1'}):
+            self.assertTrue(gate._unattended_session())
+        with patch.dict(os.environ, {'HERMES_CRON_SESSION': '', 'HERMES_KANBAN_TASK': '',
+                                     'HERMES_SESSION_PLATFORM': '', 'HERMES_PLATFORM': ''}):
+            self.assertFalse(gate._unattended_session())
+        del self.ctx.current_cron_execution
+
     def test_unattended_mode_rejects_unknown_values(self):
         with tempfile.TemporaryDirectory() as tmp:
             file = Path(tmp) / 'notes.md'

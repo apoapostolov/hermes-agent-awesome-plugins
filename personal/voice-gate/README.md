@@ -1,6 +1,6 @@
 # Voice Gate
 
-![Version](https://img.shields.io/badge/version-1.4.10-blue)
+![Version](https://img.shields.io/badge/version-1.5.0-blue)
 
 Voice Gate reviews prose files Hermes changes before a turn finishes. It finds wording and structural patterns that deserve another read, then asks for a source-faithful revision or an explanation for keeping the passage. A match is an editorial signal, not evidence of AI authorship.
 
@@ -20,7 +20,8 @@ Markdown, plain text, reStructuredText, AsciiDoc, Org, LaTeX, HTML, and simple t
 
 ![Voice Gate settings with review controls and a five-row file exceptions editor](docs/settings.png)
 
-Open Settings, Plugins, Voice Gate. Everyday review settings and file exceptions stay visible. Vale, bots, and individual checks sit in collapsed sections; Advanced rules groups the checks by purpose. Settings are saved for the profile named on the page. The installed-plugin inventory can take more than 30 seconds on a large installation. Loading and saving allow up to two minutes, and a failed load offers Try again. Repeated mounts share the same pending load.
+
+Open Settings, Plugins, Voice Gate. Everyday review settings and file exceptions stay visible. Vale, agents, and individual checks sit in collapsed sections; Advanced rules groups the checks by purpose. Settings are saved for the profile named on the page through the host's plugin settings scope, and the page reloads when Hermes broadcasts its settings-changed event. Loading uses the Desktop query cache, so repeated mounts share one request; a failed load shows an error state with Try again.
 
 Prose em dashes are flagged by default. A bullet label separator such as `- Status — Ready` is formatting and remains allowed. A Markdown table with its delimiter row is protected, so its cells are not scanned; a lone line with pipes is still prose. This avoids a finding that requires an edit the review would refuse. A prose sentence in a bullet still follows the prose policy. Code, quotes, and literal examples remain protected.
 
@@ -38,7 +39,7 @@ Use the family name without `tell_`, a catalog key from `pattern_1` through `pat
 
 **Quiet mode** narrows the turn gate and keeps its findings out of the reply. With it on, a changed file is checked only when it matches a row in **Quiet mode file allowlist**. Write one glob per line; a row matches the file name, the whole path, or any folder suffix. A single `*` stays inside one folder and `**` spans folders, so `Sermon/**` covers that tree, `Sermon/*.md` covers only its top level, and `*bulletin*.md` covers a file at any depth. A line is read verbatim, so `#`, commas and semicolons stay part of the name. The nudge names the families that fired and asks for the edit without describing the review, so the answer the reader already received is not followed by a second message about prose. Both settings are off by default, and an empty allowlist checks every changed file.
 
-An answer of `[SILENT]` is never reviewed. In a scheduled or headless run, **Scheduled and headless runs** (`unattended_mode`) defaults to `log`: findings go to the plugin log and the run finishes with the answer it already had, because nobody is present to act on a review nudge. Set it to `review` to keep the interactive nudge.
+An answer of `[SILENT]` is never reviewed. In a scheduled or headless run, **Scheduled and headless runs** (`unattended_mode`) defaults to `log`: findings go to the plugin log and the run finishes with the answer it already had, because nobody is present to act on a review nudge. Set it to `review` to keep the interactive nudge. The plugin asks Hermes 1.0.8 for the real cron execution context and falls back to the session environment when that method is unavailable.
 
 ## Tools
 
@@ -50,7 +51,7 @@ An answer of `[SILENT]` is never reviewed. In a scheduled or headless run, **Sch
 
 [Vale](https://github.com/vale-cli/vale#install) is a local prose style checker. It is an independent project; the Microsoft writing style can be installed as a Vale style package. The settings page explains Vale above its controls and links to its GitHub installation guide.
 
-Leave **Vale executable** blank to search the plugin-managed copy and PATH. The bundled style pack needs no download. Optional installation verifies the archive against a digest pinned in the plugin before extracting it. Status, checking, and installation request approval before starting a program; turn-time findings run only the executable you approved through `voice_gate_vale`, and an approval is stored by digest, so a replaced binary asks again. Approval directives need Hermes v2026.7.7 (semver 0.18.1); this plugin requires Hermes 0.22.0 or newer.
+Leave **Vale executable** blank to search the plugin-managed copy and PATH. The bundled style pack needs no download. Optional installation verifies the archive against a digest pinned in the plugin before extracting it. Status, checking, and installation request approval before starting a program; turn-time findings run only the executable you approved through `voice_gate_vale`, and an approval is stored by digest, so a replaced binary asks again. Approval directives need Hermes v2026.7.7 (semver 0.18.1); this plugin requires Hermes 1.0.8 or newer.
 
 Vale is off by default. Its turn-time findings respect family switches and file exceptions; standalone Vale uses the generic pack and does not reproduce a personal profile. The Python checker works without Vale or model review.
 
@@ -65,6 +66,8 @@ Restart Hermes Desktop after updating so both halves load the same version.
 ## Development checks
 
 Run the Python scripts in `tests/`, `python scripts/check_style_pack.py`, and `node tests/test_settings_page.mjs`. Set `HERMES_AGENT_ROOT` to a Hermes checkout with Desktop dependencies installed for the settings test. The test mounts the actual page with an SDK fixture and checks scoped loading, editing, validation, and saving; it is not a screenshot test.
+
+Both editions are generated from one canonical source under `source/voice-gate/` in the plugin repository. Run `python scripts/generate_voice_gate_editions.py` and `python scripts/check_voice_gate_editions.py` from the repository root after editing the canonical files; the parity check fails when either committed edition drifts.
 
 ## Personal writing profiles
 

@@ -119,6 +119,15 @@ def main() -> int:
     module._current_profile = lambda: "tinker"
     check("a quoted entry key is read", module._bots_allow() is False)
 
+    # ctx.get_config is the documented root scope; the file parser stays as fallback.
+    sandbox_home("plugins:\n  entries:\n    Voice Gate:\n      settings:\n        apply_herald: true\n")
+    module._current_profile = lambda: "herald"
+    module._CTX = Ctx({"apply_herald": False})
+    check("ctx.get_config wins over the root file", module._bots_allow() is False,
+          str(module._root_settings()))
+    module._CTX = None
+    check("the root file fallback still reads apply flags", module._bots_allow() is True)
+
     # ---- settings
     sandbox_home(
         """plugins:
@@ -362,14 +371,15 @@ def main() -> int:
           module._only_paths() == ['"Quoted Plan.md"', "  Indented Note.md"], str(module._only_paths()))
     ctx.config.update({"quiet": False, "only_paths": None})
 
-    # ---- a silent answer and a scheduled or headless run are not nudged into a review
-    ctx.config.update({"quiet": False, "only_paths": None, "unattended_mode": None})
+    # ---- a silent answer is never nudged into a review
+    ctx.config.update({"quiet": False, "only_paths": None})
     check("a silent turn is left alone",
           ctx.hooks["pre_verify"](attempt=0, changed_paths=[str(daily)], session_id="s0",
                                   final_response="[SILENT]") is None)
     check("a normal answer still reaches the gate",
           bool(ctx.hooks["pre_verify"](attempt=0, changed_paths=[str(daily)], session_id="s1",
                                        final_response="The answer.")))
+    ctx.config["unattended_mode"] = None
     previous_cron = os.environ.get("HERMES_CRON_SESSION")
     os.environ["HERMES_CRON_SESSION"] = "1"
     records: list[str] = []

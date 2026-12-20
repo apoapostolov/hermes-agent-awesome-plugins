@@ -1,0 +1,8 @@
+extends: existence
+message: "Inspect the not-just/but contrast in context: %s."
+level: warning
+scope: sentence
+ignorecase: true
+nonword: true
+tokens:
+  - "\\b(?:not|isn't|wasn't) (?:just|only|merely)\\b[^.!?]{0,90}\\bbut\\b"

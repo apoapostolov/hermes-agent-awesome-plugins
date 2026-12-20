@@ -42,6 +42,10 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Check Voice Gate edition parity
+        shell: bash
+        run: python scripts/check_voice_gate_editions.py
+
       - name: Install pytest, fastapi and the TestClient transport
         shell: bash
         run: |

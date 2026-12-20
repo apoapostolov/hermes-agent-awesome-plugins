@@ -1,0 +1,11 @@
+extends: existence
+message: "Template phrase: '%s'."
+level: suggestion
+scope: sentence
+ignorecase: true
+nonword: false
+tokens:
+  - "whether you're a"
+  - "i recently had the pleasure"
+  - "the world of"
+  - "in the world of"

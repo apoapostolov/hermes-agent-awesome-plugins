@@ -1,5 +1,5 @@
 name: "voice-gate"
-version: "1.4.10"
+version: "1.5.0"
 description: "Checks changed prose for wording and structural patterns, with optional contextual review through your Hermes model. Protects source material and allows at most two review and revision passes. Includes Vale checks and a settings page."
 author: Apostol Apostolov
 license: MIT
@@ -10,32 +10,12 @@ tags:
   - writing
   - markdown
   - hooks
-requires_hermes: ">=0.22.0"
+requires_hermes: ">=1.0.8"
 config_schema:
   apply_hermes:
     type: bool
     default: true
     label: "Hermes"
-    description: "Review changed documents."
-  apply_herald:
-    type: bool
-    default: true
-    label: "Herald"
-    description: "Review changed documents."
-  apply_keeper:
-    type: bool
-    default: true
-    label: "Keeper"
-    description: "Review changed documents."
-  apply_steward:
-    type: bool
-    default: true
-    label: "Steward"
-    description: "Review changed documents."
-  apply_tinker:
-    type: bool
-    default: true
-    label: "Tinker"
     description: "Review changed documents."
   vale_mode:
     type: str
