@@ -1,3 +1,10 @@
+## [voice-gate 1.4.11] - 2026-12-20
+
+### Fixed
+
+- **voice-gate:** Vale approval now binds to the pinned binary inside the plugin data directory, recomputes its digest for every decision, and grants lasting consent only through installation. A status probe starts no program and persists no approval; a standalone check refuses a binary that was never installed and approved.
+- **voice-gate:** Contextual model review no longer sends the full humanizer reference corpus, learned profile data, absolute paths, or fully excluded files. The request carries opaque document IDs, a bounded pattern catalog and only approved profile fields, and returned findings are mapped back to local paths.
+
 ## [voice-gate 1.4.10] - 2026-12-20
 
 ### Fixed
