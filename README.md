@@ -33,7 +33,7 @@
 
 **Next Steps 1.2.7** hardens reply routing: a desktop or webapp client keeps its chips even when the platform label drifts, a phone turn still gets the text list, and the emit rule warns against imitating numbered lists left in a compacted transcript. Install the pack for personal, or install `public/hermes-next-steps` by URL, then reload the window.
 
-**Voice Gate 1.4.8** gives the personal edition **Quiet mode**, the **Quiet mode file allowlist** and **Scheduled and headless runs** (`unattended_mode`, default `log`). A personal install can narrow the turn gate to the files it names, keep the findings in the plugin log when a scheduled turn has nobody to act on them, and skip any answer of `[SILENT]`. This release also records the `voice_gate_review` plan without the `diagnostics.summary` crash. Install `personal/voice-gate` from your own source, or `public/voice-gate` by URL, then reload the window.
+**Voice Gate 1.4.9** no longer blocks a review on an em dash inside a Markdown heading. The prose scan skips headings and table cells, so a heading can stay as written while em dashes in ordinary prose still count and the preservation guard still protects source material. Install the pack for personal, or install `public/voice-gate` by URL, then reload the window.
 
 ---
 

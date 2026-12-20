@@ -1,3 +1,9 @@
+## [voice-gate 1.4.9] - 2026-12-20
+
+### Fixed
+
+- **voice-gate:** An em dash inside a Markdown heading no longer blocks a review. The prose scan now skips headings as well as table cells, so a heading can stay as written and `voice_gate_review` can be recorded. Em dashes in ordinary prose still count, and the preservation guard still refuses an edit to a protected heading.
+
 ## [catalog-redesign 1.0.23] - 2026-12-20
 
 ### Fixed
