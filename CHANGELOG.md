@@ -1,3 +1,9 @@
+## [voice-gate 1.4.10] - 2026-12-20
+
+### Fixed
+
+- **voice-gate:** Optional contextual review now sends the host-owned LLM a typed text input block. Hermes 1.0.8 rejects a bare JSON string before a provider is called, so the opt-in model review could not run; a regression test feeds the captured call through the installed SDK input normalizer and checks the block shape when SDK sources are absent. Both editions carry the fix.
+
 ## [voice-gate 1.4.9] - 2026-12-20
 
 ### Fixed

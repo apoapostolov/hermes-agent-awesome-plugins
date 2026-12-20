@@ -33,7 +33,7 @@
 
 **Next Steps 1.2.7** hardens reply routing: a desktop or webapp client keeps its chips even when the platform label drifts, a phone turn still gets the text list, and the emit rule warns against imitating numbered lists left in a compacted transcript. Install the pack for personal, or install `public/hermes-next-steps` by URL, then reload the window.
 
-**Voice Gate 1.4.9** no longer blocks a review on an em dash inside a Markdown heading. The prose scan skips headings and table cells, so a heading can stay as written while em dashes in ordinary prose still count and the preservation guard still protects source material. Install the pack for personal, or install `public/voice-gate` by URL, then reload the window.
+**Voice Gate 1.4.10** makes opt-in contextual review work on Hermes 1.0.8. The review request now sends a typed text input block instead of a bare JSON string, which the host SDK rejected before calling a provider, and a regression test checks the payload against the installed SDK. Install the pack for personal, or install `public/voice-gate` by URL, then reload the window.
 
 ---
 
