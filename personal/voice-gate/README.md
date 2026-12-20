@@ -23,7 +23,7 @@ Markdown, plain text, reStructuredText, AsciiDoc, Org, LaTeX, HTML, and simple t
 
 Open Settings, Plugins, Voice Gate. Everyday review settings and file exceptions stay visible. Vale, agents, and individual checks sit in collapsed sections; Advanced rules groups the checks by purpose. Settings are saved for the profile named on the page through the host's plugin settings scope, and the page reloads when Hermes broadcasts its settings-changed event. Loading uses the Desktop query cache, so repeated mounts share one request; a failed load shows an error state with Try again.
 
-Voice Gate contributes no status-bar surface; its only desktop surface is the settings page. The redesign caveat is that status-bar items have no strip in the redesigned shell and appear only in its rail's System popover in Advanced mode, so Voice Gate has no status-bar presence in either shell. The page's copy follows the redesign's Agents and Routines labels.
+Voice Gate adds no status chip. In the redesigned shell, status items live only in the rail's System popover in Advanced mode, so a chip would offer little value there; the classic shell has no status strip either. The settings page follows the redesign's Agents and Routines labels.
 
 Prose em dashes are flagged by default. A bullet label separator such as `- Status — Ready` is formatting and remains allowed. A Markdown table with its delimiter row is protected, so its cells are not scanned; a lone line with pipes is still prose. This avoids a finding that requires an edit the review would refuse. A prose sentence in a bullet still follows the prose policy. Code, quotes, and literal examples remain protected.
 
@@ -41,7 +41,7 @@ Use the family name without `tell_`, a catalog key from `pattern_1` through `pat
 
 **Quiet mode** narrows the turn gate and keeps its findings out of the reply. With it on, a changed file is checked only when it matches a row in **Quiet mode file allowlist**. Write one glob per line; a row matches the file name, the whole path, or any folder suffix. A single `*` stays inside one folder and `**` spans folders, so `Sermon/**` covers that tree, `Sermon/*.md` covers only its top level, and `*bulletin*.md` covers a file at any depth. A line is read verbatim, so `#`, commas and semicolons stay part of the name. The nudge names the families that fired and asks for the edit without describing the review, so the answer the reader already received is not followed by a second message about prose. Both settings are off by default, and an empty allowlist checks every changed file.
 
-An answer of `[SILENT]` is never reviewed. In a scheduled or headless run, **Scheduled and headless runs** (`unattended_mode`) defaults to `log`: findings go to the plugin log and the run finishes with the answer it already had, because nobody is present to act on a review nudge. Set it to `review` to keep the interactive nudge. The plugin asks Hermes 1.0.8 for the real cron execution context and falls back to the session environment when that method is unavailable.
+An answer of `[SILENT]` is never reviewed. In a scheduled or headless run, **Scheduled and headless runs** (`unattended_mode`) defaults to `log`: findings go to the plugin log and the run finishes with the answer it already had, because no one is there to act on a review nudge. Set it to `review` to keep the interactive nudge. The plugin asks Hermes 1.0.8 for the real cron execution context and falls back to the session environment when that method is unavailable.
 
 ## Tools
 
@@ -75,11 +75,11 @@ Both editions are generated from one canonical source under `source/voice-gate/`
 
 This edition also registers `voice_gate_profile`, `voice_gate_learn`, and the voice-profile-builder skill. Load an approved JSON profile from `HERMES_HOME/voice-profiles`, or supply its path. YAML profiles use the host's optional `ruamel.yaml` support; PyYAML is not required. An invalid profile is reported and falls back to the built-in rules.
 
-Learning accepts explicitly curated author samples and saves a draft for review. It does not infer bans from absent punctuation, reverse frequent author signatures into prohibitions, overwrite an existing profile, or establish authorship. Private profiles and author corpora are not shipped with the plugin.
+`voice_gate_learn` accepts explicitly curated author samples and saves a draft for review. It does not infer bans from absent punctuation, reverse frequent author signatures into prohibitions, overwrite an existing profile, or establish authorship. Private profiles and author corpora are not shipped with the plugin.
 
 ## Local diagnostics
 
-The personal edition records plugin startup, tool calls and their outcomes, gate decisions, file skip reasons, rule counts, profile reloads, preservation checks, Vale results, model review outcomes, and elapsed times. Each gate or tool call has an operation ID so its events can be read together. File and session identifiers are hashed; content hashes help identify repeat checks without retaining the writing. Logs contain counts and rule names, without document text, review assessments, setting values, full paths, or exception messages. Error records retain the exception type and stack locations.
+The personal edition records plugin startup, tool calls and their outcomes, review decisions, file skip reasons, rule counts, profile reloads, preservation checks, Vale results, model review outcomes, and elapsed times. Each run has an operation ID so its events can be read together. File and session identifiers are hashed; content hashes help identify repeat checks without retaining the writing. Logs contain counts and rule names, without document text, review assessments, setting values, full paths, or exception messages. Error records retain the exception type and stack locations.
 
 Backend events are JSON Lines in `<HERMES_HOME>/logs/voice-gate/events.jsonl`. On this Windows installation, that is normally `%LOCALAPPDATA%/hermes/logs/voice-gate/`. Each file is limited to 2 MiB, with four rotated backups, for at most 10 MiB of event files plus a one-byte lock. Bot processes using separate Hermes homes have separate limits. Individual events are capped at 16 KiB. Logging failures do not block the plugin; events may be dropped when another process holds the log lock.
 
