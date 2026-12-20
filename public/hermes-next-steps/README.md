@@ -38,7 +38,7 @@
 
 - See which options are worth taking now. A decision classifier tags them **Recommended** in the accent tint and they start ticked; several can carry the tag when they belong together, never all of them, and never beside "leave it as it is".
 - Continue without typing confirmation. When a reply leaves a next action waiting on a bare yes, a decision classifier can draw one **Proceed** chip and a smaller **Request Alternative** that asks for different options instead. Completed reports, plain answers and replies that already offer chips are left alone.
-- See which options could cost you something. An option the classifier reads as able to damage files, a build or money carries an amber **RISKY** pill. Off by default.
+- See which options could cost you something. An option the classifier reads as able to damage files, a build or money carries an amber **RISKY** pill. The pill stays off until you enable **Mark risky options**.
 - Read a label that would otherwise mislead. The agent can attach a dim second line to any chip, clipped at two wrapped lines with the full text on hover.
 - Name the group in one line. A `title` draws a dim label above the card, so the agent never writes a prose heading that appears twice.
 - Attach a short tag to an option. A duration, a cost or a novelty hint rides under the label in display-only text; the tone picks a theme colour, and the tag is never sent with the click. A chip the classifier already marked RISKY shows one warning, not two.

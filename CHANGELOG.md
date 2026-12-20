@@ -144,7 +144,7 @@
 
 ### Added
 
-- **voice-gate:** The personal edition gains **Quiet mode** and its **Quiet mode file allowlist**, the two settings the listed edition shipped in 1.4.7. With quiet mode on, the turn gate checks only the changed files that match an allowlist row, and the nudge names the rule families that fired without describing the review or quoting the document. A line is read verbatim, a row matches the file name, the whole path, or any folder suffix, `*` stays inside one folder and `**` spans folders, and an empty allowlist checks every changed file. Both settings are off by default.
+- **voice-gate:** The personal edition gains **Quiet mode** and its **Quiet mode file allowlist**, the two settings the listed edition shipped in 1.4.7. With quiet mode on, the turn gate checks only the changed files that match an allowlist row, and the nudge names the rule families that fired without describing the review or quoting the document. A line is read verbatim, a row matches the file name, the whole path, or any folder suffix, `*` stays inside one folder and `**` spans folders, and an empty allowlist checks every changed file. Both settings stay off until enabled.
 
 - **voice-gate:** The personal edition adds **Scheduled and headless runs** (`unattended_mode`, default `log`). A scheduled or headless turn logs its findings and finishes with the answer it already had, and setting `unattended_mode` to `review` keeps the interactive nudge. An answer of `[SILENT]` is never reviewed in either mode.
 
