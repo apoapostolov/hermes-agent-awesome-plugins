@@ -7,6 +7,9 @@ import json
 import pathlib
 import sys
 import unittest
+from unittest import mock
+
+import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -63,6 +66,12 @@ class FakeCtx:
 
 
 class RegisterTest(unittest.TestCase):
+    def test_the_jev_key_is_a_declared_secret_setting(self):
+        manifest = yaml.safe_load((ROOT / "plugin.yaml").read_text(encoding="utf-8"))
+        field = manifest["config_schema"]["jev_api_key"]
+        self.assertEqual(field["type"], "secret")
+        self.assertEqual(field["env"], "TYPESAFE_API_KEY")
+
     def test_registers_one_prompt_section_and_the_output_hook(self):
         ctx = FakeCtx()
         plugin.register(ctx)
@@ -151,36 +160,35 @@ class RecommendRegistrationTest(unittest.TestCase):
         self.assertEqual(tool["schema"]["name"], "next_steps_recommend")
         self.assertEqual(tool["schema"]["parameters"]["required"], ["options"])
 
-    def test_a_classifier_loaded_after_this_plugin_is_still_seen(self):
-        # Plugins register in dependency order and hermes-next-steps loads before nerve,
-        # so the probe has to run per session, not once at registration.
+    def test_a_key_added_after_registration_is_still_seen(self):
+        # Settings can change while the gateway runs, so the key probe runs per session.
         ctx = FakeCtx()
         plugin.register(ctx)
         rule = ctx.sections[0][1]
         self.assertNotIn("next_steps_recommend", rule({"platform": "local"}))
-        ctx.plugins.add("nerve")
+        ctx.settings["jev_api_key"] = "***"
         self.assertIn("next_steps_recommend", rule({"platform": "local"}))
 
-    def test_the_rule_mentions_the_classifier_only_when_one_is_loaded(self):
+    def test_the_rule_mentions_the_classifier_only_when_a_key_is_set(self):
         without = FakeCtx()
         plugin.register(without)
         rule = without.sections[0][1]
         self.assertNotIn("next_steps_recommend", rule({"platform": "local"}))
-        with_ranker = FakeCtx(plugins=["nerve"])
+        with_ranker = FakeCtx(settings={"jev_api_key": "***"})
         plugin.register(with_ranker)
         rule = with_ranker.sections[0][1]
         self.assertIn("next_steps_recommend", rule({"platform": "local"}))
         self.assertNotIn("next_steps_recommend", rule({"platform": "telegram"}))
 
     def test_the_owner_can_turn_recommendations_off(self):
-        ctx = FakeCtx(settings={"auto_recommend": False}, plugins=["nerve"])
+        ctx = FakeCtx(settings={"auto_recommend": False, "jev_api_key": "***"})
         plugin.register(ctx)
         self.assertNotIn("next_steps_recommend", ctx.sections[0][1]({"platform": "local"}))
         ctx.settings["auto_recommend"] = True
         self.assertIn("next_steps_recommend", ctx.sections[0][1]({"platform": "local"}))
 
-    def test_a_classifier_plugin_answers_through_the_tool(self):
-        ctx = FakeCtx(plugins=["nerve"])
+    def test_the_internal_api_answers_the_recommend_tool(self):
+        ctx = FakeCtx(settings={"jev_api_key": "***"})
         answers = {
             "answers": {
                 "q1": {"probabilities": {"take it now": 0.81, "later": 0.1, "skip": 0.09}},
@@ -188,11 +196,10 @@ class RecommendRegistrationTest(unittest.TestCase):
             },
             "ok": True,
         }
-        import json
-
-        ctx.dispatch_tool = lambda name, args, **kw: json.dumps(answers)
         plugin.register(ctx)
-        out = ctx.tools["next_steps_recommend"]["handler"]({"options": ["A", "B"], "context": "x"})
+        with mock.patch.object(plugin.jev_client, "ask", return_value=answers) as ask:
+            out = ctx.tools["next_steps_recommend"]["handler"]({"options": ["A", "B"], "context": "x"})
+        self.assertEqual(ask.call_count, 1)
         self.assertIn('rec="1"', out)
 
     # -- the accent setting travels in the directive -----------------------
@@ -422,13 +429,10 @@ class RiskyRuleTest(unittest.TestCase):
 class ProceedRegistrationTest(unittest.TestCase):
     REPLY = "I can push the branch and open the PR once you're ready."
 
-    def ctx_with_yes(self, settings=None, plugins=("nerve",)):
-        ctx = FakeCtx(settings=settings, plugins=plugins)
-        ctx.dispatch_tool = lambda name, args, **kw: json.dumps({
-            "ok": True,
-            "answers": {"q1": {"type": "choice", "probabilities": {"yes": 0.91, "no": 0.06}}},
-        })
-        return ctx
+    def ctx_with_yes(self, settings=None):
+        values = dict(settings or {})
+        values.setdefault("jev_api_key", "***")
+        return FakeCtx(settings=values)
 
     def test_a_reply_needs_a_classifier_for_a_proceed_chip(self):
         ctx = FakeCtx()
@@ -439,7 +443,8 @@ class ProceedRegistrationTest(unittest.TestCase):
     def test_a_clear_yes_adds_one_proceed_block(self):
         ctx = self.ctx_with_yes()
         plugin.register(ctx)
-        out = ctx.hooks["transform_llm_output"](response_text=self.REPLY, platform="local", session_id="s1")
+        with mock.patch.object(plugin.jev_client, "ask", return_value={'ok': True, 'answers': {'q1': {'type': 'choice', 'probabilities': {'yes': 0.91, 'no': 0.06}}}}):
+            out = ctx.hooks["transform_llm_output"](response_text=self.REPLY, platform="local", session_id="s1")
         self.assertIn('proceed="1"', out)
         self.assertIn('q1="Proceed"', out)
         self.assertIn('sid="', out)
@@ -448,20 +453,23 @@ class ProceedRegistrationTest(unittest.TestCase):
     def test_the_owner_can_turn_proceed_off(self):
         ctx = self.ctx_with_yes(settings={"auto_proceed": False})
         plugin.register(ctx)
-        self.assertIsNone(ctx.hooks["transform_llm_output"](response_text=self.REPLY, platform="local"))
+        with mock.patch.object(plugin.jev_client, "ask", return_value={'ok': True, 'answers': {'q1': {'type': 'choice', 'probabilities': {'yes': 0.91, 'no': 0.06}}}}):
+            self.assertIsNone(ctx.hooks["transform_llm_output"](response_text=self.REPLY, platform="local"))
 
     def test_a_written_choice_stays_the_choice(self):
         ctx = self.ctx_with_yes()
         plugin.register(ctx)
         text = 'Done.\\n\\n::nextsteps{q1="Push it" q2="Tag it"}'
-        out = ctx.hooks["transform_llm_output"](response_text=text, platform="local", session_id="s1")
+        with mock.patch.object(plugin.jev_client, "ask", return_value={'ok': True, 'answers': {'q1': {'type': 'choice', 'probabilities': {'yes': 0.91, 'no': 0.06}}}}):
+            out = ctx.hooks["transform_llm_output"](response_text=text, platform="local", session_id="s1")
         self.assertNotIn("proceed", out)
         self.assertIn('q2="Tag it"', out)
 
     def test_other_surfaces_never_draw_the_chip(self):
         ctx = self.ctx_with_yes()
         plugin.register(ctx)
-        self.assertIsNone(ctx.hooks["transform_llm_output"](response_text=self.REPLY, platform="telegram"))
+        with mock.patch.object(plugin.jev_client, "ask", return_value={'ok': True, 'answers': {'q1': {'type': 'choice', 'probabilities': {'yes': 0.91, 'no': 0.06}}}}):
+            self.assertIsNone(ctx.hooks["transform_llm_output"](response_text=self.REPLY, platform="telegram"))
 
     def test_the_prompt_rule_mentions_proceed_only_with_a_classifier(self):
         without = FakeCtx()

@@ -52,6 +52,7 @@ from .offers import (
 from .outbound import repair_directives, render_for_channel
 from .prompt_section import DRAWS, MAX_CHARS, chips_rule
 from .stray import strip_call
+from . import jev_client
 from .proceed import wants_proceed
 from .recommend import (
     NEXT_STEPS_RECOMMEND_SCHEMA,
@@ -81,9 +82,8 @@ STEER_SETTING = "send_as_steer"
 RISK_SETTING = "flag_risky"
 PROCEED_SETTING = "auto_proceed"
 GRILL_SETTING = "multi_step_grill_interviews"
-# Plugins that register the decision classifier (`nerve_assess`, or the older
-# `jev_assess` name of the same contract).
-RANKER_PLUGINS = ("nerve", "jev")
+# The classifier is this plugin's own TypeSafe Jev request. A key is the only
+# dependency; no other plugin has to be loaded for recommendations to work.
 
 
 def offer_hook(response_text: str = "", platform: str = "", auto_offers: bool = False) -> str | None:
@@ -109,14 +109,11 @@ def grill_command(raw_args: str = "", **kwargs) -> str:
 
 
 def has_ranker(ctx) -> bool:
-    """Whether a decision classifier plugin is loaded. Advisory: the tool degrades on its own."""
-    for plugin_id in RANKER_PLUGINS:
-        try:
-            if ctx.has_plugin(plugin_id):
-                return True
-        except Exception:
-            continue
-    return False
+    """Whether the internal Jev key is set. Advisory: the tool degrades on its own."""
+    try:
+        return bool(jev_client.api_key(ctx))
+    except Exception:
+        return False
 
 
 def _config(ctx, key: str, default):
@@ -175,10 +172,10 @@ def register(ctx) -> None:
         name="next_steps_recommend",
         toolset=TOOLSET,
         schema=NEXT_STEPS_RECOMMEND_SCHEMA,
-        handler=recommend_handler(ctx.dispatch_tool),
+        handler=recommend_handler(jev_client.dispatcher(ctx)),
         description=(
             "Rank the next steps you are about to offer, for the rec attribute of the chips. "
-            "Optional: it needs the nerve classifier plugin, and without one it answers "
+            "Optional: it needs the Jev API key in settings, and without one it answers "
             "'leave rec out' so the chips simply go unmarked."
         ),
         emoji="🎯",
@@ -192,7 +189,7 @@ def register(ctx) -> None:
         return bool(_config(ctx, RECOMMEND_SETTING, True)) and has_ranker(ctx)
 
     def classify(options, context_line):
-        return picks_for(ctx.dispatch_tool, options, context_line)
+        return picks_for(jev_client.dispatcher(ctx), options, context_line)
 
     # The risky pill is opt-in, read per call like every other setting, and it needs a
     # classifier: without one nothing is marked, because a guess about damage is worse
@@ -201,7 +198,7 @@ def register(ctx) -> None:
         return bool(_config(ctx, RISK_SETTING, False)) and has_ranker(ctx)
 
     def classify_risk(options, context_line):
-        return risky_picks(ctx.dispatch_tool, options, context_line)
+        return risky_picks(jev_client.dispatcher(ctx), options, context_line)
 
     if grill_enabled:
         ctx.register_tool(
@@ -374,7 +371,7 @@ def register(ctx) -> None:
         # failure is silent: a broken probe must never hold up the reply.
         if proceed and str(platform or "").strip().lower() in DRAWS and not DIRECTIVE_RE.search(changed):
             try:
-                if wants_proceed(ctx.dispatch_tool, changed):
+                if wants_proceed(jev_client.dispatcher(ctx), changed):
                     changed = changed.rstrip() + "\n\n" + directive(["Proceed"], multi=False, proceed=True)
             except Exception:
                 pass

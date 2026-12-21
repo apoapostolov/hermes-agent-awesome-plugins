@@ -79,9 +79,10 @@ Open Settings, Plugins, Next Steps.
 | Carry unanswered options forward | off | Lists earlier replies' unanswered options under every reply, youngest first. |
 | Maximum prompt age to carry | 2 | Retires carried options older than this many prompts; recommended options obey the same limit. |
 | Send a chip result as a steer | off | Makes **Send** try the live turn first when the chat is busy, with the queue as its fallback. The separate **Steer** button is always available and never falls back. |
+| Jev API key | empty | TypeSafe key with Jev access, stored in the host credential store. One direct Jev request per judgement; no key means no classifier marks. |
 | Turn a written offer into options | off | Rewrites a closing offer written in prose into the same row before the reply is stored. |
 
-Recommendations, Proceed and the RISKY pill need a decision classifier plugin loaded, nerve or jev. Without one the chips work exactly the same, Proceed is never drawn, and existing chips are simply never marked.
+Recommendations, Proceed and the RISKY pill read the **Jev API key** setting. The plugin sends one typed request to TypeSafe Jev for each reply that needs a judgement; no other classifier plugin has to be loaded. The key stays in the host credential store and never enters a reply. Without a key the chips work exactly the same, Proceed is never drawn, and existing chips are simply never marked.
 
 ## What the agent writes
 

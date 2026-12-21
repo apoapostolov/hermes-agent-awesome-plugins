@@ -9,15 +9,27 @@ homepage: https://github.com/apoapostolov/hermes-agent-awesome-plugins/tree/main
 description: >
   Next Steps extends Follow-up Chips with clickable options under a reply. Tick one or
   several and send them as one turn; an answer form collects typed replies. An optional
-  classifier marks Recommended and RISKY choices, and unanswered offers can be carried
+  TypeSafe Jev key, the classifier marks Recommended and RISKY choices and Proceed uses one
+  direct API request per reply; no other classifier plugin is needed. Unanswered offers can be carried
   forward or steered into a running turn. A reply can name its group, add display-only
   tags and offer a free-text row for a remark outside the list. The Proceed button and
   ten-question grill interview are optional; grill is off by default.
+  Disclosure: with that key set, this plugin sends one typed request to
+  https://api.typesafe.ai/v1/systemone for each judgement. The key stays in the host
+  credential store; the plugin does not write it to a file or show it in a reply.
 tags: [desktop, ux, chat]
 provides_tools: [next_steps, next_steps_grill, next_steps_recommend]
 provides_hooks: [transform_llm_output]
 requires_hermes: ">=0.22.0"
+requires_env: [TYPESAFE_API_KEY]
 config_schema:
+  jev_api_key:
+    type: secret
+    env: TYPESAFE_API_KEY
+    label: Jev API key
+    description: >
+      TypeSafe API key with access to Jev. Stored in the host credential store, never in
+      config.yaml or a reply. Without it, recommendations, RISKY and Proceed stay off.
   auto_offers:
     type: bool
     default: false
@@ -30,14 +42,14 @@ config_schema:
     default: true
     label: Ask the decision classifier which steps to pick
     description: >
-      With nerve or jev loaded, asks next_steps_recommend which steps matter, then tags and picks
+      With a Jev API key set, asks next_steps_recommend which steps matter, then tags and picks
       them. One call per choice reply; off leaves every chip unmarked.
   auto_proceed:
     type: bool
     default: true
     label: Proceed Button on simple next step
     description: >
-      With nerve or jev loaded, a reply that leaves work waiting on a bare yes gets Proceed and
+      With a Jev API key set, a reply that leaves work waiting on a bare yes gets Proceed and
       Request Alternative. One classifier call per chip-free reply; off leaves those replies alone.
   multi_step_grill_interviews:
     type: bool
@@ -59,7 +71,7 @@ config_schema:
     default: false
     label: Mark risky options
     description: >
-      With a classifier loaded, options that could damage files, a build or money get a RISKY pill.
+      With a Jev API key set, options that could damage files, a build or money get a RISKY pill.
       Off by default because a guess about consequences is worse than none.
   send_as_steer:
     type: bool
