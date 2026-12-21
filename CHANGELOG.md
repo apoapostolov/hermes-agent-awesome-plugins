@@ -1,3 +1,10 @@
+## [hermes-next-steps 1.2.9] - 2026-12-21
+
+### Changed
+
+- **hermes-next-steps:** Recommendations, RISKY and Proceed now call TypeSafe Jev directly from the plugin. A declared `jev_api_key` secret holds the key in the host credential store; no ranker plugin has to be loaded, and no key is written into config.yaml, a reply, or the repository.
+- **hermes-next-steps:** The authoring rule and README describe the direct API call and the key. Without a key, chips still work and classifier marks stay off.
+
 ## [hermes-next-steps 1.2.8] - 2026-12-20
 
 ### Added

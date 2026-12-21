@@ -27,7 +27,7 @@
 </div>
 
 ## Latest plugin update
-**Next Steps 1.2.8** adds a Maximum prompt age to carry setting that starts at 2 prompts. Unanswered options older than the cap retire automatically, recommended options included, and the agent half stamps the cap into the directive so the renderer needs no settings read. Install the pack for personal, or install `public/hermes-next-steps` by URL, then reload the window.
+**Next Steps 1.2.9** moves recommendations, RISKY and Proceed onto a direct TypeSafe Jev request from the plugin. Set the Jev API key in settings; it stays in the host credential store, and no classifier plugin is needed. Without a key the chips still work unmarked. Install the pack for personal, or install `public/hermes-next-steps` by URL, then reload the window.
 **Catalog Redesign 1.0.23** When an icon scan fails, you now get a plain "Icon scan failed" message and an empty icon list instead of a technical error. The detail goes to the Hermes log, and everything else behaves as before in both the personal and public editions. Install the pack for personal, or install `public/catalog-redesign` by URL, then restart Hermes Desktop so the Python half mounts.
 
 **Provider Status 1.6.12** moves every hover in the status bar and providers dialog onto the desktop shell's custom tooltip bubble: each provider chip now shows its value, all quota windows, refresh and checked times, and active or cached markers, while the DeepSeek/GLM gauges, error chip, status dots and setup controls keep their hints without a native `title`. A credit-only provider no longer invents a "5-Hours: 100%" row when it has no percent. Install the pack for personal, or install `public/provider-status` by URL, then reload the window.
