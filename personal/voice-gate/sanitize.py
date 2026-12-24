@@ -109,13 +109,21 @@ def protected_spans(text: str) -> dict[str, list[str]]:
 
 def prose(text: str, keep_tables: bool = False, keep_headings: bool = False, keep_urls: bool = False) -> str:
     groups = protected_spans(text)
-    for category, spans in groups.items():
-        if category == 'tables' and keep_tables or category == 'headings' and keep_headings:
-            continue
-        if category == 'urls' and keep_urls:
-            continue
-        for span in spans:
-            text = text.replace(span, blank(span))
+    spans = [
+        span
+        for category, group in groups.items()
+        if not (
+            category == 'tables' and keep_tables
+            or category == 'headings' and keep_headings
+            or category == 'urls' and keep_urls
+        )
+        for span in group
+    ]
+    # Blank outer spans before nested ones. A heading or table row containing
+    # inline code or a URL would otherwise be altered by the inner mask first,
+    # so the outer span would no longer match and its text would leak into prose.
+    for span in sorted(spans, key=len, reverse=True):
+        text = text.replace(span, blank(span))
     # Keep a link's reader-facing label; do not count its destination as prose.
     text = re.sub(r'\[([^]\n]+)\]\([^\n)]*\)', r'\1', text)
     return text

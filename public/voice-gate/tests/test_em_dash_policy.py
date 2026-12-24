@@ -74,6 +74,31 @@ class EmDashPolicy(unittest.TestCase):
         prose = 'The request failed — retry it.\n'
         self.assertEqual(gate.rules.lint(prose, POLICY)['tells']['em_dashes']['count'], 1)
 
+    def test_headings_with_inline_code_do_not_leak_dashes(self):
+        before = (
+            '# Python plugin SDK (beta) — `hermes_sdk`\n\n'
+            'Some plain prose that clears the word floor with no other tell.\n'
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'REPORT.md'
+            path.write_text(before, encoding='utf-8')
+            result = gate.rules.lint(gate.extract.read(path) or '', POLICY, str(path))
+            self.assertEqual(result['tells']['em_dashes']['count'], 0)
+            self.assertEqual(gate.rules.gate_findings(result, POLICY, str(path)), [])
+        after = before.replace(' — ', ': ')
+        self.assertIn('headings', gate.editorial.preservation(before, after)['errors'])
+
+    def test_table_cells_with_inline_code_do_not_leak_dashes(self):
+        before = '| Item | Value |\n| --- | --- |\n| Status | Failed — use `retry` now. |\n'
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'REPORT.md'
+            path.write_text(before, encoding='utf-8')
+            result = gate.rules.lint(gate.extract.read(path) or '', POLICY, str(path))
+            self.assertEqual(result['tells']['em_dashes']['count'], 0)
+            self.assertEqual(gate.rules.gate_findings(result, POLICY, str(path)), [])
+        after = before.replace(' — ', '; ')
+        self.assertIn('tables', gate.editorial.preservation(before, after)['errors'])
+
     def test_explicit_policy_survives_register_relaxation(self):
         for context in ('docs', 'technical-blog', 'casual', 'linkedin'):
             profile = {**POLICY, 'context': context}
