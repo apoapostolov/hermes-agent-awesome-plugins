@@ -25,6 +25,10 @@ Prompt Enhance (**UPDATED TO HERMES AGENT DESKTOP DEC-2026 RELEASE**) keeps its 
 - Rename a saved prompt in the edit dialog. A markdown toolbar sits above the body.
 - Pick an enhance model for one call. That pick does not write the session model.
 
+## UI Language
+
+The interface follows Hermes's `display.language`: English (`en`) and Simplified Chinese (`zh`) are bundled; other languages fall back to English. The five built-in prompts and the Enhancers folder follow the same setting, and editing them turns them into custom text.
+
 ## Install
 
 Requires [Hermes Agent](https://github.com/NousResearch/hermes-agent) **0.21.0 or newer**.
