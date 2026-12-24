@@ -14,6 +14,7 @@ import {
   Input,
   Textarea,
   host,
+  usePluginI18n,
   useValue,
 } from '@hermes/plugin-sdk'
 import { Fragment, jsx, jsxs } from 'react/jsx-runtime'
@@ -62,13 +63,224 @@ const MENU_ROW = 'gap-2 rounded-none px-2.5 py-1 text-xs'
 const ICON = 'inline-flex size-6 shrink-0 items-center justify-center rounded-md border-0 bg-transparent text-(--ui-text-tertiary) hover:bg-(--chrome-action-hover) hover:text-foreground'
 
 const DEFAULTS = [
-  ['Clarify', 'lightbulb', 'Make the ask unambiguous. Keep the intent. Do not add requirements.'],
-  ['Tighten', 'fold', 'Cut fluff. Keep the ask and the constraints already in the draft.'],
-  ['Grammar', 'edit', 'Fix grammar and style. Leave the meaning alone.'],
-  ['Expand', 'list-ordered', 'Turn the draft into an ordered plan. Keep it concrete.'],
-  ['Summarize', 'book', 'Summarize the draft. Keep the decisions.'],
+  ['clarify', 'lightbulb'],
+  ['tighten', 'fold'],
+  ['grammar', 'edit'],
+  ['expand', 'list-ordered'],
+  ['summarize', 'book'],
 ]
-const CORE_GLYPHS = Object.fromEntries(DEFAULTS.map(([name, glyph]) => [name, glyph]))
+const CORE_GLYPHS = Object.fromEntries(DEFAULTS)
+
+const MESSAGES = {
+  en: {
+    enhance: 'Enhance',
+    enhancing: 'Enhancing',
+    more: 'More...',
+    undo: 'Undo',
+    library: 'Library',
+    promptLibrary: 'Prompt Library',
+    sourceGithub: 'Source on GitHub',
+    sessionModel: 'Session model',
+    folders: 'Folders',
+    done: 'Done',
+    editFolders: 'Edit folders',
+    renameFolder: 'Rename folder',
+    removeFolder: 'Remove folder',
+    moveToEnhancers: 'Move to Enhancers',
+    deletePrompts: 'Delete prompts',
+    addFolder: 'Add folder',
+    folderName: 'Folder name',
+    importPrompt: 'Import Prompt',
+    newPrompt: 'New prompt',
+    untitled: 'Untitled',
+    imported: 'Imported',
+    addToComposer: 'Add to composer',
+    send: 'Send',
+    edit: 'Edit',
+    rename: 'Rename',
+    delete: 'Delete',
+    save: 'Save',
+    emptyPrompt: 'Empty prompt',
+    editPrompt: 'Edit prompt',
+    promptName: 'Prompt name',
+    promptLabel: 'Prompt',
+    markdownFormatting: 'Markdown formatting',
+    thinkingLevel: label => `Thinking level: ${label}`,
+    noComposer: 'No composer is focused.',
+    emptyComposer: 'The composer is empty.',
+    promptEmpty: 'That prompt is empty.',
+    sendFailed: 'Send failed.',
+    enhancementFailed: 'Enhancement failed.',
+    enhancementEmpty: 'Enhancement returned nothing.',
+    modelListFailed: 'Model list failed.',
+    modelOverrideFailed: 'Model override failed. Sent on the session model.',
+    modelOverrideFailedShort: 'model override failed',
+    noSessionToSend: 'No session to send into',
+    contextLabel: 'Context:',
+    returnOnly: 'Return only the rewritten prompt. No preamble and no code fence.',
+    enhancers: 'Enhancers',
+    thinking: {
+      session: 'Session',
+      none: 'None',
+      minimal: 'Minimal',
+      low: 'Low',
+      medium: 'Medium',
+      high: 'High',
+      xhigh: 'XHigh',
+      max: 'Max',
+      ultra: 'Ultra',
+    },
+    preset: {
+      clarify: { name: 'Clarify', body: 'Make the ask unambiguous. Keep the intent. Do not add requirements.' },
+      tighten: { name: 'Tighten', body: 'Cut fluff. Keep the ask and the constraints already in the draft.' },
+      grammar: { name: 'Grammar', body: 'Fix grammar and style. Leave the meaning alone.' },
+      expand: { name: 'Expand', body: 'Turn the draft into an ordered plan. Keep it concrete.' },
+      summarize: { name: 'Summarize', body: 'Summarize the draft. Keep the decisions.' },
+    },
+    md: {
+      h1: 'Heading 1',
+      h2: 'Heading 2',
+      h3: 'Heading 3',
+      bold: 'Bold',
+      italic: 'Italic',
+      strike: 'Strikethrough',
+      quote: 'Quote',
+      bullet: 'Bulleted list',
+      number: 'Numbered list',
+      task: 'Task list',
+      link: 'Link',
+      table: 'Table',
+      inlineCode: 'Inline code',
+      codeBlock: 'Code block',
+      rule: 'Horizontal rule',
+      bulletLabel: '• List',
+      numberLabel: '1. List',
+      taskLabel: 'List',
+      linkLabel: 'Link',
+      tableLabel: 'Table',
+      inlineCodeLabel: 'Code',
+      codeBlockLabel: 'Block',
+    },
+  },
+  zh: {
+    enhance: '增强',
+    enhancing: '正在增强',
+    more: '更多…',
+    undo: '撤销',
+    library: '提示词库',
+    promptLibrary: '提示词库',
+    sourceGithub: 'GitHub 源码',
+    sessionModel: '跟随会话模型',
+    folders: '文件夹',
+    done: '完成',
+    editFolders: '编辑文件夹',
+    renameFolder: '重命名文件夹',
+    removeFolder: '删除文件夹',
+    moveToEnhancers: '移到增强器',
+    deletePrompts: '删除提示词',
+    addFolder: '添加文件夹',
+    folderName: '文件夹名称',
+    importPrompt: '导入提示词',
+    newPrompt: '新建提示词',
+    untitled: '未命名',
+    imported: '导入的提示词',
+    addToComposer: '加入输入框',
+    send: '发送',
+    edit: '编辑',
+    rename: '重命名',
+    delete: '删除',
+    save: '保存',
+    emptyPrompt: '空提示词',
+    editPrompt: '编辑提示词',
+    promptName: '提示词名称',
+    promptLabel: '提示词',
+    markdownFormatting: 'Markdown 格式',
+    thinkingLevel: label => `思考强度：${label}`,
+    noComposer: '没有聚焦的输入框。',
+    emptyComposer: '输入框是空的。',
+    promptEmpty: '这条提示词是空的。',
+    sendFailed: '发送失败。',
+    enhancementFailed: '增强失败。',
+    enhancementEmpty: '增强没有返回内容。',
+    modelListFailed: '模型列表获取失败。',
+    modelOverrideFailed: '模型覆盖失败，已按会话模型发送。',
+    modelOverrideFailedShort: '模型覆盖失败',
+    noSessionToSend: '没有可发送的会话',
+    contextLabel: '上下文：',
+    returnOnly: '只返回改写后的提示词，不要任何前言，不要代码块围栏。',
+    enhancers: '增强器',
+    thinking: {
+      session: '跟随会话',
+      none: '关闭',
+      minimal: '极低',
+      low: '低',
+      medium: '中',
+      high: '高',
+      xhigh: '超高',
+      max: '最大',
+      ultra: '极限',
+    },
+    preset: {
+      clarify: { name: '澄清', body: '把请求说清楚。保留原意，不要追加需求。' },
+      tighten: { name: '精简', body: '砍掉废话。保留请求以及草稿里已有的约束。' },
+      grammar: { name: '语法', body: '修正语法和文风。不要改变意思。' },
+      expand: { name: '展开', body: '把草稿改写成有条理的计划，保持具体。' },
+      summarize: { name: '总结', body: '总结草稿，保留其中已定的决策。' },
+    },
+    md: {
+      h1: '一级标题',
+      h2: '二级标题',
+      h3: '三级标题',
+      bold: '粗体',
+      italic: '斜体',
+      strike: '删除线',
+      quote: '引用',
+      bullet: '无序列表',
+      number: '有序列表',
+      task: '任务列表',
+      link: '链接',
+      table: '表格',
+      inlineCode: '行内代码',
+      codeBlock: '代码块',
+      rule: '分隔线',
+      bulletLabel: '• 列表',
+      numberLabel: '1. 列表',
+      taskLabel: '列表',
+      linkLabel: '链接',
+      tableLabel: '表格',
+      inlineCodeLabel: '代码',
+      codeBlockLabel: '代码块',
+    },
+  },
+}
+const LEGACY_PRESETS = ['en', 'zh'].flatMap(locale =>
+  DEFAULTS.map(([preset, glyph]) => ({ preset, glyph, ...MESSAGES[locale].preset[preset] }))
+)
+const PRESET_NAME_GLYPHS = Object.fromEntries(
+  ['en', 'zh'].flatMap(locale =>
+    DEFAULTS.map(([preset, glyph]) => [MESSAGES[locale].preset[preset].name, glyph])
+  )
+)
+
+let translate = (key, ...args) => key
+
+function promptName(prompt, t) {
+  if (prompt.preset && MESSAGES.en.preset[prompt.preset]) return t(`preset.${prompt.preset}.name`)
+  return prompt.name || ''
+}
+
+function promptBody(prompt, t) {
+  if (prompt.preset && MESSAGES.en.preset[prompt.preset]) return t(`preset.${prompt.preset}.body`)
+  return prompt.body || ''
+}
+
+function glyphFor(prompt) {
+  return prompt.glyph || (prompt.preset && CORE_GLYPHS[prompt.preset]) || CORE_GLYPHS[prompt.name] || PRESET_NAME_GLYPHS[prompt.name] || null
+}
+
+function folderName(folder, t) {
+  return folder.id === ENHANCERS ? t('enhancers') : (folder.name || '')
+}
 
 let storage = null
 let lib = null
@@ -115,26 +327,33 @@ function guardDialogOutside(ref) {
 function seed() {
   return {
     folders: [{ id: ENHANCERS, name: 'Enhancers', locked: true }],
-    prompts: DEFAULTS.map(([name, glyph, body]) => ({ id: uid(), folderId: ENHANCERS, name, glyph, body })),
+    prompts: DEFAULTS.map(([preset, glyph]) => ({
+      id: uid(),
+      folderId: ENHANCERS,
+      preset,
+      glyph,
+      name: MESSAGES.en.preset[preset].name,
+      body: MESSAGES.en.preset[preset].body,
+    })),
     enhanceWith: { kind: 'session' },
     thinking: null,
   }
 }
 
 const THINKING_LEVELS = [
-  ['Session', null],
-  ['None', 'none'],
-  ['Minimal', 'minimal'],
-  ['Low', 'low'],
-  ['Medium', 'medium'],
-  ['High', 'high'],
-  ['XHigh', 'xhigh'],
-  ['Max', 'max'],
-  ['Ultra', 'ultra'],
+  ['session', null],
+  ['none', 'none'],
+  ['minimal', 'minimal'],
+  ['low', 'low'],
+  ['medium', 'medium'],
+  ['high', 'high'],
+  ['xhigh', 'xhigh'],
+  ['max', 'max'],
+  ['ultra', 'ultra'],
 ]
-function thinkingLabel(level) {
+function thinkingLabel(level, t) {
   const hit = THINKING_LEVELS.find(([, value]) => value === (level || null))
-  return hit ? hit[0] : 'Session'
+  return t(`thinking.${hit ? hit[0] : 'session'}`)
 }
 
 function emit() {
@@ -148,12 +367,34 @@ function load() {
     lib = { ...lib, folders: [{ id: ENHANCERS, name: 'Enhancers', locked: true }, ...lib.folders] }
   }
   const prompts = lib.prompts.map(prompt => {
-    const glyph = prompt.glyph || CORE_GLYPHS[prompt.name]
-    return glyph && glyph !== prompt.glyph ? { ...prompt, glyph } : prompt
+    let next = prompt
+    if (!('preset' in next)) {
+      const hit = LEGACY_PRESETS.find(row =>
+        next.folderId === ENHANCERS &&
+        next.glyph === row.glyph &&
+        row.name === next.name &&
+        row.body === next.body
+      )
+      if (hit) next = { ...next, preset: hit.preset }
+    }
+    if (next.preset && MESSAGES.en.preset[next.preset]) {
+      const fallback = MESSAGES.en.preset[next.preset]
+      if (!next.name || !next.body) {
+        next = { ...next, name: next.name || fallback.name, body: next.body || fallback.body }
+      }
+    }
+    const glyph = glyphFor(next)
+    return glyph && glyph !== next.glyph ? { ...next, glyph } : next
   })
   if (prompts.some((prompt, index) => prompt !== lib.prompts[index])) {
     lib = { ...lib, prompts }
-    if (storage) storage.set('library', lib)
+    if (storage) {
+      try {
+        storage.set('library', lib)
+      } catch {
+        // Keep the migrated library usable in memory when storage rejects the write.
+      }
+    }
   }
   return lib
 }
@@ -209,9 +450,9 @@ async function appendDraft(address, text) {
 }
 
 function payloadFor(prompt, draft, enhancer) {
-  const body = (prompt.body || '').trim()
+  const body = promptBody(prompt, translate).trim()
   if (!enhancer || !draft) return body
-  return `${body}\n\nContext:\n${draft}`
+  return `${body}\n\n${translate('contextLabel')}\n${draft}`
 }
 
 async function ensureSession() {
@@ -221,7 +462,7 @@ async function ensureSession() {
   const runtime = created.session_id || (created.result && created.result.session_id)
   const stored = created.stored_session_id || (created.result && created.result.stored_session_id)
   if (stored && typeof host.openSession === 'function') await host.openSession(stored)
-  if (!runtime) throw new Error('No session to send into')
+  if (!runtime) throw new Error(translate('noSessionToSend'))
   return runtime
 }
 
@@ -231,9 +472,9 @@ async function applyOnce(sessionId) {
   const command = `/model ${pick.model} --provider ${pick.provider} --once`
   try {
     const result = await host.request('slash.exec', { session_id: sessionId, command })
-    if (result && result.error) throw new Error(result.error.message || 'model override failed')
+    if (result && result.error) throw new Error(result.error.message || translate('modelOverrideFailedShort'))
   } catch (err) {
-    host.notify({ kind: 'error', message: 'Model override failed. Sent on the session model.' })
+    host.notify({ kind: 'error', message: translate('modelOverrideFailed') })
   }
 }
 
@@ -258,18 +499,18 @@ async function usePrompt(prompt, mode, { dismiss } = {}) {
   const address = composerAddress()
   const draft = await readDraft(address)
   if (draft == null && (mode === 'add' || enhancer)) {
-    host.notify({ kind: 'error', message: 'No composer is focused.' })
+    host.notify({ kind: 'error', message: translate('noComposer') })
     return
   }
   const text = payloadFor(prompt, draft || '', enhancer)
   if (!text) {
-    host.notify({ kind: 'error', message: 'That prompt is empty.' })
+    host.notify({ kind: 'error', message: translate('promptEmpty') })
     return
   }
   if (mode === 'add') {
     const ok = enhancer ? await writeDraft(address, text) : await appendDraft(address, text)
     if (!ok) {
-      host.notify({ kind: 'error', message: 'No composer is focused.' })
+      host.notify({ kind: 'error', message: translate('noComposer') })
       return
     }
     if (enhancer) setPrior(draft)
@@ -280,18 +521,19 @@ async function usePrompt(prompt, mode, { dismiss } = {}) {
     await submitText(text, { clear: false })
     if (dismiss && closeLibrary) closeLibrary()
   } catch (err) {
-    host.notify({ kind: 'error', message: err && err.message ? err.message : 'Send failed.' })
+    host.notify({ kind: 'error', message: err && err.message ? err.message : translate('sendFailed') })
   }
 }
 
-function methodLabel(prompt) {
-  const glyph = prompt.glyph || CORE_GLYPHS[prompt.name]
-  if (!glyph) return prompt.name
+function methodLabel(prompt, t) {
+  const glyph = glyphFor(prompt)
+  const name = promptName(prompt, t)
+  if (!glyph) return name
   return jsxs('span', {
     className: 'inline-flex min-w-0 items-center gap-1.5',
     children: [
       jsx(Codicon, { name: glyph, size: '0.85rem' }),
-      jsx('span', { className: 'truncate', children: prompt.name }),
+      jsx('span', { className: 'truncate', children: name }),
     ],
   })
 }
@@ -303,6 +545,7 @@ function currentSessionId() {
 
 function EnhanceMenu() {
   const data = useLib()
+  const t = usePluginI18n(ID)
   const busy = useEnhancing()
   const names = data.prompts.filter(prompt => prompt.folderId === ENHANCERS)
   if (busy) {
@@ -310,17 +553,17 @@ function EnhanceMenu() {
       type: 'button',
       className: GHOST,
       disabled: true,
-      'aria-label': 'Enhancing',
-      title: 'Enhancing',
+      'aria-label': t('enhancing'),
+      title: t('enhancing'),
       children: jsx(Codicon, { name: 'loading', size: '0.95rem', spinning: true }),
     })
   }
   return jsxs(DropdownMenu, {
     children: [
       jsx(DropdownMenuTrigger, {
-        'aria-label': 'Enhance',
+        'aria-label': t('enhance'),
         className: GHOST,
-        title: 'Enhance',
+        title: t('enhance'),
         children: jsx(Codicon, { name: 'sparkle', size: '0.95rem' }),
       }),
       jsx(DropdownMenuContent, {
@@ -332,13 +575,13 @@ function EnhanceMenu() {
           ...names.map(prompt => jsx(DropdownMenuItem, {
             className: MENU_ROW,
             onSelect: () => usePrompt(prompt, 'send'),
-            children: methodLabel(prompt),
+            children: methodLabel(prompt, t),
           }, prompt.id)),
           jsx(DropdownMenuSeparator, { className: 'mx-0' }),
           jsx(DropdownMenuItem, {
             className: 'rounded-none px-2.5 py-1 text-[0.625rem] text-(--ui-text-tertiary)',
             onSelect: () => { if (openLibrary) openLibrary(ENHANCERS) },
-            children: 'More...',
+            children: t('more'),
           }),
         ],
       }),
@@ -366,14 +609,14 @@ async function enhanceDraft(prompt, { dismiss } = {}) {
   const address = composerAddress()
   const draft = await readDraft(address)
   if (draft == null) {
-    host.notify({ kind: 'error', message: 'No composer is focused.' })
+    host.notify({ kind: 'error', message: translate('noComposer') })
     return
   }
   if (!draft) {
-    host.notify({ kind: 'error', message: 'The composer is empty.' })
+    host.notify({ kind: 'error', message: translate('emptyComposer') })
     return
   }
-  const instructions = `${(prompt.body || '').trim()}\n\nReturn only the rewritten prompt. No preamble and no code fence.`
+  const instructions = `${promptBody(prompt, translate).trim()}\n\n${translate('returnOnly')}`
   setEnhancing(true)
   if (dismiss && closeLibrary) closeLibrary()
   const level = lib && lib.thinking
@@ -387,11 +630,11 @@ async function enhanceDraft(prompt, { dismiss } = {}) {
       ...(level ? { reasoning_effort: level } : {}),
     }, 70000)
     const text = String((result && result.text) || '').trim()
-    if (!text) throw new Error('Enhancement returned nothing.')
+    if (!text) throw new Error(translate('enhancementEmpty'))
     setPrior(sessionId, { original: draft, enhanced: text })
     if (currentSessionId() === sessionId) await writeDraft(address, text)
   } catch (err) {
-    host.notify({ kind: 'error', message: err && err.message ? err.message : 'Enhancement failed.' })
+    host.notify({ kind: 'error', message: err && err.message ? err.message : translate('enhancementFailed') })
   } finally {
     setEnhancing(false)
   }
@@ -420,7 +663,7 @@ async function undoEnhancement() {
   if (!pair) return
   const ok = await writeDraft(composerAddress(), pair.original)
   if (!ok) {
-    host.notify({ kind: 'error', message: 'No composer is focused.' })
+    host.notify({ kind: 'error', message: translate('noComposer') })
     return
   }
   setPrior(sessionId, null)
@@ -466,10 +709,11 @@ function EnhancePickLabel({ pick, catalog, liveModel }) {
 }
 
 function ThinkingPickLabel({ level }) {
-  const label = thinkingLabel(level)
+  const t = usePluginI18n(ID)
+  const label = thinkingLabel(level, t)
   return jsxs('span', {
     className: 'inline-flex items-center gap-1 text-xs text-(--ui-accent)',
-    title: `Thinking level: ${label}`,
+    title: t('thinkingLevel', label),
     children: [
       jsx('span', { className: 'max-w-24 truncate', children: label }),
       jsx(Codicon, { name: 'chevron-down', size: '0.7rem' }),
@@ -494,6 +738,7 @@ function IconBtn({ name, label, onClick, active }) {
 }
 
 function Clamp({ text }) {
+  const t = usePluginI18n(ID)
   const ref = useRef(null)
   const [cut, setCut] = useState(false)
   useEffect(() => {
@@ -508,7 +753,7 @@ function Clamp({ text }) {
         ref,
         'data-pe-clamp': '',
         className: 'm-0 text-xs leading-snug text-(--ui-text-tertiary)',
-        children: text || 'Empty prompt',
+        children: text || t('emptyPrompt'),
       }),
       cut ? jsx('span', {
         className: 'pointer-events-none absolute bottom-0 right-0 bg-[color-mix(in_srgb,var(--ui-bg-elevated)_92%,transparent)] pl-1 text-(--ui-accent)',
@@ -520,6 +765,7 @@ function Clamp({ text }) {
 
 function LibraryDialog({ open, folderId, onFolder, onClose, onEdit }) {
   const data = useLib()
+  const t = usePluginI18n(ID)
   const [editMode, setEditMode] = useState(false)
   const [adding, setAdding] = useState(false)
   const [confirmId, setConfirmId] = useState(null)
@@ -547,7 +793,7 @@ function LibraryDialog({ open, folderId, onFolder, onClose, onEdit }) {
     }).catch(err => {
       if (dead) return
       setCatalog({ providers: [], provider: '', model: '' })
-      host.notify({ kind: 'error', message: err && err.message ? err.message : 'Model list failed.' })
+      host.notify({ kind: 'error', message: err && err.message ? err.message : translate('modelListFailed') })
     })
     return () => { dead = true }
   }, [open, catalog])
@@ -595,11 +841,11 @@ function LibraryDialog({ open, folderId, onFolder, onClose, onEdit }) {
               jsxs('span', {
                 className: 'inline-flex min-w-0 items-center gap-1.5',
                 children: [
-                  jsx(DialogTitle, { children: 'Prompt Library' }),
+                  jsx(DialogTitle, { children: t('promptLibrary') }),
                   jsx('a', {
                     href: SOURCE_URL,
-                    title: 'Source on GitHub',
-                    'aria-label': 'Source on GitHub',
+                    title: t('sourceGithub'),
+                    'aria-label': t('sourceGithub'),
                     className: 'inline-flex items-center text-(--ui-text-quaternary) hover:text-(--ui-text-tertiary)',
                     onClick: event => {
                       event.preventDefault()
@@ -628,7 +874,7 @@ function LibraryDialog({ open, folderId, onFolder, onClose, onEdit }) {
                       jsx(DropdownMenuItem, {
                         className: MENU_ROW,
                         onSelect: () => save({ ...data, enhanceWith: { kind: 'session' } }),
-                        children: 'Session model',
+                        children: t('sessionModel'),
                       }),
                       ...(catalog && catalog.providers || []).flatMap(provider => {
                         const rows = [
@@ -663,14 +909,17 @@ function LibraryDialog({ open, folderId, onFolder, onClose, onEdit }) {
                     className: 'max-h-64 w-40 overflow-auto rounded-none p-0 text-xs',
                     side: 'bottom',
                     sideOffset: 6,
-                    children: THINKING_LEVELS.map(([label, value]) => jsx(DropdownMenuItem, {
-                      className: MENU_ROW,
-                      onSelect: () => save({ ...data, thinking: value }),
-                      children: jsx('span', {
-                        className: value === (data.thinking || null) ? 'text-(--ui-accent)' : undefined,
-                        children: label,
-                      }),
-                    }, label)),
+                    children: THINKING_LEVELS.map(([key, value]) => {
+                      const label = t(`thinking.${key}`)
+                      return jsx(DropdownMenuItem, {
+                        className: MENU_ROW,
+                        onSelect: () => save({ ...data, thinking: value }),
+                        children: jsx('span', {
+                          className: value === (data.thinking || null) ? 'text-(--ui-accent)' : undefined,
+                          children: label,
+                        }),
+                      }, key)
+                    }),
                   }),
                 ],
               }),
@@ -687,10 +936,10 @@ function LibraryDialog({ open, folderId, onFolder, onClose, onEdit }) {
                   jsxs('div', {
                     className: 'flex items-center justify-between px-2 pb-1',
                     children: [
-                      jsx('span', { className: 'text-sm font-semibold', children: 'Folders' }),
+                      jsx('span', { className: 'text-sm font-semibold', children: t('folders') }),
                       jsx(IconBtn, {
                         name: 'pencil',
-                        label: editMode ? 'Done' : 'Edit folders',
+                        label: editMode ? t('done') : t('editFolders'),
                         active: editMode,
                         onClick: () => {
                           setEditMode(on => !on)
@@ -736,15 +985,15 @@ function LibraryDialog({ open, folderId, onFolder, onClose, onEdit }) {
                         type: 'button',
                         className: 'flex h-7 min-w-0 flex-1 items-center border-0 bg-transparent px-2 text-left text-xs',
                         onClick: () => onFolder(item.id),
-                        children: jsx('span', { className: 'truncate', children: item.name }),
+                        children: jsx('span', { className: 'truncate', children: folderName(item, t) }),
                       }),
                       editMode && !item.locked ? jsxs('span', {
                         className: 'ml-auto flex shrink-0',
                         children: [
-                          jsx(IconBtn, { name: 'pencil', label: 'Rename folder', onClick: () => setRenamingFolder(item.id) }),
+                          jsx(IconBtn, { name: 'pencil', label: t('renameFolder'), onClick: () => setRenamingFolder(item.id) }),
                           jsx(IconBtn, {
                             name: 'trash',
-                            label: 'Remove folder',
+                            label: t('removeFolder'),
                             onClick: () => {
                               const count = promptsIn(data, item.id).length
                               if (count === 0) {
@@ -772,7 +1021,7 @@ function LibraryDialog({ open, folderId, onFolder, onClose, onEdit }) {
                               setConfirmId(null)
                               if (folder.id === item.id) onFolder(ENHANCERS)
                             },
-                            children: 'Move to Enhancers',
+                            children: t('moveToEnhancers'),
                           }),
                           jsx('button', {
                             type: 'button',
@@ -786,7 +1035,7 @@ function LibraryDialog({ open, folderId, onFolder, onClose, onEdit }) {
                               setConfirmId(null)
                               if (folder.id === item.id) onFolder(ENHANCERS)
                             },
-                            children: 'Delete prompts',
+                            children: t('deletePrompts'),
                           }),
                         ],
                       }) : null,
@@ -798,14 +1047,14 @@ function LibraryDialog({ open, folderId, onFolder, onClose, onEdit }) {
                       jsx('button', {
                         type: 'button',
                         className: 'inline-flex size-6 shrink-0 items-center justify-center border-0 bg-transparent text-(--ui-text-tertiary)',
-                        'aria-label': 'Add folder',
+                        'aria-label': t('addFolder'),
                         onClick: () => setAdding(true),
                         children: jsx(Codicon, { name: 'add', size: '0.85rem' }),
                       }),
                       adding ? jsx('input', {
                         autoFocus: true,
                         className: 'h-7 min-w-0 flex-1 border-0 border-b border-(--ui-stroke-secondary) bg-transparent text-xs',
-                        placeholder: 'Folder name',
+                        placeholder: t('folderName'),
                         onKeyDown: event => {
                           if (event.key === 'Escape') setAdding(false)
                           if (event.key !== 'Enter') return
@@ -827,7 +1076,7 @@ function LibraryDialog({ open, folderId, onFolder, onClose, onEdit }) {
                   jsxs('div', {
                     className: 'mb-2 flex items-center justify-between',
                     children: [
-                      jsxs('strong', { className: 'text-sm font-semibold', children: [folder.name, jsx('span', { className: 'ml-2 font-normal text-(--ui-text-tertiary)', children: String(cards.length) })] }),
+                      jsxs('strong', { className: 'text-sm font-semibold', children: [folderName(folder, t), jsx('span', { className: 'ml-2 font-normal text-(--ui-text-tertiary)', children: String(cards.length) })] }),
                       jsxs('div', {
                         className: 'flex items-center gap-3',
                         children: [
@@ -837,10 +1086,10 @@ function LibraryDialog({ open, folderId, onFolder, onClose, onEdit }) {
                             onClick: () => {
                               readDraft(composerAddress()).then(draft => {
                               if (!draft) {
-                                host.notify({ kind: 'error', message: 'The composer is empty.' })
+                                host.notify({ kind: 'error', message: translate('emptyComposer') })
                                 return
                               }
-                              const line = draft.split('\n').map(row => row.trim()).find(Boolean) || 'Imported'
+                              const line = draft.split('\n').map(row => row.trim()).find(Boolean) || t('imported')
                               const prompt = { id: uid(), folderId: folder.id, name: line, body: draft }
                               const at = data.prompts.findIndex(row => row.folderId === folder.id)
                               const next = data.prompts.slice()
@@ -848,17 +1097,17 @@ function LibraryDialog({ open, folderId, onFolder, onClose, onEdit }) {
                               save({ ...data, prompts: next })
                               })
                             },
-                            children: 'Import Prompt',
+                            children: t('importPrompt'),
                           }),
                           jsx('button', {
                             type: 'button',
                             className: 'border-0 bg-transparent text-xs text-(--ui-accent)',
                             onClick: () => {
-                              const prompt = { id: uid(), folderId: folder.id, name: 'Untitled', body: '' }
+                              const prompt = { id: uid(), folderId: folder.id, name: t('untitled'), body: '' }
                               save({ ...data, prompts: [...data.prompts, prompt] })
                               onEdit(prompt)
                             },
-                            children: 'New prompt',
+                            children: t('newPrompt'),
                           }),
                         ],
                       }),
@@ -897,37 +1146,41 @@ function LibraryDialog({ open, folderId, onFolder, onClose, onEdit }) {
                                 children: jsx(Codicon, { name: 'gripper', size: '0.75rem' }),
                               }),
                               renaming === prompt.id ? jsx('input', {
+                                key: `${prompt.id}:${promptName(prompt, t)}`,
                                 autoFocus: true,
                                 className: 'h-6 min-w-0 flex-1 border-0 bg-transparent text-xs font-semibold',
-                                defaultValue: prompt.name,
+                                defaultValue: promptName(prompt, t),
                                 onBlur: event => {
-                                  const name = event.target.value.trim() || prompt.name
-                                  updatePrompts(data.prompts.map(row => row.id === prompt.id ? { ...row, name } : row))
+                                  const current = promptName(prompt, t)
+                                  const name = event.target.value.trim() || current
+                                  if (name !== current) {
+                                    updatePrompts(data.prompts.map(row => row.id === prompt.id ? { ...row, name, body: promptBody(row, t), preset: null } : row))
+                                  }
                                   setRenaming(null)
                                 },
                                 onKeyDown: event => { if (event.key === 'Enter') event.currentTarget.blur() },
                               }) : jsxs('b', {
                         className: 'inline-flex min-w-0 flex-1 items-center gap-1.5 truncate text-xs',
                         children: [
-                          prompt.glyph || CORE_GLYPHS[prompt.name]
-                            ? jsx(Codicon, { name: prompt.glyph || CORE_GLYPHS[prompt.name], size: '0.85rem' })
+                          glyphFor(prompt)
+                            ? jsx(Codicon, { name: glyphFor(prompt), size: '0.85rem' })
                             : null,
-                          jsx('span', { className: 'truncate', children: prompt.name }),
+                          jsx('span', { className: 'truncate', children: promptName(prompt, t) }),
                         ],
                       }),
                               jsxs('div', {
                                 className: 'ml-auto flex shrink-0',
                                 children: [
-                                  jsx(IconBtn, { name: 'insert', label: 'Add to composer', onClick: () => usePrompt(prompt, 'add', { dismiss: true }) }),
-                                  jsx(IconBtn, { name: 'send', label: 'Send', onClick: () => usePrompt(prompt, 'send', { dismiss: true }) }),
-                                  jsx(IconBtn, { name: 'edit', label: 'Edit', onClick: () => onEdit(prompt) }),
-                                  jsx(IconBtn, { name: 'symbol-string', label: 'Rename', onClick: () => setRenaming(prompt.id) }),
-                                  jsx(IconBtn, { name: 'trash', label: 'Delete', onClick: () => updatePrompts(data.prompts.filter(row => row.id !== prompt.id)) }),
+                                  jsx(IconBtn, { name: 'insert', label: t('addToComposer'), onClick: () => usePrompt(prompt, 'add', { dismiss: true }) }),
+                                  jsx(IconBtn, { name: 'send', label: t('send'), onClick: () => usePrompt(prompt, 'send', { dismiss: true }) }),
+                                  jsx(IconBtn, { name: 'edit', label: t('edit'), onClick: () => onEdit(prompt) }),
+                                  jsx(IconBtn, { name: 'symbol-string', label: t('rename'), onClick: () => setRenaming(prompt.id) }),
+                                  jsx(IconBtn, { name: 'trash', label: t('delete'), onClick: () => updatePrompts(data.prompts.filter(row => row.id !== prompt.id)) }),
                                 ],
                               }),
                             ],
                           }),
-                          jsx(Clamp, { text: (prompt.body || '').replace(/\s+/g, ' ').trim() }),
+                          jsx(Clamp, { text: (promptBody(prompt, t) || '').replace(/\s+/g, ' ').trim() }),
                         ],
                       }),
                     ],
@@ -945,21 +1198,21 @@ function LibraryDialog({ open, folderId, onFolder, onClose, onEdit }) {
 }
 
 const MARKDOWN_TOOLS = [
-  ['h1', 'H1', 'Heading 1'],
-  ['h2', 'H2', 'Heading 2'],
-  ['h3', 'H3', 'Heading 3'],
-  ['bold', 'B', 'Bold'],
-  ['italic', 'I', 'Italic'],
-  ['strike', 'S', 'Strikethrough'],
-  ['quote', '❞', 'Quote'],
-  ['bullet', '• List', 'Bulleted list'],
-  ['number', '1. List', 'Numbered list'],
-  ['task', 'List', 'Task list', 'check'],
-  ['link', 'Link', 'Link'],
-  ['table', 'Table', 'Table'],
-  ['code', 'Code', 'Inline code'],
-  ['block', 'Block', 'Code block'],
-  ['rule', '―', 'Horizontal rule'],
+  ['h1', 'H1', 'md.h1'],
+  ['h2', 'H2', 'md.h2'],
+  ['h3', 'H3', 'md.h3'],
+  ['bold', 'B', 'md.bold'],
+  ['italic', 'I', 'md.italic'],
+  ['strike', 'S', 'md.strike'],
+  ['quote', '❞', 'md.quote'],
+  ['bullet', 'md.bulletLabel', 'md.bullet'],
+  ['number', 'md.numberLabel', 'md.number'],
+  ['task', 'md.taskLabel', 'md.task', 'check'],
+  ['link', 'md.linkLabel', 'md.link'],
+  ['table', 'md.tableLabel', 'md.table'],
+  ['code', 'md.inlineCodeLabel', 'md.inlineCode'],
+  ['block', 'md.codeBlockLabel', 'md.codeBlock'],
+  ['rule', '―', 'md.rule'],
 ]
 
 function applyMarkdown(value, start, end, command) {
@@ -1001,19 +1254,20 @@ function spliceMarkdown(value, patch) {
 
 function EditDialog({ prompt, onClose }) {
   const data = useLib()
-  const [name, setName] = useState(prompt ? prompt.name : '')
-  const [body, setBody] = useState(prompt ? prompt.body : '')
+  const t = usePluginI18n(ID)
+  const [name, setName] = useState(prompt ? promptName(prompt, t) : '')
+  const [body, setBody] = useState(prompt ? promptBody(prompt, t) : '')
   const [sel, setSel] = useState({ start: 0, end: 0 })
   const areaRef = useRef(null)
   const pendingSel = useRef(null)
   const dialogRef = useRef(null)
   const keepOpen = guardDialogOutside(dialogRef)
   useEffect(() => {
-    setName(prompt ? prompt.name : '')
-    setBody(prompt ? prompt.body : '')
+    setName(prompt ? promptName(prompt, t) : '')
+    setBody(prompt ? promptBody(prompt, t) : '')
     setSel({ start: 0, end: 0 })
     pendingSel.current = null
-  }, [prompt])
+  }, [prompt, t])
   useEffect(() => {
     const next = pendingSel.current
     const node = areaRef.current
@@ -1025,8 +1279,12 @@ function EditDialog({ prompt, onClose }) {
   }, [body])
   function commit() {
     if (!prompt) return
-    const nextName = name.trim() || prompt.name
-    save({ ...data, prompts: data.prompts.map(row => row.id === prompt.id ? { ...row, name: nextName, body } : row) })
+    const currentName = promptName(prompt, t)
+    const nextName = name.trim() || currentName
+    const changed = nextName !== currentName || body !== promptBody(prompt, t)
+    if (changed) {
+      save({ ...data, prompts: data.prompts.map(row => row.id === prompt.id ? { ...row, name: nextName, body, preset: null } : row) })
+    }
     onClose()
   }
   function rememberSel(event) {
@@ -1056,14 +1314,14 @@ function EditDialog({ prompt, onClose }) {
         'data-pe-edit': '',
         style: { width: '100%', maxWidth: '100%', minWidth: 0, boxSizing: 'border-box' },
         children: [
-          jsx(DialogHeader, { children: jsx(DialogTitle, { children: 'Edit prompt' }) }),
+          jsx(DialogHeader, { children: jsx(DialogTitle, { children: t('editPrompt') }) }),
           jsx('div', {
             'data-pe-name': '',
             children: jsx(Input, {
               value: name,
               maxLength: 100,
-              'aria-label': 'Prompt name',
-              placeholder: 'Prompt name',
+              'aria-label': t('promptName'),
+              placeholder: t('promptName'),
               onChange: event => setName(event.target.value),
               onKeyDown: event => {
                 if (event.key === 'Enter') {
@@ -1075,26 +1333,30 @@ function EditDialog({ prompt, onClose }) {
           }),
           jsx('div', {
             role: 'toolbar',
-            'aria-label': 'Markdown formatting',
+            'aria-label': t('markdownFormatting'),
             'data-pe-md-bar': '',
             onMouseDown: event => event.preventDefault(),
-            children: MARKDOWN_TOOLS.map(([command, label, title, glyph]) => jsx('button', {
-              type: 'button',
-              title,
-              'aria-label': title,
-              'data-pe-md': command,
-              onClick: () => formatMarkdown(command),
-              children: glyph
-                ? jsxs('span', {
-                    className: 'inline-flex items-center gap-0.5',
-                    children: [jsx(Codicon, { name: glyph, size: '0.7rem' }), label],
-                  })
-                : label,
-            }, command)),
+            children: MARKDOWN_TOOLS.map(([command, rawLabel, titleKey, glyph]) => {
+              const label = rawLabel.startsWith('md.') ? t(rawLabel) : rawLabel
+              const title = t(titleKey)
+              return jsx('button', {
+                type: 'button',
+                title,
+                'aria-label': title,
+                'data-pe-md': command,
+                onClick: () => formatMarkdown(command),
+                children: glyph
+                  ? jsxs('span', {
+                      className: 'inline-flex items-center gap-0.5',
+                      children: [jsx(Codicon, { name: glyph, size: '0.7rem' }), label],
+                    })
+                  : label,
+              }, command)
+            }),
           }),
           jsx(Textarea, {
             value: body,
-            'aria-label': 'Prompt',
+            'aria-label': t('promptLabel'),
             onChange: event => {
               setBody(event.target.value)
               rememberSel(event)
@@ -1119,7 +1381,7 @@ function EditDialog({ prompt, onClose }) {
           }),
           jsx('div', {
             className: 'mt-3 flex justify-center',
-            children: jsx(Button, { type: 'button', onClick: commit, children: 'Save' }),
+            children: jsx(Button, { type: 'button', onClick: commit, children: t('save') }),
           }),
         ],
       }),
@@ -1129,6 +1391,7 @@ function EditDialog({ prompt, onClose }) {
 
 function ComposerTools() {
   const view = useValue(host.state.viewport)
+  const t = usePluginI18n(ID)
   const { sessionId, pair } = useSessionPrior()
   useEffect(() => {
     if (!pair || currentSessionId() !== sessionId) return undefined
@@ -1160,8 +1423,8 @@ function ComposerTools() {
       pair == null ? null : jsx('button', {
         type: 'button',
         className: GHOST,
-        'aria-label': 'Undo',
-        title: 'Undo',
+        'aria-label': t('undo'),
+        title: t('undo'),
         onClick: undoEnhancement,
         children: jsx(Codicon, { name: 'discard', size: '0.95rem' }),
       }),
@@ -1169,8 +1432,8 @@ function ComposerTools() {
       jsx('button', {
         type: 'button',
         className: GHOST,
-        'aria-label': 'Library',
-        title: 'Library',
+        'aria-label': t('library'),
+        title: t('library'),
         onClick: () => setLibraryOpen(true),
         children: jsx(Codicon, { name: 'library', size: '0.95rem' }),
       }),
@@ -1207,6 +1470,8 @@ export default {
   register(ctx) {
     storage = ctx.storage
     openExternal = ctx.os && ctx.os.openExternal
+    ctx.i18n.register(MESSAGES)
+    translate = ctx.i18n.t
     load()
     const style = document.createElement('style')
     style.id = STYLE_ID
