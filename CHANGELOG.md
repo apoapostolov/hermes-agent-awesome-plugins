@@ -1,3 +1,13 @@
+## [prompt-enhance 1.3.1] - 2026-12-24
+
+### Added
+
+- **prompt-enhance:** Both editions register English and Simplified Chinese bundles through `ctx.i18n` and follow `display.language` reactively, with English fallback. The composer controls, dialogs, errors, thinking labels, markdown-toolbar labels, five built-in prompts and the Enhancers folder use the active locale; editing a built-in turns it into custom text. Tests in both editions check bundle parity, interpolation and required messages and presets.
+
+### Changed
+
+- **prompt-enhance:** Switching locale refreshes the edit dialog and inline rename input, custom prompts keep their glyph fallback, and migration preserves explicit `preset: null` and customized prompt text.
+
 ## [hermes-next-steps 1.2.9] - 2026-12-21
 
 ### Changed

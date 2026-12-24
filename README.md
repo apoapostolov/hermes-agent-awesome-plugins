@@ -35,11 +35,8 @@
 
 **Voice Gate 1.5.0** generates both editions from one canonical source, removing the hand-synced copies of the Python entry point, settings page, and tests, and adds a parity check that fails when either committed tree drifts. The settings page now uses the Hermes 1.0.8 query and mutation hooks, invalidates on the core settings-changed event, and adopts the SDK's `Tip`, `Skeleton`, `ErrorState`, `Separator`, and plugin-i18n primitives; the Python side reads settings through `ctx.get_config`, branches unattended runs on `ctx.current_cron_execution()`, drops the private truthy helper, and requires Hermes 1.0.8 or newer. Review state is turn-scoped, the three engines share one exception policy, extraction failures are reported, and the settings page now has a multiline allowlist. Install the pack for personal, or install `public/voice-gate` by URL, then reload the window.
 
----
+**Prompt Enhance 1.3.1** follows Hermes's `display.language` in both editions: English and Simplified Chinese bundles cover the composer controls, dialogs, errors, thinking and markdown-toolbar labels, and the five built-in prompts and Enhancers folder. Other locales fall back to English; editing a built-in turns it into custom text that survives a locale switch. Install `personal/prompt-enhance` or `public/prompt-enhance` by URL, then reload the desktop plugins from the command palette.
 
-**RSS Reader 1.3.3** resolves the Hermes home through the host's `get_hermes_home()` in both editions, so a process serving several profiles keeps settings, saved articles and tool flags under the requesting profile instead of the launch one. `HERMES_HOME` remains the fallback for hosts where core cannot be imported. Update the plugin and restart the backend once.
-
-Restart Hermes Desktop after updating; the Python and desktop halves do not reload in place.
 
 ## In the app
 
@@ -138,7 +135,7 @@ Twenty-one plugins are pinned in `hermes-pack.yaml` (pack version 1.27.53). Six 
 | [Better Prompter](personal/better-prompter/README.md) | A steer glyph in front of every queued message, and Ctrl+Enter or Ctrl+click sending the draft as Steer while a turn runs; Ctrl+Enter sends normally before a session starts. Personal only: it reaches into app markup. |
 | [Queue Container Fix](personal/queue-container-fix/README.md) | Moves a queued prompt's expand, edit, steer and send controls from the end of the row to the start of its first line, visible without hovering. Personal only: it restyles app markup. |
 | [Next Steps](personal/hermes-next-steps/README.md) · [public](public/hermes-next-steps/README.md) | Clickable next steps under a reply: tick several and one send delivers them together, a directive-only answer form puts a reply field beside each question and sends numbered answers back, a small Steer button sends the picks into a running turn instead of queueing them, a Recommended tag on the options worth taking now, an amber RISKY pill on the ones that could damage something, a dim second line where a label alone would misread, and carried-forward options from earlier replies, and a classifier-gated Proceed chip with a smaller Request Alternative when a reply leaves work to confirm. An adversarial interview, off by default behind the Multi-Step Grill Interviws setting, puts up to ten choice or open questions behind a ten-segment rail, with up to eight answers per choice and a bundled `/grill-me` skill, and sends every answer in one final message. The personal edition animates the chip border while a reply works and jumps back to the reply that offered a carried option. |
-| [Prompt Enhance](personal/prompt-enhance/README.md) · [public](public/prompt-enhance/README.md) | Rewrite a composer draft from a saved prompt library and put the finished prompt back in the field. Its buttons stay on the Send row beside Send. **Not in the pack; enable separately.** |
+| [Prompt Enhance](personal/prompt-enhance/README.md) · [public](public/prompt-enhance/README.md) | Rewrite a composer draft from a saved prompt library and put the finished prompt back in the field. Its buttons stay on the Send row beside Send, and its English and Simplified Chinese UI follows `display.language`. **Not in the pack; enable separately.** |
 
 ### Writing
 
