@@ -1073,6 +1073,17 @@ function _isMetaMap(v) {
   return !!(v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length)
 }
 
+function metaBannerHeadline(metaError) {
+  const err = String(metaError || '')
+  if (/502|plugin host|could not run/i.test(err)) {
+    return "Backend /meta failed (502): this profile's plugin host could not run. Fully quit and reopen Hermes Agent."
+  }
+  if (/404|Not Found|not mounted/i.test(err)) {
+    return 'Backend /meta is not mounted. Fully quit and reopen the Hermes desktop app.'
+  }
+  return 'Backend /meta unavailable. Fully quit and reopen the Hermes desktop app.'
+}
+
 function useProviderData() {
   const metaQ = useQuery({
     queryKey: ['provider-meta-v5'],
@@ -1817,8 +1828,8 @@ function SetupBody({ variant } = {}) {
     className: 'rounded-md border px-2 py-1.5 text-[0.7rem] leading-snug',
     style: { borderColor: 'var(--ui-stroke-secondary)', color: 'var(--ui-text-secondary)' },
     children: [
-      jsx('div', { children: 'Backend /meta is not mounted. Gateway restart does not remount it. Fully quit and reopen the Hermes desktop app.' }),
-      metaError ? jsx('div', { className: 'mt-1 font-mono text-[0.65rem]', style: { color: 'var(--ui-text-quaternary)' }, children: String(metaError) }) : null,
+      jsx('div', { children: metaBannerHeadline(metaError) }),
+      metaError ? jsx('div', { className: 'mt-1 font-mono text-[0.7rem]', style: { color: 'var(--ui-text-secondary, var(--foreground))' }, children: String(metaError) }) : null,
       jsx(Button, { variant: 'ghost', size: 'sm', className: 'mt-1 h-6 px-2', onClick: () => refetchMeta(), children: 'Retry' }),
     ],
   }) : null

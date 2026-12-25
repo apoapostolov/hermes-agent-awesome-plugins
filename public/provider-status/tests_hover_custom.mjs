@@ -26,6 +26,8 @@ ok('every hover goes through Hint/HintStack', hintCount >= 14, 'found ' + hintCo
 ok('only Hint itself uses the bare Tip', (src.match(/jsx\(Tooltip,/g) || []).length === 1)
 ok('provider chips still render', src.includes('jsx(ProviderChip,'))
 ok('quota rows feed the chip tooltip', src.includes('const quotas = _quotaText(_quotaData(status), id)'))
+ok('meta banner uses the error-aware headline', src.includes('metaBannerHeadline(metaError)'))
+ok('meta banner no longer hard-codes an unmounted claim', !src.includes('Backend /meta is not mounted. Gateway restart does not remount it.'))
 
 // ── execute the shipped helpers ────────────────────────────────────
 // Strip ESM imports and the registration tail; the helpers above them are pure
@@ -49,9 +51,9 @@ const stubs = [
   { setQueryData: stubFn, invalidateQueries: stubFn }, stubFn, 'Fragment', jsx, jsx,
   { useState: stubFn, useCallback: stubFn, Component: class {} }, stubFn, stubFn, stubFn, stubFn,
 ]
-const exposed = 'tipNode, Hint, HintStack, chipTipLabel, _chipTitle, _quotaData, _quotaText'
+const exposed = 'tipNode, Hint, HintStack, chipTipLabel, _chipTitle, _quotaData, _quotaText, metaBannerHeadline'
 const api = new Function(...names, body + `\nreturn { ${exposed} }`)(...stubs)
-const { tipNode, Hint, HintStack, chipTipLabel, _quotaData, _quotaText } = api
+const { tipNode, Hint, HintStack, chipTipLabel, _quotaData, _quotaText, metaBannerHeadline } = api
 
 // ── node shape ─────────────────────────────────────────────────────
 const node = tipNode('peak in 2h\nnext line')
@@ -100,6 +102,12 @@ ok('error providers still get a custom tip', has(failed?.props?.children, 'Grok 
 const quotaFallback = _quotaData({ detail: '↑95% ↓84%', percent: 37 })
 ok('compact detail still yields quota rows', quotaFallback.some(q => q.label === '5-Hours'))
 ok('quota rows render as text', has(_quotaText(quotaFallback, 'codex'), '5-Hours: 95%'))
+
+const host502 = "HTTP 502: {\"detail\":\"plugin 'provider-status' could not run in this profile's plugin host\"}"
+ok('502 host failure names the plugin host', has(metaBannerHeadline(host502), '(502)') && has(metaBannerHeadline(host502), 'plugin host'))
+ok('404 still reports /meta not mounted', has(metaBannerHeadline('404 Not Found'), '/meta is not mounted'))
+ok('empty meta gets a neutral headline', has(metaBannerHeadline(''), '/meta unavailable'))
+ok('raw 502 error stays visible in readable ink', src.includes('children: String(metaError)') && src.includes('var(--ui-text-secondary, var(--foreground))'))
 
 console.log(fails.length ? `hover-custom: ${fails.length} FAILED, ${pass} passed` : `hover-custom: ${pass} checks PASS`)
 if (fails.length) {
