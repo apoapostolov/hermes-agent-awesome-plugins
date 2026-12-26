@@ -13,6 +13,8 @@ from support import load_api
 class PreviewTests(unittest.TestCase):
     def setUp(self):
         self.api = load_api()
+        self._orig_home = self.api._hermes_home
+        self._orig_roots = self.api._skill_roots
         self.tmp = Path(tempfile.mkdtemp(prefix="lsi-preview-"))
         self.home1 = self.tmp / "home1"
         self.home2 = self.tmp / "home2"
@@ -55,6 +57,8 @@ class PreviewTests(unittest.TestCase):
         self._patch_home(self.home1)
 
     def tearDown(self):
+        self.api._hermes_home = self._orig_home
+        self.api._skill_roots = self._orig_roots
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def _patch_home(self, home: Path):

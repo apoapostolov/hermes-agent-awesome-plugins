@@ -1,6 +1,6 @@
 name: loaded-skills-indicator
 label: Loaded Skills Indicator
-version: 1.0.0
+version: 1.0.1
 description: >-
   Status-bar chip, popover and dockable pane showing which skills are in context,
   with a Markdown preview for any skill's files, a segmented view selector, and

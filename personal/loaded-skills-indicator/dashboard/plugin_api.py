@@ -276,7 +276,8 @@ _MAX_SKILL_FILES = 5000
 
 def _skill_roots() -> list[Path]:
     """Directories that hold SKILL.md files: this profile's, then the default
-    root's, plus the bundled and optional sets shipped with the checkout."""
+    root's, the bundled and optional sets, and the skill packs shipped inside
+    installed plugins (``plugins/**/SKILL.md``)."""
     homes = [_hermes_home()]
     try:
         from hermes_constants import get_default_hermes_root
@@ -291,6 +292,7 @@ def _skill_roots() -> list[Path]:
             home / "skills",
             home / "hermes-agent" / "skills",
             home / "hermes-agent" / "optional-skills",
+            home / "plugins",
         ]
     return [p for p in dict.fromkeys(candidates) if p.is_dir()]
 

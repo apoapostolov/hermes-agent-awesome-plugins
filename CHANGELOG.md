@@ -1,3 +1,14 @@
+## [loaded-skills-indicator 1.0.1] - 2026-12-26
+
+### Fixed
+
+- **loaded-skills-indicator:** `/skills` now sends the persisted stored-session id while the display-transcript fallback keeps the runtime session id, and identity-scoped cache keys plus an unavailable state replace false zero counts when the session is unsaved or owned by another connection or profile. Adapted from upstream PR #1 (BrokeSkill) and PR #4 (zivilyyyn); the renderer stays reactive through `useValue` and still degrades to the display transcript when the backend is off.
+- **loaded-skills-indicator:** Available rows now use two sibling real buttons, one to preview and one to insert `/name`, removing the nested interactive span. Adapted from upstream PR #2 (Prediction6767); that PR's `/body` route and host Markdown renderer were not adopted because 1.0.0 already ships a richer `/files` and `/file` preview.
+
+### Changed
+
+- **loaded-skills-indicator:** The available-skills scan now includes `plugins/**/SKILL.md` from installed plugin packs, from PR #2 (Prediction6767). Test isolation in `test_preview.py` was fixed so `_skill_roots` is restored after each test.
+
 ## [provider-status 1.6.13] - 2026-12-26
 
 ### Changed

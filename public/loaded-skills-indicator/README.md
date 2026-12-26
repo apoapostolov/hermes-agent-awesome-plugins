@@ -1,9 +1,10 @@
 # Loaded Skills Indicator
 
-Owned edition in `hermes-agent-awesome-plugins` at version 1.0.0, maintained by
+Owned edition in `hermes-agent-awesome-plugins` at version 1.0.1, maintained by
 Apostol Apostolov. Based on `yugasurfer/loaded-skills-indicator` (MIT); the
 Markdown file preview and toolbar polish are proposed upstream in
 [yugasurfer/loaded-skills-indicator#5](https://github.com/yugasurfer/loaded-skills-indicator/pull/5).
+Stored-session routing and unavailable states follow upstream PRs #1 (BrokeSkill) and #4 (zivilyyyn); plugin-pack skill scanning and two-button available rows follow PR #2 (Prediction6767).
 
 A Hermes Desktop status-bar chip that answers one question:
 

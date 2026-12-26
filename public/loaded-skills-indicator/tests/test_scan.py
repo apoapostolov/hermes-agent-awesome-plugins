@@ -90,6 +90,14 @@ class ScanTests(unittest.TestCase):
         with mock.patch.object(API, "_skill_roots", lambda: [self.root / "nope"]):
             self.assertEqual(API.scan_skills(), [])
 
+    def test_skill_roots_include_installed_plugins(self):
+        home = self.root / "home"
+        for rel in ("skills", "hermes-agent/skills", "hermes-agent/optional-skills", "plugins"):
+            (home / rel).mkdir(parents=True)
+        with mock.patch.object(API, "_hermes_home", lambda: home):
+            roots = API._skill_roots()
+        self.assertIn(home / "plugins", roots)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -88,9 +88,110 @@ function setSplitPct(pct) {
 
 const PRUNE_RE = /\[SKILL_PRUNED:[^\]]*?skill_view\(name='([^']+)'\)/g
 
-function emptyPayload(sid, degraded) {
-  return { session_id: sid, count: 0, skills: [], loaded: [], pruned: [], generated_at: Date.now() / 1000, degraded: !!degraded }
+// SESSION_SCOPE_START
+function unavailablePayload(storedId, reason) {
+  return {
+    session_id: storedId || '',
+    count: null,
+    skills: [],
+    loaded: [],
+    pruned: [],
+    generated_at: Date.now() / 1000,
+    degraded: false,
+    unavailable: true,
+    reason
+  }
 }
+
+function unavailableText(data) {
+  switch (data && data.reason) {
+    case 'pending':
+      return 'This conversation has not been saved yet. Loaded skills will appear once it is.'
+    case 'scope':
+      return 'This conversation belongs to a different connection or profile, so its loaded skills cannot be read here.'
+    case 'response':
+      return 'The backend returned an unexpected response for this conversation.'
+    default:
+      return 'Could not read loaded skills for this conversation.'
+  }
+}
+
+function readAtom(name) {
+  try {
+    const a = host.state && host.state[name]
+    return a && typeof a.get === 'function' ? a.get() : undefined
+  } catch (e) {
+    return undefined
+  }
+}
+
+/** Pair the persisted id with the focused session's exact owner when the host exposes one. */
+function makeScope(runtimeId, storedId, owner, connectionId, profile) {
+  const rt = runtimeId || ''
+  const st = storedId || ''
+  const ambientConnection = connectionId || ''
+  const ambientProfile = profile || ''
+  const ownerConnectionId = owner && typeof owner.connectionId === 'string' ? owner.connectionId : ''
+  const ownerProfile = owner && typeof owner.profile === 'string' ? owner.profile : ''
+  const ownerKnown = !!(ownerConnectionId && ownerProfile)
+  const ambientKnown = !!(ambientConnection && ambientProfile)
+  const conflict = ownerKnown && ambientKnown &&
+    (ownerConnectionId !== ambientConnection || ownerProfile !== ambientProfile)
+  return {
+    runtimeId: rt,
+    storedId: st,
+    connectionId: ambientConnection,
+    profile: ambientProfile,
+    ownerConnectionId,
+    ownerProfile,
+    conflict,
+    exact: !conflict && (!ownerKnown || (ownerConnectionId === ambientConnection && ownerProfile === ambientProfile))
+  }
+}
+
+function readScope() {
+  return makeScope(
+    readAtom('focusedSessionId'),
+    readAtom('focusedStoredSessionId'),
+    readAtom('focusedSessionOwner'),
+    readAtom('connectionId'),
+    readAtom('profile')
+  )
+}
+
+function identityKey(scope) {
+  return [...QUERY_KEY, scope.runtimeId, scope.storedId, scope.connectionId, scope.profile,
+    scope.ownerConnectionId, scope.ownerProfile]
+}
+
+/**
+ * state.db is keyed by the STORED session id; session.history resolves only the
+ * in-memory RUNTIME id. Send the stored id to /skills and keep the runtime id
+ * for the display-transcript fallback. Never report a successful zero when
+ * the persisted identity is missing or belongs to another connection/profile.
+ * Stored-session routing follows BrokeSkill (#1) and zivilyyyn (#4).
+ */
+async function fetchSkills(scope) {
+  if (scope.conflict || !scope.exact) return unavailablePayload(scope.storedId, 'scope')
+  if (!scope.storedId) return unavailablePayload('', 'pending')
+  if (rest) {
+    try {
+      const data = await rest('/skills?session_id=' + encodeURIComponent(scope.storedId))
+      if (!data || typeof data !== 'object' || typeof data.count !== 'number' || !Array.isArray(data.skills)) {
+        return unavailablePayload(scope.storedId, 'response')
+      }
+      return { ...data, unavailable: false }
+    } catch (e) {
+      /* backend not enabled / older gateway — degrade to the display transcript */
+    }
+  }
+  try {
+    return await fromDisplayTranscript(scope.runtimeId || scope.storedId)
+  } catch (e) {
+    return unavailablePayload(scope.storedId, 'request')
+  }
+}
+// SESSION_SCOPE_END
 
 /** Renderer-only fallback: the display transcript (no tool bodies, markers intact). */
 async function fromDisplayTranscript(sid) {
@@ -135,34 +236,22 @@ async function fromDisplayTranscript(sid) {
   }
 }
 
-async function fetchSkills(sid) {
-  if (!sid) return emptyPayload('', false)
-  if (rest) {
-    try {
-      return await rest('/skills?session_id=' + encodeURIComponent(sid))
-    } catch (e) {
-      /* backend not enabled / older gateway — degrade, never fail the chip */
-    }
-  }
-  try {
-    return await fromDisplayTranscript(sid)
-  } catch (e) {
-    return emptyPayload(sid, true)
-  }
-}
-
-function useSessionId() {
-  const runtimeId = useValue(host.state.focusedSessionId)
-  const storedId = useValue(host.state.focusedStoredSessionId)
-  return runtimeId || storedId || ''
+function useFocusScope() {
+  return makeScope(
+    useValue(host.state.focusedSessionId),
+    useValue(host.state.focusedStoredSessionId),
+    useValue(host.state.focusedSessionOwner),
+    useValue(host.state.connectionId),
+    useValue(host.state.profile)
+  )
 }
 
 function useSkills() {
-  const sid = useSessionId()
+  const scope = useFocusScope()
   return useQuery({
-    queryKey: [...QUERY_KEY, sid],
-    queryFn: () => fetchSkills(sid),
-    enabled: !!sid,
+    queryKey: identityKey(scope),
+    queryFn: () => fetchSkills(scope),
+    enabled: !!(scope.runtimeId || scope.storedId),
     refetchInterval: REFRESH_MS,
     refetchOnWindowFocus: true,
     staleTime: 1500,
@@ -1075,7 +1164,10 @@ function ChipDetail() {
   if (!data) {
     if (isLoading) return jsx('span', { style: { opacity: 0.6 }, children: '…' })
     if (isError) return jsx('span', { style: { opacity: 0.6 }, children: '?' })
-    return jsx(ChipCounts, { count: 0, pruned: 0 })
+    return jsx('span', { style: { opacity: 0.6 }, children: '—' })
+  }
+  if (data.unavailable) {
+    return jsx('span', { title: unavailableText(data), style: { opacity: 0.6 }, children: '—' })
   }
   return jsx(ChipCounts, { count: data.count, pruned: Array.isArray(data.pruned) ? data.pruned.length : 0 })
 }
@@ -1110,6 +1202,16 @@ function GroupHeader({ kind, label, count, pad }) {
   })
 }
 
+function UnavailableBody({ data }) {
+  return jsxs('div', {
+    style: { padding: '10px 12px 12px', fontSize: 11.5, lineHeight: 1.5, opacity: 0.85 },
+    children: [
+      jsx('div', { key: 'h', style: { fontWeight: 600, marginBottom: 2 }, children: 'Skills unavailable' }),
+      jsx('div', { key: 'b', style: { opacity: 0.8 }, children: unavailableText(data) })
+    ]
+  })
+}
+
 function SkillsPanel({ onClose }) {
   const { data, isError, isLoading } = useSkills()
   const skills = data && Array.isArray(data.skills) ? data.skills : []
@@ -1121,6 +1223,8 @@ function SkillsPanel({ onClose }) {
     body.push(jsx('div', { key: 'load', style: { padding: '8px 12px', fontSize: 11, opacity: 0.7 }, children: 'Reading transcript…' }))
   } else if (isError) {
     body.push(jsx('div', { key: 'err', style: { padding: '8px 12px', fontSize: 11, opacity: 0.8 }, children: 'Could not read loaded skills.' }))
+  } else if (data && data.unavailable) {
+    body.push(jsx(UnavailableBody, { key: 'unavailable', data }))
   } else if (!skills.length) {
     body.push(
       jsxs('div', { key: 'empty', style: { padding: '10px 12px 12px', fontSize: 11.5, lineHeight: 1.5, opacity: 0.85 }, children: [
@@ -1159,11 +1263,13 @@ function SkillsPanel({ onClose }) {
     }
   }
 
-  const footerNote = data && data.degraded
-    ? 'Backend off — display transcript only'
-    : data
-      ? 'from this conversation’s transcript'
-      : ''
+  const footerNote = !data
+    ? ''
+    : data.unavailable
+      ? 'not counted — ' + (data.reason === 'pending' ? 'not saved yet' : 'identity unresolved')
+      : data.degraded
+        ? 'Backend off — display transcript only'
+        : 'from this conversation’s transcript'
 
   return jsxs('div', {
     style: { display: 'flex', width: 340, flexDirection: 'column', fontSize: 12 },
@@ -1175,7 +1281,7 @@ function SkillsPanel({ onClose }) {
         children: [
           jsx('span', { key: 't', style: { fontSize: 12, fontWeight: 650 }, children: 'Loaded skills' }),
           jsxs('span', { key: 'r', style: { display: 'inline-flex', alignItems: 'center', gap: 7 }, children: [
-            jsx('span', { key: 'c', style: { fontSize: 11, opacity: 0.75, fontVariantNumeric: 'tabular-nums' }, children: (data ? data.count : 0) + ' in context' }),
+            jsx('span', { key: 'c', style: { fontSize: 11, opacity: 0.75, fontVariantNumeric: 'tabular-nums' }, children: (data && !data.unavailable && typeof data.count === 'number' ? data.count : '—') + ' in context' }),
             jsx(RefreshButton, { key: 'b' })
           ] })
         ]
@@ -1295,87 +1401,86 @@ function ViewSwitch({ view }) {
 function AvailableRow({ skill, state, selected, onPreview, onInsert }) {
   const full = state === 'full'
   const pruned = state === 'pruned'
-  return jsxs('button', {
-    type: 'button',
-    'aria-pressed': !!selected,
-    'aria-label': 'Preview skill ' + skill.name,
-    onClick: () => onPreview(skill.name),
-    onDoubleClick: e => { e.stopPropagation(); onInsert(skill.name) },
-    style: {
-      display: 'flex',
-      alignItems: 'baseline',
-      gap: 8,
-      width: '100%',
-      textAlign: 'left',
-      border: 'none',
-      background: selected ? 'var(--ui-stroke-tertiary)' : 'transparent',
-      boxShadow: selected ? 'inset 2px 0 0 var(--ui-accent)' : 'none',
-      color: 'inherit',
-      cursor: 'pointer',
-      padding: '4px 12px',
-      minHeight: 24
-    },
+  return jsxs('div', {
+    style: { display: 'flex', alignItems: 'center', width: '100%', gap: 2 },
     children: [
-      jsx('span', {
-        key: 'dot',
+      jsxs('button', {
+        key: 'preview',
+        type: 'button',
+        'aria-pressed': !!selected,
+        'aria-label': 'Preview skill ' + skill.name,
+        onClick: () => onPreview(skill.name),
+        onDoubleClick: () => onInsert(skill.name),
         style: {
-          width: 5,
-          height: 5,
-          borderRadius: 999,
-          flex: '0 0 auto',
-          alignSelf: 'center',
-          background: full ? 'var(--ui-accent)' : 'transparent',
-          border: full ? 'none' : pruned ? '1px solid var(--ui-text-quaternary)' : '1px solid var(--ui-stroke-secondary)',
-          opacity: pruned ? 0.8 : 1
-        }
-      }),
-      jsxs('span', { key: 'body', style: { minWidth: 0, flex: '1 1 auto', display: 'flex', flexDirection: 'column' }, children: [
-        jsx('span', {
-          key: 'n',
-          style: {
-            fontSize: 12,
-            fontWeight: full || selected ? 620 : 400,
-            color: pruned ? 'var(--ui-text-quaternary)' : 'inherit',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap'
-          },
-          children: skill.name
-        }),
-        skill.description
-          ? jsx('span', {
-              key: 'd',
+          display: 'flex',
+          alignItems: 'baseline',
+          gap: 8,
+          flex: '1 1 auto',
+          minWidth: 0,
+          textAlign: 'left',
+          border: 'none',
+          background: selected ? 'var(--ui-stroke-tertiary)' : 'transparent',
+          boxShadow: selected ? 'inset 2px 0 0 var(--ui-accent)' : 'none',
+          color: 'inherit',
+          cursor: 'pointer',
+          padding: '4px 0 4px 12px',
+          minHeight: 24
+        },
+        children: [
+          jsx('span', {
+            key: 'dot',
+            style: {
+              width: 5,
+              height: 5,
+              borderRadius: 999,
+              flex: '0 0 auto',
+              alignSelf: 'center',
+              background: full ? 'var(--ui-accent)' : 'transparent',
+              border: full ? 'none' : pruned ? '1px solid var(--ui-text-quaternary)' : '1px solid var(--ui-stroke-secondary)',
+              opacity: pruned ? 0.8 : 1
+            }
+          }),
+          jsxs('span', { key: 'body', style: { minWidth: 0, flex: '1 1 auto', display: 'flex', flexDirection: 'column' }, children: [
+            jsx('span', {
+              key: 'n',
               style: {
-                fontSize: 10.5,
-                lineHeight: 1.35,
-                color: 'var(--ui-text-quaternary)',
+                fontSize: 12,
+                fontWeight: full || selected ? 620 : 400,
+                color: pruned ? 'var(--ui-text-quaternary)' : 'inherit',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
                 whiteSpace: 'nowrap'
               },
-              children: skill.description
-            })
-          : null
-      ] }),
-      jsx('span', {
-        key: 'tag',
-        style: { flex: '0 0 auto', fontSize: 10, color: 'var(--ui-text-quaternary)', alignSelf: 'center' },
-        children: full ? 'in context' : pruned ? 'pruned' : ''
+              children: skill.name
+            }),
+            skill.description
+              ? jsx('span', {
+                  key: 'd',
+                  style: {
+                    fontSize: 10.5,
+                    lineHeight: 1.35,
+                    color: 'var(--ui-text-quaternary)',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap'
+                  },
+                  children: skill.description
+                })
+              : null
+          ] }),
+          jsx('span', {
+            key: 'tag',
+            style: { flex: '0 0 auto', fontSize: 10, color: 'var(--ui-text-quaternary)', alignSelf: 'center' },
+            children: full ? 'in context' : pruned ? 'pruned' : ''
+          })
+        ]
       }),
-      jsx('span', {
+      jsx('button', {
         key: 'insert',
-        role: 'button',
-        tabIndex: 0,
+        type: 'button',
         'aria-label': 'Insert /' + skill.name + ' into the composer',
-        onClick: e => { e.stopPropagation(); onInsert(skill.name) },
-        onKeyDown: e => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault()
-            e.stopPropagation()
-            onInsert(skill.name)
-          }
-        },
-        style: { flex: '0 0 auto', fontSize: 12, color: 'var(--ui-accent)', alignSelf: 'center', padding: '0 3px', cursor: 'pointer' },
+        onClick: () => onInsert(skill.name),
+        style: { flex: '0 0 auto', border: 'none', background: 'transparent', fontSize: 12, color: 'var(--ui-accent)', alignSelf: 'center', padding: '4px 10px', minHeight: 24, cursor: 'pointer' },
         children: '+'
       })
     ]
@@ -1436,6 +1541,8 @@ function SkillsBrowser({ compact }) {
   }, [loaded])
   const full = loaded.filter(s => s.state === 'full').length
   const pruned = loaded.filter(s => s.state === 'pruned').length
+  const loadedUnavailable = !!(loadedQuery.data && loadedQuery.data.unavailable)
+  const loadedReady = !!loadedQuery.data && !loadedUnavailable
 
   const available = availableQuery.data && Array.isArray(availableQuery.data.skills) ? availableQuery.data.skills : []
   const q = filter.trim().toLowerCase()
@@ -1469,7 +1576,9 @@ function SkillsBrowser({ compact }) {
   } else if (isError) {
     body.push(jsx('div', { key: 'err', style: { padding: '8px 12px', fontSize: 11.5 }, children: view === 'loaded' ? 'Could not read loaded skills.' : 'Could not read the skills list.' }))
   } else if (view === 'loaded') {
-    if (!shownLoaded.length) {
+    if (loadedUnavailable) {
+      body.push(jsx(UnavailableBody, { key: 'unavailable', data: loadedQuery.data }))
+    } else if (!shownLoaded.length) {
       body.push(jsx('div', { key: 'empty', style: { padding: '8px 12px', fontSize: 11.5, color: 'var(--ui-text-quaternary)' }, children: loaded.length ? 'No skill matches that filter.' : 'No skills have been read into this conversation.' }))
     } else {
       for (const s of shownLoaded) body.push(jsx(SkillRow, {
@@ -1507,15 +1616,17 @@ function SkillsBrowser({ compact }) {
 
   const headCount =
     view === 'loaded'
-      ? full + ' in context · ' + pruned + ' pruned'
-      : available.length + ' available · ' + full + ' loaded'
+      ? loadedReady ? full + ' in context · ' + pruned + ' pruned' : '— in context · — pruned'
+      : available.length + ' available · ' + (loadedReady ? full + ' loaded' : '— loaded')
 
   const selectedHiddenByFilter = selected && q && !shownLoaded.some(s => s.name === selected) && !shownAvailable.some(s => s.name === selected)
   const footNoteBase =
     view === 'loaded'
-      ? loadedQuery.data && loadedQuery.data.degraded
-        ? 'Backend off — display transcript'
-        : 'click a skill to preview its SKILL.md'
+      ? loadedUnavailable
+        ? 'skills unavailable for this conversation'
+        : loadedQuery.data && loadedQuery.data.degraded
+          ? 'Backend off — display transcript'
+          : 'click a skill to preview its SKILL.md'
       : 'click to preview · + or double-click to insert /name'
   const footNote = selectedHiddenByFilter ? footNoteBase + ' · preview hidden by filter' : footNoteBase
 
@@ -1627,8 +1738,10 @@ function scheduleRefresh() {
   if (pendingTimer) return
   pendingTimer = setTimeout(() => {
     pendingTimer = null
+    const scope = readScope()
+    if (scope.conflict || !scope.exact) return
     try {
-      queryClient.invalidateQueries({ queryKey: QUERY_KEY })
+      queryClient.invalidateQueries({ queryKey: identityKey(scope) })
     } catch (e) {
       /* query client unavailable — the 5s interval still runs */
     }
@@ -1638,6 +1751,14 @@ function scheduleRefresh() {
 function onGatewayEvent(event) {
   if (!event || typeof event.type !== 'string') return
   if (!/tool|message|session\.|context|skill|compact|turn|usage/i.test(event.type)) return
+  const scope = readScope()
+  if (scope.conflict || !scope.exact) return
+  const payload = event.payload || {}
+  const sid = event.session_id || payload.session_id
+  if (sid && scope.storedId && sid !== scope.storedId && sid !== scope.runtimeId) return
+  if (event.connectionId && scope.ownerConnectionId && event.connectionId !== scope.ownerConnectionId) return
+  const eventProfile = event.profile || payload.profile
+  if (eventProfile && scope.ownerProfile && eventProfile !== scope.ownerProfile) return
   scheduleRefresh()
 }
 
