@@ -14,7 +14,7 @@ in context, a hollow dot for the ones compression pruned. The words live in the
 hover tooltip (`6 skills loaded`, `2 skills pruned by compression`) so the chip
 spends its width on the counts. Click it for the list:
 
-![The chip popover listing loaded skills](media/popover.png)
+![The status-bar chip and its popover listing loaded skills](docs/chip.png)
 
 | Row | Meaning |
 |---|---|
@@ -36,7 +36,9 @@ row:
 | **loaded** | the transcript view above — what is in context right now |
 | **available** | every skill on disk, grouped by category, with its description and a dot when it is already loaded; click a row to preview its Markdown, or press `+` or double-click to put `/<skill>` in the composer, ready to send |
 
-![Docked pane, loaded view](media/pane-loaded.png) ![Docked pane, available view](media/pane-available.png)
+![Docked pane, loaded view](docs/screenshot.png) ![Docked pane, available view](media/pane-available.png)
+
+These images are rendered from the shipped `desktop/plugin.js` with a synthetic skill fixture, not from a native Desktop window capture; see [docs/screenshots.md](docs/screenshots.md) for provenance and the retake command.
 
 `⌘K` → **Skills: open all skills** opens the pane straight on the inventory.
 Clicking a skill selects it and opens a Markdown preview below it; `+` or

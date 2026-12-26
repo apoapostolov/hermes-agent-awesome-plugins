@@ -39,7 +39,7 @@
 
 ## In the app
 
-These are captures from the running app of the parts that only make sense in place: the providers dialog, the reader, the memory review queue, skills presets, the session list, the turn meter and the composer queue. Ten plugins carry one; the settings for every plugin that has a settings page live under Settings, Plugins, and each plugin README shows its own.
+These are captures of the plugins' own surfaces: ten from the running app, and the Loaded Skills Indicator frame rendered from its shipped panel code with a synthetic fixture. They show the parts that only make sense in place: the providers dialog, the reader, the memory review queue, skills presets, the session list, the turn meter and the composer queue. Eleven plugins carry one; the settings for every plugin that has a settings page live under Settings, Plugins, and each plugin README shows its own.
 
 <div align="center">
 <table>
@@ -60,6 +60,7 @@ These are captures from the running app of the parts that only make sense in pla
   </tr>
   <tr>
     <td align="center" valign="top" width="33%"><a href="personal/catalog-redesign"><img src="personal/catalog-redesign/docs/screenshot.png" width="260" alt="Catalog list on the left with the detail panel open on a plugin whose hero image fills the panel header" /></a><br /><sub><a href="personal/catalog-redesign"><strong>Catalog Redesign</strong></a><br />Four kinds in one list, panel open on a hero</sub></td>
+    <td align="center" valign="top" width="33%"><a href="personal/loaded-skills-indicator"><img src="personal/loaded-skills-indicator/docs/screenshot.png" width="260" alt="Docked Skills pane listing in-context and pruned skills with a Markdown preview and the status-bar chip" /></a><br /><sub><a href="personal/loaded-skills-indicator"><strong>Loaded Skills Indicator</strong></a><br />In-context and pruned skills, Markdown preview, status chip</sub></td>
   </tr>
 </table>
 </div>
