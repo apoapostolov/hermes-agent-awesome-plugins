@@ -1,3 +1,9 @@
+## [loaded-skills-indicator 1.0.0] - 2026-12-26
+
+### Added
+
+- **loaded-skills-indicator:** Owned edition in both `personal/` and `public/` at version 1.0.0, based on `yugasurfer/loaded-skills-indicator` with the Markdown file preview and toolbar polish. Clicking a skill opens a resizable preview with `SKILL.md` first in a folder-grouped dropdown, frontmatter strip, relative Markdown and heading links, Copy raw markdown and Insert `/name`, plus a segmented `loaded` / `available` selector and dim bullet markers. The status-bar chip uses filled and struck-ring glyphs for in-context and pruned counts with tooltips and a screen-reader line.
+
 ## [prompt-enhance 1.3.1] - 2026-12-24
 
 ### Added

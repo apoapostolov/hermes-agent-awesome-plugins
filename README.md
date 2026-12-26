@@ -10,7 +10,7 @@
 
   <h1>Hermes Agent Awesome Plugins</h1>
 
-  <p>Plugins for Hermes Desktop: provider limits, long sessions, feeds, memory, the Windows desktop itself, and the agent's habit of doing everything in one thread. Twenty-seven plugins, twenty-five with a public edition.</p>
+  <p>Plugins for Hermes Desktop: provider limits, long sessions, feeds, memory, the Windows desktop itself, and the agent's habit of doing everything in one thread. Twenty-eight plugins, twenty-six with a public edition.</p>
 
   <p>
     <a href="#readme"><img src="https://img.shields.io/badge/Type-Plugin%20pack-555" alt="Type: Plugin pack"></a>
@@ -27,10 +27,9 @@
 </div>
 
 ## Latest plugin update
+**Loaded Skills Indicator 1.0.0** adds a Markdown preview pane for any skill's files, with `SKILL.md` first in a folder-grouped dropdown, a segmented `loaded` / `available` selector with right-aligned counts, dim bullet markers in nested lists, and `×` at the far right of the preview toolbar. It also shows filled and struck-ring glyphs in the status-bar chip. Install `personal/loaded-skills-indicator` or `public/loaded-skills-indicator` by URL, then reload the window and restart the gateway so the `/files` and `/file` routes mount.
 **Next Steps 1.2.9** moves recommendations, RISKY and Proceed onto a direct TypeSafe Jev request from the plugin. Set the Jev API key in settings; it stays in the host credential store, and no classifier plugin is needed. Without a key the chips still work unmarked. Install the pack for personal, or install `public/hermes-next-steps` by URL, then reload the window.
 **Catalog Redesign 1.0.23** When an icon scan fails, you now get a plain "Icon scan failed" message and an empty icon list instead of a technical error. The detail goes to the Hermes log, and everything else behaves as before in both the personal and public editions. Install the pack for personal, or install `public/catalog-redesign` by URL, then restart Hermes Desktop so the Python half mounts.
-
-**Provider Status 1.6.12** moves every hover in the status bar and providers dialog onto the desktop shell's custom tooltip bubble: each provider chip now shows its value, all quota windows, refresh and checked times, and active or cached markers, while the DeepSeek/GLM gauges, error chip, status dots and setup controls keep their hints without a native `title`. A credit-only provider no longer invents a "5-Hours: 100%" row when it has no percent. Install the pack for personal, or install `public/provider-status` by URL, then reload the window.
 
 
 **Voice Gate 1.5.0** generates both editions from one canonical source, removing the hand-synced copies of the Python entry point, settings page, and tests, and adds a parity check that fails when either committed tree drifts. The settings page now uses the Hermes 1.0.8 query and mutation hooks, invalidates on the core settings-changed event, and adopts the SDK's `Tip`, `Skeleton`, `ErrorState`, `Separator`, and plugin-i18n primitives; the Python side reads settings through `ctx.get_config`, branches unattended runs on `ctx.current_cron_execution()`, drops the private truthy helper, and requires Hermes 1.0.8 or newer. Review state is turn-scoped, the three engines share one exception policy, extraction failures are reported, and the settings page now has a multiline allowlist. Install the pack for personal, or install `public/voice-gate` by URL, then reload the window.
@@ -86,7 +85,7 @@ Agent rules for these trees live in [AGENTS.md](AGENTS.md). Catalog blockers for
 
 Each row links the personal edition you get from the pack, plus the public catalog edition where one exists.
 
-Twenty-one plugins are pinned in `hermes-pack.yaml` (pack version 1.27.53). Six plugins in the repo are not in the pack: **better-capabilities**, **byparr-mcp**, **byparr-tools**, **prompt-enhance**, **queue-container-fix**, and **voice-gate**. Install any of them separately. The pack pins the personal tree for those twenty-one.
+Twenty-one plugins are pinned in `hermes-pack.yaml` (pack version 1.27.53). Seven plugins in the repo are not in the pack: **better-capabilities**, **byparr-mcp**, **byparr-tools**, **loaded-skills-indicator**, **prompt-enhance**, **queue-container-fix**, and **voice-gate**. Install any of them separately. The pack pins the personal tree for those twenty-one.
 
 ### Status Bar
 
@@ -116,6 +115,7 @@ Twenty-one plugins are pinned in `hermes-pack.yaml` (pack version 1.27.53). Six 
 | --- | --- |
 | [Catalog Redesign](personal/catalog-redesign/README.md) · [public](public/catalog-redesign/README.md) | One wide row per skill, plugin, connector and tool, with a hover preview, real artwork from the catalog or the plugin's own folder, and a detail panel that carries the hero image, a section rail and the on/off switch. Switches on plugins, skills, toolsets and connectors. Leaves the native Capabilities page alone. |
 | [Better Capabilities](personal/better-capabilities/README.md) · [public](public/better-capabilities/README.md) | Delete and package skills, browse skill files, and save on/off presets for skills, toolsets, and agent plugins. **Not in the pack; install separately.** |
+| [Loaded Skills Indicator](personal/loaded-skills-indicator/README.md) · [public](public/loaded-skills-indicator/README.md) | Status-bar chip with filled and struck-ring glyphs showing which skills are still in context and which compression pruned. Click to preview any skill's Markdown files in a resizable pane with a folder-grouped dropdown, dim bullet markers, frontmatter metadata, relative links, and Copy / Insert controls. **Not in the pack; install separately.** |
 
 ### Sessions and Sidebar
 
@@ -150,7 +150,7 @@ Twenty-one plugins are pinned in `hermes-pack.yaml` (pack version 1.27.53). Six 
 | [RSS Reader](personal/rss-reader/README.md) · [public](public/rss-reader/README.md) | Three-column reader. Folders, mute/search, capture, Reddit account feeds, Services tab, optional Hermes tools and ticker. |
 | [Reddit](personal/reddit/README.md) · [public](public/reddit/README.md) | Account access, a searchable local save library with source summaries and notes, a Desktop browser, background cleanup and 22 reading/management tools. Standalone release; catalog admission is blocked by missing host OAuth transport. |
 
-The six plugins not in the pack are **better-capabilities**, **byparr-mcp**, **byparr-tools**, **prompt-enhance**, **queue-container-fix**, and **voice-gate**. Everything else in the tables above is pinned by the pack.
+The seven plugins not in the pack are **better-capabilities**, **byparr-mcp**, **byparr-tools**, **loaded-skills-indicator**, **prompt-enhance**, **queue-container-fix**, and **voice-gate**. Everything else in the tables above is pinned by the pack.
 
 Retired and on-hold plugins live in [RETIRED.md](RETIRED.md).
 

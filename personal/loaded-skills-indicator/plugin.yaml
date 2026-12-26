@@ -1,0 +1,14 @@
+name: loaded-skills-indicator
+label: Loaded Skills Indicator
+version: 1.0.0
+description: >-
+  Status-bar chip, popover and dockable pane showing which skills are in context,
+  with a Markdown preview for any skill's files, a segmented view selector, and
+  dim bullet markers.
+author: Apostol Apostolov
+license: MIT
+manifest_version: 2
+api_version: 1
+homepage: https://github.com/apoapostolov/hermes-agent-awesome-plugins/tree/main/personal/loaded-skills-indicator
+requires_hermes: ">=0.22.5"
+tags: [desktop, skills, preview, markdown]
