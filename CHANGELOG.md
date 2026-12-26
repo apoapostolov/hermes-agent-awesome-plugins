@@ -1,3 +1,10 @@
+## [provider-status 1.6.13] - 2026-12-26
+
+### Changed
+
+- **provider-status:** On API-key providers with 2+ keys, key #1 now leaves the provider title row and renders as a numbered row with an active-key selector, API key field, renewal-day field where supported, status dot and × delete button, matching #2..N. Single-key providers keep the compact title row.
+- **provider-status:** The title-row trash now always deletes the whole provider; per-key × buttons delete individual keys. Regression tests cover the split rows and provider trash target in both editions.
+
 ## [loaded-skills-indicator 1.0.0] - 2026-12-26
 
 ### Added

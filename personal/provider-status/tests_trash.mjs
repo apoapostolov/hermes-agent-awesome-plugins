@@ -1,6 +1,7 @@
 // Trash-button tests. Lifts the TRASH_HELPERS block straight out of
 // desktop/plugin.js so the assertions run the shipped decision instead of a
-// retyped copy. Run: node tests_trash.mjs
+// retyped copy. The title-row trash always deletes the whole provider;
+// individual key rows carry their own ×. Run: node tests_trash.mjs
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -43,35 +44,35 @@ eq(trashTarget({}), { kind: 'provider', pool: [], pool_index: 0, removed: [] },
 eq(trashTarget(undefined), { kind: 'provider', pool: [], pool_index: 0, removed: [] },
   'missing config deletes the provider')
 
-// ── two or more keys delete the first key ──────────────────────────
+// ── multiple keys still delete the whole provider ────────────────
 eq(trashTarget({ pool: ['k1', 'k2', 'k3'], pool_index: 0 }),
-  { kind: 'key', pool: ['k2', 'k3'], pool_index: 0, removed: ['k1'] },
-  'three keys, first active: keeps 2 and 3, active stays 0')
+  { kind: 'provider', pool: ['k1', 'k2', 'k3'], pool_index: 0, removed: [] },
+  'three keys, first active: deletes the provider')
 eq(trashTarget({ pool: ['k1', 'k2', 'k3'], pool_index: 1 }),
-  { kind: 'key', pool: ['k2', 'k3'], pool_index: 0, removed: ['k1'] },
-  'three keys, second active: active shifts up to 0')
+  { kind: 'provider', pool: ['k1', 'k2', 'k3'], pool_index: 0, removed: [] },
+  'three keys, second active: deletes the provider')
 eq(trashTarget({ pool: ['k1', 'k2', 'k3'], pool_index: 2 }),
-  { kind: 'key', pool: ['k2', 'k3'], pool_index: 1, removed: ['k1'] },
-  'three keys, third active: active shifts up to 1')
+  { kind: 'provider', pool: ['k1', 'k2', 'k3'], pool_index: 0, removed: [] },
+  'three keys, third active: deletes the provider')
 eq(trashTarget({ pool: ['a', 'b'] }),
-  { kind: 'key', pool: ['b'], pool_index: 0, removed: ['a'] },
-  'two keys leave one and delete the first')
+  { kind: 'provider', pool: ['a', 'b'], pool_index: 0, removed: [] },
+  'two keys delete the provider')
 eq(trashTarget({ pool: ['k1', 'k2'], pool_index: 1 }),
-  { kind: 'key', pool: ['k2'], pool_index: 0, removed: ['k1'] },
-  'two keys with the survivor active')
+  { kind: 'provider', pool: ['k1', 'k2'], pool_index: 0, removed: [] },
+  'two keys with the survivor active still delete the provider')
 
 // ── hostile input ──────────────────────────────────────────────────
 eq(trashTarget({ pool: ['', ' a ', null, 'b', '  '], pool_index: '1' }),
-  { kind: 'key', pool: ['b'], pool_index: 0, removed: ['a'] },
-  'blank slots are not keys, and the removed value is the trimmed first key')
+  { kind: 'provider', pool: ['a', 'b'], pool_index: 0, removed: [] },
+  'blank slots are normalized away')
 eq(trashTarget({ pool: ['k1', 'k2', 'k3'], pool_index: 9 }),
-  { kind: 'key', pool: ['k2', 'k3'], pool_index: 1, removed: ['k1'] },
-  'out-of-range active index is clamped, not trusted')
+  { kind: 'provider', pool: ['k1', 'k2', 'k3'], pool_index: 0, removed: [] },
+  'out-of-range active index is ignored')
 eq(trashTarget({ pool: ['k1', 'k2', 'k3'], pool_index: -4 }),
-  { kind: 'key', pool: ['k2', 'k3'], pool_index: 0, removed: ['k1'] },
-  'negative active index falls back to the first key')
+  { kind: 'provider', pool: ['k1', 'k2', 'k3'], pool_index: 0, removed: [] },
+  'negative active index is ignored')
 eq(trashTarget({ pool: ['k1', 42, 'k3'], pool_index: 1 }),
-  { kind: 'key', pool: ['42', 'k3'], pool_index: 0, removed: ['k1'] },
+  { kind: 'provider', pool: ['k1', '42', 'k3'], pool_index: 0, removed: [] },
   'non-string keys are compared as strings')
 
 // ── the stored config is not mutated ───────────────────────────────

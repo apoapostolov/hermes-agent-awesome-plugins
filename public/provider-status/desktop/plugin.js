@@ -1246,24 +1246,14 @@ function SignalDot({ pid, tone, reason, age, quotas, onCheck }) {
 }
 
 // TRASH_HELPERS_START
-// The provider row carries one trash button. With a single key it still deletes
-// the provider; with two or more it deletes KEY #1 only, so one click cannot
-// throw away accounts the user still has. The index follows the cut: an active
-// key after the removed one shifts up, and the active first key falls to the
-// new first key.
+// The title-row trash button always deletes the whole provider. Each key row
+// has its own × for deleting just that key, so one icon has one job. The
+// helper normalizes the pool without mutating the config.
 function trashTarget(conf) {
   const pool = ((conf && conf.pool) || [])
     .map(v => (v == null ? '' : String(v)).trim())
     .filter(Boolean)
-  if (pool.length < 2) return { kind: 'provider', pool, pool_index: 0, removed: [] }
-  const raw = Number(conf && conf.pool_index)
-  const idx = Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 0
-  return {
-    kind: 'key',
-    pool: pool.slice(1),
-    pool_index: Math.min(Math.max(idx - 1, 0), pool.length - 2),
-    removed: [pool[0]],
-  }
+  return { kind: 'provider', pool, pool_index: 0, removed: [] }
 }
 // TRASH_HELPERS_END
 
@@ -1399,8 +1389,7 @@ function ProviderRow({ pid, pmeta, pc, st, onSave, probe, probeAge, onCheck, var
   // that provider so the statusbar shows the new account immediately.
   const keyActiveRadio = (i) => {
     if (isOAuth) return null
-    const n = Math.max(1, keys.map(s => s.trim()).filter(Boolean).length)
-    if (n < 2) return null
+    if (keys.length < 2) return null
     const active = i === activeIdx
     return jsx(Hint, {
       label: active ? 'Active key' : 'Use this key',
@@ -1499,9 +1488,10 @@ function ProviderRow({ pid, pmeta, pc, st, onSave, probe, probeAge, onCheck, var
   }
 
   const ph = pmeta.has_env ? 'Key used from Hermes secrets.' : ''
-  // Server-side pool size, not the local key inputs: the trash decides on what
-  // is actually stored, so the tooltip has to name the same action.
-  const storedKeys = (pc.pool || []).filter(k => k).length
+  // With 2+ keys every key gets its own row below the title row, including #1.
+  const hasKeySplit = !isOAuth && !!pmeta.env?.length && keys.length >= 2
+  const rowIndices = hasKeySplit ? keys.map((_, i) => i) : keys.slice(1).map((_, i) => i + 1)
+  const probeFor = idx => (probe?.keys || []).find(row => row.index === idx)
 
   const [poolStrategy, setPoolStrategy] = useState(() => pc.pool_strategy || 'fill_first')
   useEffect(() => {
@@ -1577,35 +1567,32 @@ function ProviderRow({ pid, pmeta, pc, st, onSave, probe, probeAge, onCheck, var
         jsx('span', { className: 'font-medium text-sm shrink-0', children: pmeta.name }),
         // oauth login / code + connect
         loginSlot,
-        // active-key radio (multi-key providers): marks which key is in use
-        !isOAuth && pmeta.env?.length ? keyActiveRadio(0) : null,
-        // key field #1 — spans the space between name/login and the right controls
-        !isOAuth && pmeta.env?.length
+        // Key #1 stays on the title row only while there is a single key.
+        // With 2+ keys every key gets its own row below, including #1.
+        !hasKeySplit && !isOAuth && pmeta.env?.length ? keyActiveRadio(0) : null,
+        !hasKeySplit && !isOAuth && pmeta.env?.length
           ? jsx(Input, { type: 'password', value: keys[0] || '', onChange: e => setKeyAt(0, e.target.value), onBlur: () => persist(), placeholder: ph, size: 'sm', className: 'flex-1 h-6 font-mono text-[0.7rem] min-w-0' })
           : null,
-        // renewal-day dropdown (Go only): after the key field, before the dot
-        !isOAuth && pmeta.env?.length ? resetDaySelect(0) : null,
-        // spacer pushes status+controls to the right edge (OAuth rows w/o key field)
-        isOAuth || !pmeta.env?.length ? jsx('span', { className: 'flex-1' }) : null,
-        // status dot — right-aligned (tooltip notes when the value is a cached sweep)
-        jsx(SignalDot, { pid, tone: (probe?.keys || []).find(k => k.index === 0)?.tone, reason: (probe?.keys || []).find(k => k.index === 0)?.reason, quotas: ((probe?.keys || []).find(k => k.index === 0)?.quotas?.length ? (probe?.keys || []).find(k => k.index === 0)?.quotas : _quotaData(st)), age: probeAge, onCheck }),
+        !hasKeySplit && !isOAuth && pmeta.env?.length ? resetDaySelect(0) : null,
+        // spacer pushes status+controls to the right edge (OAuth or split title row)
+        hasKeySplit || isOAuth || !pmeta.env?.length ? jsx('span', { className: 'flex-1' }) : null,
+        !hasKeySplit ? jsx(SignalDot, { pid, tone: probeFor(0)?.tone, reason: probeFor(0)?.reason, quotas: (probeFor(0)?.quotas?.length ? probeFor(0)?.quotas : _quotaData(st)), age: probeAge, onCheck }) : null,
         // + button (env providers only) — square icon button with add glyph
         !isOAuth && pmeta.env?.length ? jsx(Hint, { label: 'add another key', children: jsx(Button, { variant: 'outline', size: 'icon-xs', className: 'shrink-0 items-center justify-center', onClick: addKey, children: jsx(Codicon, { name: 'add', size: '0.75rem' }) }) }) : null,
         // checkbox
         jsx(Checkbox, { checked: enabled, onCheckedChange: v => { setEnabled(v); persist(v) }, className: 'shrink-0', size: 'sm' }),
-        // delete — rightmost. Two or more stored keys mean this deletes KEY #1
-        // and keeps the provider; the last key removes the row.
-        jsx(Hint, { label: storedKeys > 1 ? 'delete key #1' : 'delete provider', children: jsx(Button, { variant: 'ghost', size: 'icon-xs', className: 'shrink-0 text-(--ui-text-quaternary) hover:text-destructive', onClick: () => onRemove && onRemove(pid), children: jsx(Codicon, { name: 'trash', size: '0.75rem' }) }) }),
+        // delete — rightmost. Always deletes the whole provider; key rows carry their own ×.
+        jsx(Hint, { label: 'delete provider', children: jsx(Button, { variant: 'ghost', size: 'icon-xs', className: 'shrink-0 text-(--ui-text-quaternary) hover:text-destructive', onClick: () => onRemove && onRemove(pid), children: jsx(Codicon, { name: 'trash', size: '0.75rem' }) }) }),
       ]}),
-      // ── extra key rows ──
-      keys.slice(1).map((k, i) => jsxs('div', { className: 'flex items-center gap-2', style: { paddingLeft: '1.75rem' }, children: [
-        keyActiveRadio(i + 1),
-        jsx('span', { className: 'text-[0.65rem] tabular-nums shrink-0 w-5 text-right', style: { color: 'var(--ui-text-quaternary)' }, children: '#' + (i + 2) }),
-        jsx(Input, { type: 'password', value: k, onChange: e => setKeyAt(i + 1, e.target.value), onBlur: () => persist(), placeholder: `Key #${i + 2}`, size: 'sm', className: 'flex-1 h-6 font-mono text-[0.7rem]' }),
-        resetDaySelect(i + 1),
-        jsx(SignalDot, { pid, tone: (probe?.keys || []).find(row => row.index === i + 1)?.tone, reason: (probe?.keys || []).find(row => row.index === i + 1)?.reason, quotas: (probe?.keys || []).find(row => row.index === i + 1)?.quotas, age: probeAge, onCheck: c => checkProbe(pid, false, i + 1) }),
-        jsx(Hint, { label: 'remove', children: jsx(Button, { variant: 'ghost', size: 'icon-xs', className: 'text-destructive', onClick: () => delKey(i + 1), children: jsx(Codicon, { name: 'close', size: '0.7rem' }) }) }),
-      ]}, i + 1)),
+      // ── key rows: #1..N below the title row once 2+ keys exist ──
+      rowIndices.map(idx => jsxs('div', { className: 'flex items-center gap-2', style: { paddingLeft: '1.75rem' }, children: [
+        keyActiveRadio(idx),
+        jsx('span', { className: 'text-[0.65rem] tabular-nums shrink-0 w-5 text-right', style: { color: 'var(--ui-text-quaternary)' }, children: '#' + (idx + 1) }),
+        jsx(Input, { type: 'password', value: keys[idx] || '', onChange: e => setKeyAt(idx, e.target.value), onBlur: () => persist(), placeholder: idx === 0 ? (ph || 'Key #1') : `Key #${idx + 1}`, size: 'sm', className: 'flex-1 h-6 font-mono text-[0.7rem]' }),
+        resetDaySelect(idx),
+        jsx(SignalDot, { pid, tone: probeFor(idx)?.tone, reason: probeFor(idx)?.reason, quotas: (probeFor(idx)?.quotas?.length ? probeFor(idx)?.quotas : (idx === 0 ? _quotaData(st) : probeFor(idx)?.quotas)), age: probeAge, onCheck: c => checkProbe(pid, false, idx) }),
+        jsx(Hint, { label: 'remove key #' + (idx + 1), children: jsx(Button, { variant: 'ghost', size: 'icon-xs', className: 'text-destructive', onClick: () => delKey(idx), children: jsx(Codicon, { name: 'close', size: '0.7rem' }) }) }),
+      ]}, 'k-' + idx)),
       poolStrategyFooter,
     ],
   }, pid)
@@ -1673,15 +1660,6 @@ function SetupBody({ variant } = {}) {
   }
 
   const removeProvider = (pid) => {
-    const conf = provCfg[pid] || {}
-    const target = trashTarget(conf)
-    // Two or more keys: drop KEY #1 and keep the row. This edition keeps the
-    // pools in config.json and never mirrors them into an env file, so the
-    // shrunk pool is the whole change.
-    if (target.kind === 'key') {
-      enqueueCfg(() => persistNow({ [pid]: { ...conf, pool: target.pool, pool_index: target.pool_index } }))
-      return
-    }
     pendingRemove.current.add(pid)
     const next = orderRef.current.filter(p => p !== pid)
     orderRef.current = next
