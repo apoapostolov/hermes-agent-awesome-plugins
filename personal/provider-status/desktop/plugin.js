@@ -777,6 +777,10 @@ function StatusBarGroup() {
   })
   const petCfg = petFromRest(petQ.data)
   const onChipRefresh = useClickToRefresh(pollMin)
+  const cfgProviders = cfgQ.data?.providers || {}
+  // Custom entries may predate the backend fields; their persisted id prefix
+  // still identifies them, and mergeCustomMeta supplies a display name.
+  const mergedMeta = mergeCustomMeta({}, cfgQ.data)
 
   useEffect(() => {
     if (!statuses) return
@@ -784,17 +788,23 @@ function StatusBarGroup() {
     const enabled = Object.entries(statuses).filter(([, s]) => s.enabled)
     const [id, s] = petPick(enabled, activePid, petCfg)
     if (!id) { pushQuotaPet(null, null, null); return }
-    pushQuotaPet(id, chipName(id, s.name || id, false), s)
-  }, [statuses, activePid, petCfg])
+    const label = s.name || mergedMeta[id]?.name || cfgProviders[id]?.name || id
+    pushQuotaPet(id, chipName(id, label, false), s)
+  }, [statuses, activePid, petCfg, cfgQ.data])
 
-  if (!statuses) return null
-
-  const entries = Object.entries(statuses).filter(([, s]) => s.enabled)
+  // Keep the existing provider rows visible while /status is still loading or
+  // failed after a cold reboot. The config knows which providers are enabled;
+  // ProviderChip renders the loading state until live statuses arrive.
+  const order = cfgQ.data?.order || []
+  const statusMap = statuses || {}
+  const ids = [...new Set([...order, ...Object.keys(cfgProviders), ...Object.keys(statusMap)])]
+  const entries = ids
+    .filter(id => statusMap[id] ? statusMap[id].enabled : !!cfgProviders[id]?.enabled)
+    .map(id => [id, statusMap[id] || undefined])
   if (!entries.length) return null
 
   // honor the saved order from the settings dialog
-  const order = cfgQ.data?.order
-  if (order?.length) {
+  if (order.length) {
     entries.sort((a, b) => {
       const ia = order.indexOf(a[0]); const ib = order.indexOf(b[0])
       return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib)
@@ -804,9 +814,12 @@ function StatusBarGroup() {
   return jsxs('span', {
     className: 'inline-flex h-full items-center',
     children: entries.map(([id, s]) => {
-      const idx = s.pool_index ?? cfgQ.data?.providers?.[id]?.pool_index ?? 0
-      const poolSize = (cfgQ.data?.providers?.[id]?.pool || []).filter(Boolean).length
-      return jsx(ProviderChip, { key: id, id, name: chipName(id, s.name || id, entries.length > 2), status: { ...s, slot: Number(idx) + 1, poolSize }, onRefresh: () => onChipRefresh(id), active: id === activePid })
+      const cfgP = cfgProviders[id] || {}
+      const idx = s?.pool_index ?? cfgP.pool_index ?? 0
+      const poolSize = (cfgP.pool || []).filter(Boolean).length
+      const labelName = (s && s.name) || mergedMeta[id]?.name || cfgP.name || id
+      const status = s ? { ...s, slot: Number(idx) + 1, poolSize } : undefined
+      return jsx(ProviderChip, { key: id, id, name: chipName(id, labelName, entries.length > 2), status, onRefresh: () => onChipRefresh(id), active: id === activePid })
     }),
   })
 }
@@ -1086,6 +1099,75 @@ const FALLBACK_META = {
   qwen: { name: 'Qwen', icon: 'archive', env: ['DASHSCOPE_API_KEY'], has_env: false },
 }
 
+// CUSTOM_HELPERS_START
+const CUSTOM_OPTION = '__custom__'
+const CUSTOM_ENDPOINT_TYPES = [
+  { value: 'openai-compatible', label: 'OpenAI-compatible' },
+  { value: 'anthropic-compatible', label: 'Anthropic-compatible' },
+  { value: 'gemini', label: 'Google Gemini' },
+  { value: 'custom', label: 'Custom' },
+]
+
+function isCustomProvider(pid, pmeta, pc) {
+  return !!(pmeta && pmeta.custom) || !!(pc && pc.custom) || String(pid || '').startsWith('custom-')
+}
+
+function mergeCustomMeta(meta, cfg) {
+  const out = { ...(meta || {}) }
+  for (const [pid, pc] of Object.entries((cfg && cfg.providers) || {})) {
+    if (!isCustomProvider(pid, out[pid], pc)) continue
+    const prev = out[pid] || {}
+    let legacy = {}
+    if (pc && typeof pc.client_id === 'string' && pc.client_id.trim().startsWith('{')) {
+      try { legacy = JSON.parse(pc.client_id) || {} } catch (e) { legacy = {} }
+    }
+    const rawName = String((pc && (pc.name || pc.email)) || legacy.name || prev.name || 'Custom provider').trim().slice(0, 60)
+    const name = rawName || 'Custom provider'
+    const pool = Array.isArray(pc && pc.pool) ? pc.pool.filter(Boolean) : []
+    out[pid] = {
+      ...prev,
+      name,
+      short: name.slice(0, 12),
+      icon: prev.icon || 'plug',
+      env: Array.isArray(prev.env) && prev.env.length ? prev.env : [customEnvName(pid)],
+      has_env: typeof prev.has_env === 'boolean' ? prev.has_env : pool.length > 0,
+      custom: true,
+      endpoint_type: (pc && pc.endpoint_type) || legacy.endpoint_type || prev.endpoint_type || 'openai-compatible',
+      endpoint_url: (pc && pc.endpoint_url) || legacy.endpoint_url || prev.endpoint_url || '',
+    }
+  }
+  return out
+}
+
+function nextCustomNumber(meta, cfg) {
+  const used = new Set([
+    ...Object.keys(meta || {}),
+    ...Object.keys((cfg && cfg.providers) || {}),
+  ])
+  let n = 1
+  while (used.has('custom-' + n)) n++
+  return n
+}
+
+function customProviderId(n) { return 'custom-' + n }
+function customProviderName(n) { return n > 1 ? 'Custom provider ' + n : 'Custom provider' }
+function customEnvName(pid) {
+  const slug = String(pid || 'custom').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').toUpperCase()
+  return (slug || 'CUSTOM') + '_API_KEY'
+}
+
+function validateCustomEndpoint(endpointType, endpointUrl) {
+  if (!CUSTOM_ENDPOINT_TYPES.some(t => t.value === endpointType)) return 'Choose an endpoint type.'
+  const raw = String(endpointUrl || '').trim()
+  if (!raw) return 'Enter the endpoint URL.'
+  if (raw.length > 500) return 'Endpoint URL is too long.'
+  let parsed
+  try { parsed = new URL(raw) } catch (e) { return 'Enter a valid http(s) endpoint URL.' }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return 'Enter a valid http(s) endpoint URL.'
+  return ''
+}
+// CUSTOM_HELPERS_END
+
 function _isMetaMap(v) {
   return !!(v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length)
 }
@@ -1119,13 +1201,14 @@ function useProviderData() {
   })
   const stQ = useProviderStatus(cfgQ.data?.poll_minutes || 5)
   const live = _isMetaMap(metaQ.data)
+  const cfg = cfgQ.data || { providers: {} }
   return {
-    meta: live ? metaQ.data : FALLBACK_META,
+    meta: mergeCustomMeta(live ? metaQ.data : FALLBACK_META, cfg),
     metaLive: live,
     metaWaiting: metaQ.isPending || (metaQ.isFetching && !live && !metaQ.isFetched),
     metaError: metaQ.isError ? (metaQ.error?.message || String(metaQ.error)) : (!live && metaQ.isFetched ? 'backend /meta not mounted' : ''),
     refetchMeta: metaQ.refetch,
-    cfg: cfgQ.data || { providers: {} },
+    cfg,
     statuses: stQ.data,
     refetchCfg: cfgQ.refetch,
   }
@@ -1274,7 +1357,86 @@ function trashTarget(conf) {
 }
 // TRASH_HELPERS_END
 
-function ProviderRow({ pid, pmeta, pc, st, onSave, probe, probeAge, onCheck, variant, dragging, dropOver, onDragStart, onDragOver, onDrop, onDragEnd, onRemove }) {
+function CustomProviderDialog({ open, onOpenChange, pmeta, pc, onSave }) {
+  const [endpointType, setEndpointType] = useState(() => (pc && pc.endpoint_type) || (pmeta && pmeta.endpoint_type) || 'openai-compatible')
+  const [endpointUrl, setEndpointUrl] = useState(() => (pc && pc.endpoint_url) || (pmeta && pmeta.endpoint_url) || '')
+  const [error, setError] = useState('')
+  useEffect(() => {
+    if (!open) return
+    setEndpointType((pc && pc.endpoint_type) || (pmeta && pmeta.endpoint_type) || 'openai-compatible')
+    setEndpointUrl((pc && pc.endpoint_url) || (pmeta && pmeta.endpoint_url) || '')
+    setError('')
+  }, [open, pc?.endpoint_type, pc?.endpoint_url, pmeta?.endpoint_type, pmeta?.endpoint_url])
+  const save = async () => {
+    const e = validateCustomEndpoint(endpointType, endpointUrl)
+    if (e) { setError(e); return }
+    const endpointUrlValue = endpointUrl.trim()
+    await onSave({
+      endpoint_type: endpointType,
+      endpoint_url: endpointUrlValue,
+      // Older gateway builds ignore custom endpoint fields but keep client_id.
+      client_id: JSON.stringify({ endpoint_type: endpointType, endpoint_url: endpointUrlValue }),
+    })
+    onOpenChange(false)
+  }
+  return jsx(Dialog, {
+    open,
+    onOpenChange,
+    children: jsxs(DialogContent, {
+      className: cn(
+        'max-w-sm rounded-xl border-(--ui-stroke-secondary)',
+        document.documentElement.hasAttribute('data-hermes-glass')
+          ? 'bg-[color-mix(in_srgb,var(--ui-bg-elevated)_80%,transparent)] backdrop-blur-xl'
+          : 'bg-[color-mix(in_srgb,var(--ui-bg-elevated)_96%,transparent)] backdrop-blur-md'
+      ),
+      bodyClassName: 'gap-3',
+      children: [
+        jsx(DialogHeader, { className: 'flex flex-row items-center justify-between gap-2 pr-8 h-7 -mt-2', children: jsx(DialogTitle, { children: 'Endpoint settings' }) }),
+        jsxs('div', { className: 'flex flex-col gap-1', children: [
+          jsx('label', { className: 'text-[0.7rem]', style: { color: 'var(--ui-text-tertiary)' }, children: 'Endpoint type' }),
+          jsx('select', {
+            'data-ps-select': '',
+            value: endpointType,
+            onChange: e => { setEndpointType(e.target.value); setError('') },
+            className: 'h-8 w-full rounded border px-2 text-[0.78rem] outline-none',
+            style: { color: 'var(--ui-text-secondary, var(--foreground))', background: 'var(--ui-bg-elevated, var(--background))', borderColor: 'var(--ui-border)', colorScheme: 'dark light' },
+            children: CUSTOM_ENDPOINT_TYPES.map(t => jsx('option', { key: t.value, value: t.value, children: t.label })),
+          }),
+        ] }),
+        jsxs('div', { className: 'flex flex-col gap-1', children: [
+          jsx('label', { className: 'text-[0.7rem]', style: { color: 'var(--ui-text-tertiary)' }, children: 'Endpoint URL' }),
+          jsx(Input, {
+            type: 'text',
+            value: endpointUrl,
+            onChange: e => { setEndpointUrl(e.target.value); setError('') },
+            onKeyDown: e => { if (e.key === 'Enter') save() },
+            placeholder: 'https://api.example.com/v1',
+            size: 'sm',
+            className: 'h-8 font-mono text-[0.75rem]',
+          }),
+        ] }),
+        error ? jsx('div', { className: 'text-[0.7rem] text-destructive', children: error }) : null,
+        jsxs('div', { className: 'flex items-center justify-end gap-2 pt-1', children: [
+          jsx(Button, { variant: 'ghost', size: 'sm', onClick: () => onOpenChange(false), children: 'Cancel' }),
+          jsx(Button, { variant: 'default', size: 'sm', onClick: save, children: 'Save' }),
+        ] }),
+      ],
+    }),
+  })
+}
+
+function ProviderRow({ pid, pmeta: rawPmeta, pc, st, onSave, probe, probeAge, onCheck, variant, dragging, dropOver, onDragStart, onDragOver, onDrop, onDragEnd, onRemove }) {
+  const pmeta = rawPmeta || { name: pid, env: [], has_env: false }
+  const isCustom = isCustomProvider(pid, pmeta, pc)
+  const [nameEdit, setNameEdit] = useState(false)
+  const [displayName, setDisplayName] = useState(pmeta.name || 'Custom provider')
+  const [nameDraft, setNameDraft] = useState(pmeta.name || 'Custom provider')
+  const [customCfgOpen, setCustomCfgOpen] = useState(false)
+  useEffect(() => {
+    const next = pmeta.name || 'Custom provider'
+    setDisplayName(next)
+    setNameDraft(next)
+  }, [isCustom, pmeta.name])
   const [enabled, setEnabled] = useState(!!pc.enabled)
   const [keys, setKeys] = useState(pc.pool?.length ? [...pc.pool] : [''])
   const [flow, setFlow] = useState(null)
@@ -1376,6 +1538,58 @@ function ProviderRow({ pid, pmeta, pc, st, onSave, probe, probeAge, onCheck, var
     const pool = (nextKeys ?? keys).map(s => s.trim()).filter(Boolean)
     await onSave(pid, { ...pc, enabled: nextEnabled ?? enabled, pool, ...updates }, removed)
   }
+  const commitName = () => {
+    const nextName = String(nameDraft || '').trim().slice(0, 60)
+    if (!nextName) {
+      setNameDraft(displayName)
+      setNameEdit(false)
+      return
+    }
+    // Keep the accepted name on screen immediately; the refetch may still be
+    // in flight or an older backend may drop custom fields.
+    setDisplayName(nextName)
+    setNameDraft(nextName)
+    setNameEdit(false)
+    // email carries the name through older gateway builds that ignore `name`.
+    if (nextName !== (pmeta.name || '')) persist(undefined, undefined, { name: nextName, email: nextName })
+  }
+  const customNameNode = isCustom
+    ? jsxs(Fragment, { children: [
+        nameEdit
+          ? jsx('input', {
+              autoFocus: true,
+              type: 'text',
+              value: nameDraft,
+              onChange: e => setNameDraft(e.target.value),
+              onKeyDown: e => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  commitName()
+                } else if (e.key === 'Escape') {
+                  e.preventDefault()
+                  setNameDraft(displayName)
+                  setNameEdit(false)
+                }
+              },
+              className: 'h-6 w-36 rounded border bg-transparent px-1.5 text-sm font-medium shrink-0 outline-none',
+              style: { color: 'var(--ui-text-secondary, var(--foreground))', borderColor: 'var(--ui-border)' },
+            })
+          : jsx('span', { className: 'font-medium text-sm shrink-0', children: displayName }),
+        jsx(Hint, { label: nameEdit ? 'save name' : 'rename provider', children: jsx('button', {
+          type: 'button',
+          'aria-label': nameEdit ? 'Save provider name' : 'Rename provider',
+          onClick: e => {
+            e.preventDefault()
+            if (nameEdit) commitName()
+            else { setNameDraft(displayName); setNameEdit(true) }
+          },
+          className: 'inline-flex h-6 w-5 shrink-0 items-center justify-center rounded text-(--ui-text-tertiary) hover:text-(--ui-text-secondary)',
+          children: jsx(Codicon, { name: nameEdit ? 'save' : 'edit', size: '0.75rem' }),
+        }) }),
+      ] })
+    : jsx('span', { className: 'font-medium text-sm shrink-0', children: pmeta.name })
+
   const setKeyAt = (i, v) => { const n = [...keys]; n[i] = v; setKeys(n) }
   const addKey = () => { setKeys([...keys, '']) }
   const delKey = (i) => {
@@ -1508,9 +1722,11 @@ function ProviderRow({ pid, pmeta, pc, st, onSave, probe, probeAge, onCheck, var
     }
   }
 
-  const ph = pid === 'anthropic' && !pmeta.has_env
-    ? 'Leave blank to use Claude subscription'
-    : pmeta.has_env ? 'Key used from Hermes secrets.' : ''
+  const ph = isCustom
+    ? (pmeta.has_env ? 'Key saved for this custom provider' : 'API key')
+    : pid === 'anthropic' && !pmeta.has_env
+      ? 'Leave blank to use Claude subscription'
+      : pmeta.has_env ? 'Key used from Hermes secrets.' : ''
   // With 2+ keys every key gets its own row below the title row, including #1.
   const hasKeySplit = !isOAuth && !!pmeta.env?.length && keys.length >= 2
   const rowIndices = hasKeySplit ? keys.map((_, i) => i) : keys.slice(1).map((_, i) => i + 1)
@@ -1586,8 +1802,8 @@ function ProviderRow({ pid, pmeta, pc, st, onSave, probe, probeAge, onCheck, var
             children: jsx(Codicon, { name: 'gripper', size: '0.85rem' }),
           }),
         }),
-        // provider name
-        jsx('span', { className: 'font-medium text-sm shrink-0', children: pmeta.name }),
+        // provider name (custom rows carry an inline rename pencil)
+        customNameNode,
         // oauth login / code + connect
         loginSlot,
         // Key #1 stays on the title row only while there is a single key.
@@ -1599,7 +1815,9 @@ function ProviderRow({ pid, pmeta, pc, st, onSave, probe, probeAge, onCheck, var
         !hasKeySplit && !isOAuth && pmeta.env?.length ? resetDaySelect(0) : null,
         // spacer pushes status+controls to the right edge (OAuth or split title row)
         hasKeySplit || isOAuth || !pmeta.env?.length ? jsx('span', { className: 'flex-1' }) : null,
-        !hasKeySplit ? jsx(SignalDot, { pid, tone: probeFor(0)?.tone, reason: probeFor(0)?.reason, quotas: (probeFor(0)?.quotas?.length ? probeFor(0)?.quotas : _quotaData(st)), age: probeAge, onCheck }) : null,
+        // custom provider: settings glyph right-aligned on the name row
+        isCustom ? jsx(Hint, { label: 'endpoint settings', children: jsx(Button, { variant: 'outline', size: 'icon-xs', 'data-custom-settings': '', className: 'shrink-0 items-center justify-center', onClick: () => setCustomCfgOpen(true), children: jsx(Codicon, { name: 'settings-gear', size: '0.8rem' }) }) }) : null,
+        !hasKeySplit && !isCustom ? jsx(SignalDot, { pid, tone: probeFor(0)?.tone, reason: probeFor(0)?.reason, quotas: (probeFor(0)?.quotas?.length ? probeFor(0)?.quotas : _quotaData(st)), age: probeAge, onCheck }) : null,
         // + button (env providers only) — square icon button with add glyph
         !isOAuth && pmeta.env?.length ? jsx(Hint, { label: 'add another key', children: jsx(Button, { variant: 'outline', size: 'icon-xs', className: 'shrink-0 items-center justify-center', onClick: addKey, children: jsx(Codicon, { name: 'add', size: '0.75rem' }) }) }) : null,
         // checkbox
@@ -1607,13 +1825,20 @@ function ProviderRow({ pid, pmeta, pc, st, onSave, probe, probeAge, onCheck, var
         // delete — rightmost. Always deletes the whole provider; key rows carry their own ×.
         jsx(Hint, { label: 'delete provider', children: jsx(Button, { variant: 'ghost', size: 'icon-xs', className: 'shrink-0 text-(--ui-text-quaternary) hover:text-destructive', onClick: () => onRemove && onRemove(pid), children: jsx(Codicon, { name: 'trash', size: '0.75rem' }) }) }),
       ]}),
+      isCustom ? jsx(CustomProviderDialog, {
+        open: customCfgOpen,
+        onOpenChange: setCustomCfgOpen,
+        pmeta,
+        pc,
+        onSave: updates => persist(undefined, undefined, updates),
+      }) : null,
       // ── key rows: #1..N below the title row once 2+ keys exist ──
       rowIndices.map(idx => jsxs('div', { className: 'flex items-center gap-2', style: { paddingLeft: '1.75rem' }, children: [
         keyActiveRadio(idx),
         jsx('span', { className: 'text-[0.65rem] tabular-nums shrink-0 w-5 text-right', style: { color: 'var(--ui-text-quaternary)' }, children: '#' + (idx + 1) }),
         jsx(Input, { type: 'password', value: keys[idx] || '', onChange: e => setKeyAt(idx, e.target.value), onBlur: () => persist(), placeholder: idx === 0 ? (ph || 'Key #1') : `Key #${idx + 1}`, size: 'sm', className: 'flex-1 h-6 font-mono text-[0.7rem]' }),
         resetDaySelect(idx),
-        jsx(SignalDot, { pid, tone: probeFor(idx)?.tone, reason: probeFor(idx)?.reason, quotas: (probeFor(idx)?.quotas?.length ? probeFor(idx)?.quotas : (idx === 0 ? _quotaData(st) : probeFor(idx)?.quotas)), age: probeAge, onCheck: c => checkProbe(pid, false, idx) }),
+        !isCustom ? jsx(SignalDot, { pid, tone: probeFor(idx)?.tone, reason: probeFor(idx)?.reason, quotas: (probeFor(idx)?.quotas?.length ? probeFor(idx)?.quotas : (idx === 0 ? _quotaData(st) : probeFor(idx)?.quotas)), age: probeAge, onCheck: () => onCheck(pid, false, idx) }) : null,
         jsx(Hint, { label: 'remove key #' + (idx + 1), children: jsx(Button, { variant: 'ghost', size: 'icon-xs', className: 'text-destructive', onClick: () => delKey(idx), children: jsx(Codicon, { name: 'close', size: '0.7rem' }) }) }),
       ]}, 'k-' + idx)),
       poolStrategyFooter,
@@ -1631,14 +1856,20 @@ function SetupBody({ variant } = {}) {
   const [dragPid, setDragPid] = useState(null)
   const [overPid, setOverPid] = useState(null)
   // Rows follow saved `order` only. The catalog is the dropdown, never auto-appended.
-  const pidsRaw = savedOrder.filter(p => meta[p])
-  const pids = order ?? pidsRaw
+  // Declared before pidsRaw: the custom-row fallback below reads it during
+  // render, and referencing a ref before this line throws a TDZ error.
+  const pendingRemove = useRef(new Set())
+  const cfgOrder = savedOrder.filter(p => meta[p])
+  // Custom rows can be saved before an older backend returns them in `order`.
+  // Static catalog providers still follow `order` only.
+  const extra = Object.keys(provCfg).filter(p => meta[p]?.custom && !cfgOrder.includes(p) && !pendingRemove.current.has(p))
+  const pidsRaw = [...cfgOrder, ...extra]
+  const pids = (order ?? pidsRaw).filter(p => meta[p])
 
   // Rapid add/delete: keep the intended order in a ref, serialize POSTs, and
   // ignore a cfg refetch that still contains a pid we just removed.
   const orderRef = useRef(pids)
   orderRef.current = pids
-  const pendingRemove = useRef(new Set())
   const saveChain = useRef(Promise.resolve())
   const savingN = useRef(0)
 
@@ -1669,13 +1900,29 @@ function SetupBody({ variant } = {}) {
   }
 
   const [toAdd, setToAdd] = useState('')
-  const addable = Object.keys(meta).filter(p => !(pids).includes(p))
+  const addable = Object.keys(meta).filter(p => !pids.includes(p) && !meta[p]?.custom)
 
   const addProvider = () => {
+    if (toAdd === CUSTOM_OPTION) {
+      const n = nextCustomNumber(meta, cfg)
+      const id = customProviderId(n)
+      const customCfg = { custom: true, name: customProviderName(n), endpoint_type: 'openai-compatible', endpoint_url: '', enabled: false, pool: [] }
+      pendingRemove.current.delete(id)
+      const next = [...orderRef.current.filter(p => p !== id), id]
+      orderRef.current = next
+      setOrder(next)
+      setToAdd('')
+      queryClient.setQueryData(['provider-config-v5'], old => {
+        const base = old && typeof old === 'object' ? old : { providers: {}, order: [], poll_minutes: cfg.poll_minutes || 5 }
+        return { ...base, order: next, providers: { ...(base.providers || {}), [id]: { ...((base.providers || {})[id] || {}), ...customCfg } } }
+      })
+      enqueueCfg(() => persistNow({ [id]: customCfg }))
+      return
+    }
     if (!toAdd || !meta[toAdd]) return
     const id = toAdd
     pendingRemove.current.delete(id)
-    const next = [...orderRef.current, id]
+    const next = [...orderRef.current.filter(p => p !== id), id]
     orderRef.current = next
     setOrder(next)
     setToAdd('')
@@ -1694,8 +1941,11 @@ function SetupBody({ variant } = {}) {
     if (savingN.current) return
     const server = (cfg.order || []).filter(p => meta[p])
     if ([...pendingRemove.current].some(p => server.includes(p))) return
+    // A save can persist the extra provider before the backend returns it in
+    // order; keep the optimistic local row until the server catches up.
+    if (order && order.length > server.length && server.every(p => order.includes(p))) return
     setOrder(null)
-  }, [cfg])
+  }, [cfg.order?.join(','), metaLive, Object.keys(provCfg).sort().join(',')])
 
   const persistOrder = (nextPids) => {
     orderRef.current = nextPids
@@ -1867,8 +2117,7 @@ function SetupBody({ variant } = {}) {
       onDragEnd: finishDrag,
       onRemove: removeProvider,
     }))
-  const addRow = addable.length
-    ? jsxs('div', { className: 'flex items-center gap-2', children: [
+  const addRow = jsxs('div', { className: 'flex items-center gap-2', children: [
         jsx('div', { className: 'flex-1 min-w-0', children: jsxs(Popover, {
           open: addMenuOpen,
           onOpenChange: setAddMenuOpen,
@@ -1885,7 +2134,7 @@ function SetupBody({ variant } = {}) {
                   color: toAdd ? 'var(--ui-text-secondary, var(--foreground))' : 'var(--ui-text-quaternary, var(--foreground))',
                 },
                 children: [
-                  jsx('span', { children: toAdd ? (meta[toAdd]?.name || toAdd) : 'Add a provider…' }),
+                  jsx('span', { children: toAdd ? (toAdd === CUSTOM_OPTION ? 'Custom...' : (meta[toAdd]?.name || toAdd)) : 'Add a provider…' }),
                   jsx('span', { style: { color: 'var(--ui-text-quaternary, var(--foreground))' }, children: '▾' }),
                 ],
               }),
@@ -1897,19 +2146,27 @@ function SetupBody({ variant } = {}) {
               sideOffset: 4,
               className: 'p-0.5',
               style: { width: 'var(--radix-popover-trigger-width)', maxHeight: '16rem', overflowY: 'auto' },
-              children: addable.map(p => jsx('button', {
-                key: p, type: 'button',
-                onClick: () => { setToAdd(p); setAddMenuOpen(false) },
-                className: 'block w-full px-2 py-1 text-left text-[0.75rem] hover:bg-(--ui-control-hover-background)',
-                style: { color: toAdd === p ? 'var(--ui-accent)' : 'var(--ui-text-secondary, var(--foreground))' },
-                children: meta[p].name || p,
-              })),
+              children: [
+                ...addable.map(p => jsx('button', {
+                  key: p, type: 'button',
+                  onClick: () => { setToAdd(p); setAddMenuOpen(false) },
+                  className: 'block w-full px-2 py-1 text-left text-[0.75rem] hover:bg-(--ui-control-hover-background)',
+                  style: { color: toAdd === p ? 'var(--ui-accent)' : 'var(--ui-text-secondary, var(--foreground))' },
+                  children: meta[p].name || p,
+                })),
+                jsx('button', {
+                  key: CUSTOM_OPTION, type: 'button', 'data-custom-option': '',
+                  onClick: () => { setToAdd(CUSTOM_OPTION); setAddMenuOpen(false) },
+                  className: 'block w-full px-2 py-1 text-left text-[0.75rem] hover:bg-(--ui-control-hover-background) border-t border-(--ui-stroke-secondary)',
+                  style: { color: toAdd === CUSTOM_OPTION ? 'var(--ui-accent)' : 'var(--ui-text-secondary, var(--foreground))' },
+                  children: 'Custom...',
+                }),
+              ],
             }),
           ],
         }) }),
         jsx(Hint, { label: 'add provider', children: jsx(Button, { variant: 'outline', size: 'icon-xs', className: 'shrink-0 h-7 w-7 items-center justify-center', disabled: !toAdd, onClick: addProvider, children: jsx(Codicon, { name: 'add', size: '0.8rem' }) }) }),
       ] })
-    : null
 
   return jsxs('div', { className: 'flex flex-col gap-3', style: { fontSize: '0.8125rem' },
     children: [

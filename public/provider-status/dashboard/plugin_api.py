@@ -481,6 +481,41 @@ def _write_quota_cache(pid: str, data: dict[str, Any]) -> None:
     except Exception:
         pass
 
+_disk_cache_hydrated_for: str | None = None
+
+
+def _hydrate_disk_cache() -> None:
+    """Seed the first /status call from quota-cache.json after a cold start.
+
+    The disk snapshot is secret-free and may be stale, so it only bridges the
+    first CACHE_TTL window; the normal poll replaces it with live data.
+    """
+    global _disk_cache_hydrated_for
+    root_key = str(PLUGIN_ROOT)
+    if _disk_cache_hydrated_for == root_key:
+        return
+    _disk_cache_hydrated_for = root_key
+    try:
+        import importlib.util
+        path = PLUGIN_ROOT / "quota_bridge.py"
+        spec = importlib.util.spec_from_file_location("provider_status_quota_bridge", path)
+        if spec is None or spec.loader is None:
+            return
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        rows = mod.load(PLUGIN_ROOT).get("providers") or {}
+        now = time.time()
+        with _cache_lock:
+            for pid, row in rows.items():
+                if not isinstance(row, dict) or not row.get("ok"):
+                    continue
+                data = dict(row)
+                data["stale"] = True
+                _cache.setdefault(pid, {"data": data, "ts": now})
+                _last_good.setdefault(pid, data)
+    except Exception:
+        pass
+
 
 def store_status(pid: str, data: dict[str, Any]) -> None:
     with _cache_lock:
@@ -1541,6 +1576,59 @@ PROVIDER_META = {
     "qwen": {"name": "Qwen", "short": "QW", "icon": "archive", "env": ["DASHSCOPE_API_KEY"]},
 }
 
+CUSTOM_ENDPOINT_TYPES = ("openai-compatible", "anthropic-compatible", "gemini", "custom")
+
+
+def _is_custom_provider(pid: str, pconf: dict | None) -> bool:
+    pconf = pconf if isinstance(pconf, dict) else {}
+    return bool(pconf.get("custom")) or str(pid).startswith("custom-")
+
+
+def _custom_env_name(pid: str) -> str:
+    slug = re.sub(r"[^A-Za-z0-9]+", "_", str(pid or "custom")).strip("_").upper()
+    return (slug or "CUSTOM") + "_API_KEY"
+
+
+def _legacy_custom_fields(pconf: dict) -> dict:
+    """Read metadata bridged through OAuth-only fields by an older gateway.
+
+    Old plugin_api builds ignore name/endpoint_* on custom providers but keep
+    email and client_id. New builds prefer the explicit fields and fall back to
+    this bridge until the gateway reloads the updated backend.
+    """
+    out = {}
+    raw = pconf.get("client_id")
+    if isinstance(raw, str) and raw.strip().startswith("{"):
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, dict):
+                out = parsed
+        except Exception:
+            out = {}
+    if "name" not in out and pconf.get("email"):
+        out["name"] = pconf.get("email")
+    return out
+
+
+def _custom_provider_meta(pid: str, pconf: dict) -> dict:
+    legacy = _legacy_custom_fields(pconf)
+    name = str(pconf.get("name") or pconf.get("email") or legacy.get("name") or "Custom provider").strip()[:60] or "Custom provider"
+    endpoint_type = str(pconf.get("endpoint_type") or legacy.get("endpoint_type") or "openai-compatible").strip()
+    if endpoint_type not in CUSTOM_ENDPOINT_TYPES:
+        endpoint_type = "custom"
+    endpoint_url = str(pconf.get("endpoint_url") or legacy.get("endpoint_url") or "").strip()[:500]
+    pool = [k for k in (pconf.get("pool") or []) if k]
+    return {
+        "name": name,
+        "short": name[:12],
+        "icon": "plug",
+        "env": [_custom_env_name(pid)],
+        "has_env": bool(pool),
+        "custom": True,
+        "endpoint_type": endpoint_type,
+        "endpoint_url": endpoint_url,
+    }
+
 
 # ── API endpoints ──────────────────────────────────────────────────
 
@@ -1556,6 +1644,10 @@ class ProviderConfig(BaseModel):
     reset_days: list = []   # per-key day-of-month (int 1-31 or None), index-aligned with pool
     pool_strategy: str = "fill_first"  # native pool strategy: fill_first | round_robin | least_used | random
     pool_apply_env: bool = False  # legacy field; this edition never writes the Hermes .env
+    custom: bool = False
+    name: str = ""
+    endpoint_type: str = ""
+    endpoint_url: str = ""
 
 class ConfigUpdate(BaseModel):
     providers: dict[str, ProviderConfig] = {}
@@ -1569,16 +1661,30 @@ def get_status(only: set | None = None):
     """`only` limits live refetching to those pids (statusbar chip click).
     Other pids are served from cache or last-good, never refetched, so a
     single-chip refresh cannot be gated by unrelated slow providers."""
+    _hydrate_disk_cache()
     cfg = _ingest_library(load_config())
     pcfg = cfg.get("providers", {})
     # Order results by the saved `order` list so the statusbar matches dialog order.
-    saved_order = [p for p in (cfg.get("order") or []) if p in FETCHERS]
-    ordered_ids = saved_order
+    saved_order = [p for p in (cfg.get("order") or []) if p in FETCHERS or _is_custom_provider(p, pcfg.get(p))]
+    ordered_ids = list(saved_order)
+    for p in pcfg:
+        if _is_custom_provider(p, pcfg.get(p)) and p not in ordered_ids:
+            ordered_ids.append(p)
     results = {}
     cfg_dirty = False
 
     def _work(pid: str) -> tuple[str, dict, bool]:
         """Fetch one provider. Returns (pid, result, cfg_dirty)."""
+        if pid not in FETCHERS:
+            pconf = pcfg.get(pid, {})
+            if not _is_custom_provider(pid, pconf):
+                return pid, {"enabled": False}, False
+            if not pconf.get("enabled", False):
+                return pid, {"enabled": False, "id": pid, "custom": True}, False
+            meta = _custom_provider_meta(pid, pconf)
+            return pid, {"enabled": True, "id": pid, "name": meta["name"], "custom": True,
+                         "ok": None, "endpoint_type": meta["endpoint_type"],
+                         "endpoint_url": meta["endpoint_url"]}, False
         fetcher = FETCHERS[pid]
         pconf = pcfg.get(pid, {})
         if not pconf.get("enabled", False):
@@ -1891,6 +1997,9 @@ def get_meta():
         except Exception:
             m["has_env"] = False
         out[pid] = m
+    for pid, pconf in (cfg or {}).items():
+        if isinstance(pconf, dict) and _is_custom_provider(pid, pconf):
+            out[pid] = _custom_provider_meta(pid, pconf)
     return out
 
 @router.get("/config")
@@ -1930,6 +2039,15 @@ def update_config(body: ConfigUpdate):
                     merged[field] = prev[field]
             if not merged.get("expires_at") and prev.get("expires_at"):
                 merged["expires_at"] = prev["expires_at"]
+            if _is_custom_provider(pid, merged):
+                merged["custom"] = True
+                legacy = _legacy_custom_fields(merged)
+                merged["name"] = str(merged.get("name") or merged.get("email") or legacy.get("name") or "Custom provider").strip()[:60] or "Custom provider"
+                et = str(merged.get("endpoint_type") or legacy.get("endpoint_type") or "openai-compatible").strip()
+                if et not in CUSTOM_ENDPOINT_TYPES:
+                    et = "custom"
+                merged["endpoint_type"] = et
+                merged["endpoint_url"] = str(merged.get("endpoint_url") or legacy.get("endpoint_url") or "").strip()[:500]
             # explicit logout: dialog sends empty tokens WITH expires_at=0.
             # Clear EVERY account. The button reads "Log out" and the user
             # expects the provider logged out; dropping only the ACTIVE account
@@ -1981,7 +2099,7 @@ def update_config(body: ConfigUpdate):
             if rm:
                 cfg["order"] = [p for p in (cfg.get("order") or []) if p not in rm]
         if body.order is not None:
-            cfg["order"] = [p for p in body.order if p in FETCHERS]
+            cfg["order"] = [p for p in body.order if p in FETCHERS or _is_custom_provider(p, providers.get(p))]
         if body.poll_minutes is not None:
             cfg["poll_minutes"] = max(1, int(body.poll_minutes))
         if body.apply_hermes_env is not None:

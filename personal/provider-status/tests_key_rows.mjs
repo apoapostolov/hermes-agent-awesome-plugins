@@ -20,16 +20,16 @@ ok('active-key selector appears as soon as 2 key rows exist',
   src.includes('if (keys.length < 2) return null'))
 ok('title-row key input only renders when not split',
   src.includes("!hasKeySplit && !isOAuth && pmeta.env?.length\n          ? jsx(Input,"))
-ok('title-row status dot only renders when not split',
-  src.includes('!hasKeySplit ? jsx(SignalDot,'))
+ok('title-row status dot only renders when not split, and custom rows hide it',
+  src.includes('!hasKeySplit && !isCustom ? jsx(SignalDot,'))
 ok('key rows render the 1-based count',
   src.includes("children: '#' + (idx + 1)"))
 ok('key rows give key #1 its own password field',
   src.includes("placeholder: idx === 0 ? (ph || 'Key #1') : `Key #${idx + 1}`"))
 ok('key rows give key #1 its own date field',
   src.includes('resetDaySelect(idx)'))
-ok('key rows give key #1 its own status dot',
-  src.includes('onCheck: c => checkProbe(pid, false, idx)'))
+ok('key rows give key #1 its own status dot and use the passed probe handler',
+  src.includes('onCheck: () => onCheck(pid, false, idx)'))
 ok('key rows give key #1 its own delete button',
   src.includes("label: 'remove key #' + (idx + 1)") && src.includes('onClick: () => delKey(idx)'))
 ok('title-row trash always deletes the provider',

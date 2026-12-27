@@ -1,3 +1,15 @@
+## [provider-status 1.7.0] - 2026-12-27
+
+### Added
+
+- **provider-status:** Custom Providers. `Custom...` is the last option in the Add a provider dropdown. Each custom provider has an inline editable name with a pencil glyph that becomes the save glyph while editing, a right-aligned endpoint settings gear that opens a modal for endpoint type and endpoint URL, and an API key field with `+` to add more keys. Two or more keys use numbered rows with active-key selectors and per-key delete buttons. Custom providers persist in config, appear in `/meta` and `/status`, and show their name in the status bar.
+- **provider-status:** Disk quota-cache hydration for the first `/status` call after a cold start, so the status bar shows cached readings instead of waiting on live fetches.
+
+### Fixed
+
+- **provider-status:** The status bar keeps enabled provider chips visible from config while `/status` is loading or failed after a restart, and custom chips use the provider name instead of `custom-N`.
+- **provider-status:** Fixed the multi-key row probe callback (`onCheck` instead of undefined `checkProbe`) and custom provider rename persistence, with `email` and `client_id` fallback for older gateway processes.
+
 ## [loaded-skills-indicator 1.0.1] - 2026-12-26
 
 ### Fixed
