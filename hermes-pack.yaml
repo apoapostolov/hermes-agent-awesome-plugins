@@ -11,7 +11,7 @@ plugins:
     ref: 2a3a8badab6977700c776017b05f46ad4a585896
   - repo: apoapostolov/hermes-agent-awesome-plugins
     subdir: personal/provider-status
-    ref: c2a063eeb35f31523b34e9ee4aa61600ba1245f6
+    ref: e91fa8712115bf21810b46c28ca04d3790617978
   - repo: apoapostolov/hermes-agent-awesome-plugins
     subdir: personal/intelligent-tool-break
     ref: 6ca45c18bc932df4e342be51e3107b99ed73ea84
